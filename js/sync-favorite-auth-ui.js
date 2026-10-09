@@ -7,6 +7,7 @@
   const sync = window.LingoFlowFavoriteAppSync;
   let mode = "sign-in";
   let busy = false;
+  let authenticatingFeedback = false;
   let confirmationDismissed = false;
   let passwordUpdateAcknowledged = false;
   let accountSwitchConfirming = false;
@@ -23,11 +24,12 @@
     if (target) target.hidden = hidden;
   }
 
-  function setFeedback(message, kind = "") {
+  function setFeedback(message, kind = "", isAuthenticatingFeedback = false) {
     const target = element("authFeedback");
     if (!target) return;
     target.textContent = message || "";
     target.dataset.kind = kind;
+    authenticatingFeedback = isAuthenticatingFeedback;
   }
 
   function maskAccountLabel(value) {
@@ -505,7 +507,13 @@
       ["otp-required", "verifying"].includes(authState.status)
       ? ""
       : authMessage(authState);
-    if (message) setFeedback(message, authFeedbackKind(authState));
+    if (message) {
+      setFeedback(message, authFeedbackKind(authState),
+        authState.status === "authenticating" && authState.reason !== "signing-up");
+    } else if (authState.status !== "authenticating" && authenticatingFeedback) {
+      // Clear only our temporary status; operation feedback replaces its ownership.
+      setFeedback("");
+    }
     maybePromptForActivation(syncState);
   }
 

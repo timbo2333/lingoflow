@@ -1008,6 +1008,56 @@ test("没有 Favorite、Learning 或 Article 时沿用自动建立 Workspace 行
   expect(binding.binding.ownerId).toBe(OWNER_A);
 });
 
+test("恢复会话认证结束后清除临时确认提示", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page);
+  await waitForSync(page, "ready");
+  await expect(page.locator("#authFeedback")).toHaveText("登录成功。");
+
+  await page.reload();
+  await waitForAuth(page, "authenticated");
+  await waitForSync(page, "ready");
+  await openAccountModal(page);
+  await expect(page.locator("#authSignedInPanel")).toBeVisible();
+  await expect(page.locator("#authFeedback")).toHaveText("");
+});
+
+test("认证离开等待状态进入未登录时也清除临时确认提示", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page);
+  await waitForSync(page, "ready");
+  const waitingMessage = await page.evaluate(ownerId => {
+    // Synthetic SDK state only: the subsequent verification finds no mock session.
+    localStorage.removeItem("__lingoflowTestAuthSession");
+    window.__productAuthEmit("SIGNED_IN", { user: { id: ownerId, email: "alpha@example.test" } });
+    return document.getElementById("authFeedback").textContent;
+  }, OWNER_A);
+  expect(waitingMessage).toBe("正在确认账号状态…");
+  await waitForAuth(page, "signed-out");
+  await expect(page.locator("#authFeedback")).toHaveText("");
+});
+
+test("认证提示清理不清除有效校验错误、登录成功或同步结果", async ({ page }) => {
+  await page.goto("/");
+  await openAccountModal(page);
+  await page.click("#authSubmitButton");
+  await page.evaluate(() => window.LingoFlowFavoriteAuthUI.render());
+  await expect(page.locator("#authFeedback")).toHaveText("请输入邮箱。");
+  await expect(page.locator("#authFeedback")).toHaveAttribute("data-kind", "error");
+
+  await signIn(page);
+  await waitForSync(page, "ready");
+  await page.evaluate(() => window.LingoFlowFavoriteAuthUI.render());
+  await expect(page.locator("#authFeedback")).toHaveText("登录成功。");
+  await expect(page.locator("#authFeedback")).toHaveAttribute("data-kind", "success");
+
+  await page.click("#authSyncNowButton");
+  await expect(page.locator("#authFeedback")).toHaveText("收藏与学习状态同步完成。");
+  await page.evaluate(() => window.LingoFlowFavoriteAuthUI.render());
+  await expect(page.locator("#authFeedback")).toHaveText("收藏与学习状态同步完成。");
+  await expect(page.locator("#authFeedback")).toHaveAttribute("data-kind", "success");
+});
+
 test("账号失败只显示用户文案，不暴露服务端技术错误", async ({ page }) => {
   await page.goto("/");
   await openAccountModal(page);
