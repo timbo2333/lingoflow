@@ -6,6 +6,8 @@ const os = require("node:os");
 const path = require("node:path");
 const helper = require("./progress-live-fixture-helpers");
 const runner = require("../scripts/progress-live-fixture-prepare");
+const { runManualPreparation } = require("./progress-live-fixture-adapter");
+const { openFixtureRuntimeSession } = require("./progress-live-fixture-runtime");
 const { seedFromMockVerification, closeMockSession } = require("./progress-live-fixture-test-support");
 test.afterEach(async ({ page }) => closeMockSession(page));
 const { inspectExistingRuntime } = require("./progress-live-runtime-inspector");
@@ -32,7 +34,7 @@ function progressFacts(d) {
     parentReadingEpoch: EPOCH, contentFingerprint: helper.DIGEST, progress: 0.2, paragraphIndex: 4, serverUpdatedAt: TIME };
 }
 function fakeIO() {
-  let journal = null, localObservation = { kind: "unknown" };
+  let journal = null, localObservation = { kind: "unknown" }, restored = false;
   const calls = [], scope = { status: "ready", ownerId: helper.OWNER, bindingId: "fixture-binding",
     generation: 3, scopeToken: "fixture-scope", runtimeIdentity: "fixture-runtime", stable: true, transitionInactive: true };
   const state = { article: null, progress: null, articleResult: null, progressResult: null,
@@ -48,6 +50,11 @@ function fakeIO() {
       const input = helper.consumeVerifiedFixtureSeed(capability);
       if (!input) return { status: "blocked" };
       calls.push("observation"); localObservation = helper.observation(input.server.progress); return { status: "recorded" };
+    },
+    restoreResume: async capability => {
+      const input = helper.consumeVerifiedFixtureResume(capability);
+      if (!input || (input.verifyOnly && !restored)) return { status: "blocked" };
+      calls.push("resume"); const status = restored ? "unchanged" : "restored"; restored = true; return { status };
     },
     close: async () => { calls.push("disconnect"); } };
   let journalLocked = false;
@@ -99,10 +106,11 @@ test("JWT identity, not dedicated flag, is authority", async () => {
   const io = fakeIO(); io.verifyOwner = async () => EPOCH;
   expect((await run(io)).reason).toBe("authenticated-owner-mismatch"); expect(writes(io)).toEqual([]);
 });
-test("CLI and import have no real adapter even with all gates", async () => {
+test("CLI defaults to dry run even with all gates and injected IO", async () => {
   const output = [];
-  expect(await runner.main(env(), ["--dedicated-test-account"], null, s => output.push(s))).toBe(2);
-  expect(output.join("")).toContain("fixture-transport-not-injected"); expect(output.join("")).not.toContain(SECRET);
+  const io = fakeIO();
+  expect(await runner.main(env(), ["--dedicated-test-account"], io, s => output.push(s))).toBe(0);
+  expect(output.join("")).toContain("DRY-RUN"); expect(output.join("")).not.toContain(SECRET); expect(io.calls).toEqual([]);
 });
 test("fixed content: twenty paragraphs, stable UTF-8 digest, independent frozen setup IDs", async () => {
   const d = def(); expect(Object.isFrozen(d)).toBe(true); expect(helper.CONTENT.split("\n\n")).toHaveLength(20);
@@ -288,7 +296,7 @@ for (const crash of ["planned", "attempted-before-http", "article-http-unknown",
 }
 
 // Actual browser IndexedDB, but MOCK auth/server and no external HTTP.
-async function browserFixture(page) {
+async function browserFixture(page, backupResume = false) {
   await trapProgressNetwork(page); await page.goto("/");
   const d = def();
   const input = await page.evaluate(async input => {
@@ -297,8 +305,14 @@ async function browserFixture(page) {
     window.fixtureAuth = { status: "authenticated", user: { id: owner.ownerId } };
     window.LingoFlowSupabaseAuth = { getState: () => window.fixtureAuth };
     await repo.bindWorkspace(owner);
-    await lib.commitArticleSyncProjection(input.def.articleId, null, { id: input.def.articleId, title: "Progress LIVE Fixture A",
-      content: input.content, sourceType: "paste", createdAt: input.def.createdAt, updatedAt: input.def.createdAt, deletedAt: null });
+    const projection = { id: input.def.articleId, title: "Progress LIVE Fixture A",
+      content: input.content, sourceType: "paste", createdAt: input.def.createdAt, updatedAt: input.def.createdAt, deletedAt: null };
+    if (input.backupResume) {
+      const restored = await lib.restoreArticle({ ...projection, lastReadAt: input.def.createdAt,
+        reading: { progress: 0, paragraphIndex: 0, updatedAt: null,
+          resume: LingoFlowReadingResume.createCheckpoint({ progress: 0.6, paragraphIndex: 12 }, input.def.contentDigest) } });
+      if (restored.status !== "restored") throw new Error("MOCK Backup setup did not import Resume");
+    } else await lib.commitArticleSyncProjection(input.def.articleId, null, projection);
     await repo.bindArticleRemoteRevision(owner.ownerId, owner.bindingId, input.def.articleId, "revision:1", "a".repeat(64), "active", {
       articleRevision: "revision:1", readingEpoch: input.epoch, contentFingerprint: input.def.contentDigest, lifecycle: "active" });
     const bootstrap = await repo.beginArticleBootstrap(owner.ownerId, owner.bindingId);
@@ -319,7 +333,7 @@ async function browserFixture(page) {
       return { rows, article: await lib.getArticle(input.def.articleId) };
     };
     return { ownerId: owner.ownerId, articleId: input.def.articleId };
-  }, { ownerId: helper.OWNER, def: d, content: helper.CONTENT, epoch: EPOCH });
+  }, { ownerId: helper.OWNER, def: d, content: helper.CONTENT, epoch: EPOCH, backupResume });
   const base = await page.evaluate(inspectExistingRuntime, { ...input, scopeOnly: true });
   return { gates: { live: true, fixture: true, dedicated: true }, definition: d, runtimeIdentity: "fixture-runtime",
     baseline: { ...base, runtimeIdentity: "fixture-runtime" }, server: { article: articleFacts(d), progress: progressFacts(d) } };
@@ -407,4 +421,221 @@ test("default capture response shape and unguarded observation writer remain com
     return { keys: Object.keys(context), status: result.status };
   }, input);
   expect(result).toEqual({ keys: ["ownerId", "bindingId", "generation"], status: "recorded" });
+});
+
+// Minimal manual adapter: Node HTTP is explicitly MOCK, never native fetch.
+const manualOptions = () => ({ ...options, executeLiveFixture: true,
+  journalPath: "/tmp/lingoflow-progress-fixture-mock/preparation.json",
+  cdpURL: "http://127.0.0.1:19993/", runtimeURL: "http://127.0.0.1:4173/" });
+function manualDeps(io, requests) {
+  return {
+    files: { readFile: async () => "yebabpjplbgidzwpjhoy" },
+    createJournalStore: async () => io,
+    inspectServer: io.inspectServer, openRuntime: async () => io.runtime,
+    fetchImpl: async (url, init) => {
+      requests.push(url.split("/").pop());
+      expect(init.redirect).toBe("error");
+      const wire = init.body && JSON.parse(init.body);
+      if (url.endsWith("/user")) return { ok: true, json: async () => ({ id: helper.OWNER }) };
+      expect(wire.p_expected_owner_id).toBe(helper.OWNER);
+      expect(wire.p_mutation.articleId).toBe(io.journal.definition.articleId);
+      if (url.endsWith("lingoflow_article_sync_push")) {
+        expect(wire.p_mutation).toMatchObject({ operation: "put", baseRevision: null,
+          mutationId: io.journal.definition.articleMutationId });
+        return { ok: true, json: async () => io.articleSetup(io.journal.definition) };
+      }
+      expect(wire.p_mutation).toMatchObject({ expectedState: "absent", expectedProgressRevision: null,
+        progress: 0.2, paragraphIndex: 4, mutationId: io.journal.definition.progressMutationId });
+      return { ok: true, json: async () => io.progressSeed(io.journal.definition) };
+    }
+  };
+}
+test("manual adapter mock setup budgets 1/1/0/0, then verified observation and Resume", async () => {
+  const io = fakeIO(), requests = [], deps = manualDeps(io, requests);
+  const result = await runManualPreparation(env(), manualOptions(), deps);
+  expect(result).toMatchObject({ status: "ready", resumeRestored: true, productionClientUpdate: 0, productionClientCreate: 0 });
+  expect(requests).toEqual(["user", "lingoflow_article_sync_push", "lingoflow_progress_sync_push"]);
+  expect(io.calls.indexOf("resume")).toBeGreaterThan(io.calls.indexOf("observation"));
+  requests.length = 0;
+  expect((await runManualPreparation(env(), manualOptions(), deps)).mode).toBe("verify-only");
+  expect(requests).toEqual(["user"]); // No setup retry or client UPDATE.
+});
+test("manual execution gates and help perform zero IO and never read credentials", async () => {
+  const io = fakeIO(), requests = [], deps = manualDeps(io, requests);
+  const forbiddenEnv = new Proxy({}, { get() { throw new Error("Credential value read on dry run"); } });
+  expect((await runManualPreparation(forbiddenEnv, {}, deps)).status).toBe("DRY-RUN");
+  const output = [];
+  expect(await runner.main(forbiddenEnv, ["--help"], deps, s => output.push(s))).toBe(0);
+  expect(output.join("")).toContain("--execute-live-fixture");
+  for (const patch of [{ dedicatedTestAccount: false }, { cdpURL: "https://external.invalid/" },
+    { runtimeURL: "http://127.0.0.1:4173/?wrong=1" }, { journalPath: undefined }, { articleId: "ordinary-user-article" }]) {
+    expect((await runManualPreparation(env(), { ...manualOptions(), ...patch }, deps)).status).toBe("NO-GO");
+  }
+  expect(requests).toEqual([]); expect(io.calls).toEqual([]);
+  expect(() => runner.optionsFromArgs(["--dry-run", "--execute-live-fixture"])).toThrow();
+});
+test("unknown HTTP seed preserves attempted journal and is never automatically retried", async () => {
+  const io = fakeIO(), requests = [], deps = manualDeps(io, requests), http = deps.fetchImpl;
+  deps.fetchImpl = (url, init) => {
+    if (url.endsWith("lingoflow_progress_sync_push")) { requests.push("unknown-progress"); throw new Error(SECRET); }
+    return http(url, init);
+  };
+  const first = await runManualPreparation(env(), manualOptions(), deps);
+  expect(first.status).toBe("NO-GO"); expect(JSON.stringify(first)).not.toContain(SECRET);
+  expect(io.journal.progressAttempted).toBe(true); expect(io.journal.stage).toBe("partial");
+  expect((await runManualPreparation(env(), manualOptions(), deps)).reason).toBe("progress-outcome-unknown");
+  expect(requests.filter(name => name === "unknown-progress")).toHaveLength(1);
+  expect(io.calls).not.toContain("resume");
+});
+
+async function restoreBrowserFixture(page, change = null, backupResume = false) {
+  const input = await browserFixture(page, backupResume);
+  if (change) await change(input);
+  const io = fakeIO(), d = input.definition;
+  io.state.article = articleFacts(d); io.state.progress = progressFacts(d);
+  io.state.history = Object.fromEntries(Object.keys(io.state.history).map(key => [key, "1"]));
+  io.state.articleResult = { status: "applied", operation: "put", mutationId: d.articleMutationId,
+    articleId: d.articleId, revision: "revision:1", cursor: io.state.article.cursor,
+    readingEpoch: EPOCH, contentFingerprint: helper.DIGEST };
+  io.state.progressResult = { ...io.state.progress, status: "applied", mutationId: d.progressMutationId };
+  io.journal = { ...helper.newJournal(d), stage: "progress_seeded", completedStage: "progress_seeded",
+    articleAttempted: true, progressAttempted: true, article: io.state.article, progress: io.state.progress };
+  io.openRuntime = scope => openFixtureRuntimeSession(scope,
+    { cdpURL: "http://127.0.0.1:19993/", runtimeURL: "http://127.0.0.1:4173/" });
+  const before = await page.evaluate(() => fixtureSnapshot());
+  const beforeFence = await page.evaluate(async id => (await LingoFlowArticleLibrary.getProgressContext(id,
+    { ownerId: "db4f9c1c-4563-47a9-8649-150a4fb87a6a", bindingId: "fixture-binding" }, { initialize: false })).fence, ARTICLE);
+  const result = await helper.runPreparation(env(), { ...options, restoreResume: true }, io);
+  const afterFence = await page.evaluate(async id => (await LingoFlowArticleLibrary.getProgressContext(id,
+    { ownerId: "db4f9c1c-4563-47a9-8649-150a4fb87a6a", bindingId: "fixture-binding" }, { initialize: false })).fence, ARTICLE);
+  return { input, io, before, beforeFence, afterFence, result, after: await page.evaluate(() => fixtureSnapshot()) };
+}
+test("verified 20% restores Resume atomically without furthest/lastReadAt/desired/outbox/attempt changes", async ({ page }) => {
+  const { io, before, after, result, beforeFence, afterFence } = await restoreBrowserFixture(page, async () => {
+    // Existing furthest is preserved, not max'ed into Resume.
+    await page.evaluate(async id => LingoFlowArticleLibrary.updateArticleReading(id,
+      { progress: 0.8, paragraphIndex: 15, updatedAt: "2026-10-01T00:00:00.000Z" }), ARTICLE);
+  });
+  expect(result).toMatchObject({ status: "ready", resumeRestored: true });
+  expect(after.article.reading.resume).toEqual({ progress: 0.2, paragraphIndex: 4,
+    contentFingerprint: helper.DIGEST, updatedAt: TIME });
+  const comparable = clone(after); delete comparable.article.reading.resume;
+  comparable.rows.progressRemoteObservations = before.rows.progressRemoteObservations;
+  expect(comparable).toEqual(before); expect(page.__realProgress).toEqual([]);
+  expect(afterFence).toEqual({ ...beforeFence, resumeRevision: beforeFence.resumeRevision + 1, action: null });
+  expect((await helper.runPreparation(env(), { ...options, restoreResume: true }, io)).mode).toBe("verify-only");
+  expect(await page.evaluate(() => fixtureSnapshot())).toEqual(after);
+});
+for (const kind of ["confirmed-movement", "legacy-resume", "backup-resume", "active-reader", "action-fence", "wrong-owner", "wrong-epoch"]) {
+  test(`fixture restore ${kind} cannot overwrite local reading`, async ({ page }) => {
+    const { result, before, after } = await restoreBrowserFixture(page, async () => {
+      await page.evaluate(async ({ kind, id, fp, epoch }) => {
+        const lib = LingoFlowArticleLibrary, repo = LingoFlowSyncStateRepository;
+        if (kind === "confirmed-movement") await LingoFlowProgressLocalDesired.writeRealMovement(id,
+          LingoFlowReadingResume.createCheckpoint({ progress: 0.6, paragraphIndex: 12 }, fp));
+        else if (kind === "legacy-resume" || kind === "backup-resume") {
+          const resume = LingoFlowReadingResume.createCheckpoint({ progress: 0.6, paragraphIndex: 12 }, fp);
+          if (kind !== "backup-resume") await lib.updateArticleReading(id, { resume });
+          if ((await lib.getArticle(id)).reading.resume?.progress !== 0.6) throw new Error("MOCK existing Resume missing");
+        } else if (kind === "active-reader") readingProgressSession = { articleId: id, resumeDirty: true };
+        else if (kind === "wrong-owner") {
+          window.fixtureAuth = { status: "authenticated", user: { id: "22222222-2222-4333-8444-555555555555" } };
+        } else if (kind === "wrong-epoch") await repo.recordArticleServerReadingContext(
+          "db4f9c1c-4563-47a9-8649-150a4fb87a6a", "fixture-binding", id,
+          { articleRevision: "revision:2", readingEpoch: epoch, contentFingerprint: fp, lifecycle: "active" });
+        else {
+          const db = await lib.openDatabase();
+          await new Promise(resolve => {
+            const tx = db.transaction("progressFences", "readwrite"), store = tx.objectStore("progressFences"), req = store.get(id);
+            req.onsuccess = () => store.put({ ...req.result, action: { localSeq: 999 } }); tx.oncomplete = resolve;
+          });
+        }
+      }, { kind, id: ARTICLE, fp: helper.DIGEST, epoch: helper.OWNER });
+    }, kind === "backup-resume");
+    expect(result.status).toBe("NO-GO"); expect(after.article).toEqual(before.article);
+    for (const name of ["progressDesired", "progressCloudAttempts", "articleOutbox"]) expect(after.rows[name]).toEqual(before.rows[name]);
+    expect(page.__realProgress).toEqual([]);
+  });
+}
+test("generation invalidation after Resume put aborts both Resume and its fence", async ({ page }) => {
+  const { result, before, after, beforeFence, afterFence } = await restoreBrowserFixture(page, async () => page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function(value, ...rest) {
+      const req = put.call(this, value, ...rest);
+      if (this.name === "articles" && value.reading?.resume?.progress === 0.2) req.addEventListener("success", () => {
+        window.dispatchEvent(new CustomEvent("lingoflow:auth-state", { detail: { status: "authenticated" } }));
+      });
+      return req;
+    };
+  }));
+  expect(result.status).toBe("NO-GO"); expect(after.article).toEqual(before.article);
+  expect(afterFence).toEqual(beforeFence);
+  expect(after.rows.progressDesired).toEqual(before.rows.progressDesired);
+});
+test("normal Reader open consumes restored paragraph without creating desired or HTTP UPDATE", async ({ page }) => {
+  const { result } = await restoreBrowserFixture(page);
+  expect(result.status).toBe("ready");
+  await page.evaluate(async id => { await openSavedArticle(id); }, ARTICLE);
+  const state = await page.evaluate(async () => ({ baseline: readingProgressSession.resumeBaseline,
+    snapshot: await fixtureSnapshot(), scrollY: window.scrollY }));
+  expect(state.baseline.paragraphIndex).toBe(4); expect(state.scrollY).toBeGreaterThan(0);
+  expect(state.snapshot.rows.progressDesired).toEqual([]); expect(state.snapshot.rows.progressCloudAttempts).toEqual([]);
+  expect(state.snapshot.rows.articleOutbox).toEqual([]);
+  expect(page.__realProgress).toEqual([]);
+});
+test("handwritten Resume capability is rejected; runtime has no cloud send capability", async ({ page }) => {
+  await browserFixture(page);
+  const session = await openFixtureRuntimeSession({ ownerId: helper.OWNER, articleId: ARTICLE },
+    { cdpURL: "http://127.0.0.1:19993/", runtimeURL: "http://127.0.0.1:4173/" });
+  const before = await page.evaluate(() => fixtureSnapshot());
+  try {
+    expect(await session.restoreResume({ gates: { live: true, fixture: true, dedicated: true } })).toEqual({ status: "blocked" });
+    expect(session).not.toHaveProperty("dispatch"); expect(session).not.toHaveProperty("progressPush");
+    expect(require("./progress-live-fixture-runtime")).not.toHaveProperty("restoreVerifiedFixtureResume");
+    expect(await page.evaluate(() => fixtureSnapshot())).toEqual(before);
+  } finally { await session.close(); }
+});
+test("SyncDB barrier loss before Resume commit rolls back the actual Library transaction", async ({ page }) => {
+  const { result, before, after, beforeFence, afterFence } = await restoreBrowserFixture(page, async () => page.evaluate(() => {
+    const transaction = IDBDatabase.prototype.transaction, put = IDBObjectStore.prototype.put;
+    let reads = 0, barrier;
+    IDBDatabase.prototype.transaction = function(stores, mode, ...rest) {
+      const tx = transaction.call(this, stores, mode, ...rest);
+      if (this.name === "LingoFlowSyncDB" && mode === "readonly" && Array.from(stores).length === 6 && ++reads === 3) barrier = tx;
+      return tx;
+    };
+    IDBObjectStore.prototype.put = function(value, ...rest) {
+      const req = put.call(this, value, ...rest);
+      if (this.name === "articles" && value.reading?.resume?.progress === 0.2) req.addEventListener("success", () => {
+        if (!barrier) throw new Error("MOCK restore barrier not captured");
+        barrier.abort(); window.fixtureBarrierAbortRan = true;
+      });
+      return req;
+    };
+  }));
+  expect(await page.evaluate(() => window.fixtureBarrierAbortRan)).toBe(true);
+  expect(result.status).toBe("NO-GO"); expect(after.article).toEqual(before.article); expect(afterFence).toEqual(beforeFence);
+});
+test("Library writer-first new Resume wins; fixture CAS never replaces it", async ({ page }) => {
+  const { result, after } = await restoreBrowserFixture(page, async () => page.evaluate(() => {
+    const original = IDBDatabase.prototype.transaction; let inserted = false;
+    IDBDatabase.prototype.transaction = function(stores, mode, ...rest) {
+      if (!inserted && this.name === "LingoFlowLibraryDB" && mode === "readwrite" && Array.from(stores).includes("progressFences")) {
+        inserted = true;
+        const writer = original.call(this, stores, mode, ...rest), articles = writer.objectStore("articles"), fences = writer.objectStore("progressFences");
+        const id = "b3-2b-live-fixture-a-00000000-0000-4000-8000-000000000001";
+        const ar = articles.get(id);
+        ar.onsuccess = () => {
+          const article = ar.result;
+          articles.put({ ...article, reading: { ...article.reading, resume: {
+            progress: 0.6, paragraphIndex: 12, contentFingerprint: window.fixtureRestoreDigest,
+            updatedAt: "2026-10-10T00:00:00.000Z" } } });
+        };
+        const fr = fences.get(id); fr.onsuccess = () => fences.put({ ...fr.result, resumeRevision: fr.result.resumeRevision + 1 });
+      }
+      return original.call(this, stores, mode, ...rest);
+    };
+  }).then(() => page.evaluate(fp => { window.fixtureRestoreDigest = fp; }, helper.DIGEST)));
+  expect(result.status).toBe("NO-GO"); expect(after.article.reading.resume.progress).toBe(0.6);
+  expect(after.rows.progressDesired).toEqual([]); expect(page.__realProgress).toEqual([]);
 });

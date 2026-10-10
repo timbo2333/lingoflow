@@ -1,13 +1,13 @@
-# Dedicated Progress fixture preparation — harness foundation
+# Dedicated Progress fixture preparation — manual setup and Resume verification
 
-Stage **B3-3B-2B-2B-1** implements a test-only harness, not actual fixture setup.
-The foundation CLI has **no network adapter**, including when both gates are
-set. Importing it does no IO. No real Article/Progress mutation is authorized by
-this stage. **LF_PROGRESS_ARTICLE_A is not prepared.**
+This is test-only tooling, not a production Progress rollout. Default CLI and
+imports perform **zero IO / zero writes**, even when LIVE environment gates are
+set. Implementation tests use mock Auth/server plus isolated local IndexedDB.
+No real fixture has been prepared or LIVE gate passed by implementing this code.
 
 ## Future actual preparation (separate review and authorization)
 
-Next stage B3-3B-2B-2B-2 must explicitly inject the tested IO seams. Require
+Actual execution needs separate operator authorization. Require
 `LF_PROGRESS_LIVE_TEST=1`, `LF_PROGRESS_FIXTURE_PREPARE=1`, and
 `--dedicated-test-account`; verify Auth GET owner against the fixed dedicated A
 `db4f9c1c-4563-47a9-8649-150a4fb87a6a`. Project URL and linked CLI project must be
@@ -15,18 +15,40 @@ Project A (`yebabpjplbgidzwpjhoy`). Account B is not required. Credentials come
 only from the same Terminal process environment; never chat, dotenv, artifacts
 or another process/session. DEBUG/NODE_DEBUG/PWDEBUG must be absent.
 
-The CLI currently stops before IO with `fixture-transport-not-injected`:
+Safe default (`--help` / `--dry-run`) never attaches to a browser, reads a
+credential value, creates a journal or sends a network request:
 
 ```sh
-node scripts/progress-live-fixture-prepare.js --dedicated-test-account
+node scripts/progress-live-fixture-prepare.js --dry-run
 ```
 
-An injected future runner uses exactly the older test-side `articlePush` and
-`progressPush` functions through `serverContractAdapter`, never the complete
+The manual adapter uses existing wire shapes and bounded test-side setup seams
+through `serverContractAdapter`, never the complete
 LIVE suite. Do not run old tests to create this fixture: they introduce
 conflicts/delete/restore and automatically cleanup. The adapter is separately
-gated and budgets at most one request per kind. No default HTTP implementation
-is imported or connected by this CLI.
+gated and budgets at most one request per kind. It uses the Terminal's supplied
+authenticated identity, not service-role and not browser Session/JWT inspection.
+No token refresh, redirects, retry, cleanup or arbitrary RPC is supported.
+
+Only after separate authorization, in the Terminal with configured variables:
+
+```sh
+fixture_dir=$(mktemp -d /tmp/lingoflow-progress-fixture-XXXXXX)
+node scripts/progress-live-fixture-prepare.js \
+  --execute-live-fixture --dedicated-test-account \
+  --journal "$fixture_dir/preparation.json" \
+  --cdp http://127.0.0.1:9222/ --runtime-url http://127.0.0.1:4173/
+```
+
+`--journal`, `--cdp`, `--runtime-url` are mandatory for execution. The existing
+dedicated page must be uniquely identifiable and already signed in as A.
+`--article-id` is optional; otherwise a UUID is generated and frozen in the
+journal before requests. Keep this SAME journal for any operator-authorized
+continuation; never use a fresh identity to retry an unknown operation.
+If normal Article Sync has not hydrated the Article yet, the tool stops with a
+partial journal. Let existing Article Sync hydrate it, then explicitly continue
+with that journal. The adapter does not start a sync worker or invent local
+Article/sidecar/bootstrap state. It stops before authenticated client UPDATE.
 
 ## Definition and journal
 
@@ -129,12 +151,44 @@ binding, scope or generation is NO-GO. Keep already created server data on scope
 loss. Detach without closing the user's existing browser/tab. There are no
 trace/HAR/video/screenshot/console/request recordings.
 
-Seed changes **only** progressRemoteObservations. It does not alter Resume,
+Observation seed alone changes **only** progressRemoteObservations. It does not alter Resume,
 furthest, lastReadAt, desired, pending action, attempt, may-have-sent, settlement,
-outbox or runtime cursor. Open the Reader normally later, without simulated
-movement. Future client UPDATE requires actual Reader movement and the normal
+outbox or runtime cursor. The opt-in manual runner then uses a DISTINCT private
+capability after fresh server verification to restore Resume. Future client
+UPDATE requires actual Reader movement and the normal
 durable attempt/reservation/dispatch checks; a fixture baseline is not a send
 lease (P3).
+
+## Fixture-only Resume restore
+
+Restore is allowed only before opening this Article in Reader. It rejects an
+active Reader session, any existing Progress desired record (including confirmed,
+pending, quarantined or malformed), any attempt for this fixture, a local action
+fence, and any nonmatching existing Resume. This also protects provenance-free
+B1/Backup Resume: absence of desired is NOT permission to overwrite it.
+
+The existing production Resume CAS has no cancellable generation guard or
+SyncDB parent/desired barrier, so it is not called with an advisory snapshot.
+No production API is expanded. A private test-only CAS applies its strict
+scope/lifecycle/fence/previous-Resume comparisons inside one LibraryDB transaction.
+It uses the production checkpoint normalizer and private generation/Auth guard.
+Validated SyncDB facts are compared under a readonly barrier held through the
+LibraryDB commit. Parent, binding, desired, conflict, observation and attempts
+cannot change mid-restore. Concurrent Library writers must pass exact Article,
+scope and fence comparisons; invalidation aborts the actual write transaction.
+No crypto/network or nested SyncDB transaction is awaited behind that barrier.
+
+Only `reading.resume` and its local fence revision change atomically. Fence
+action stays null; furthest, lastReadAt, Article metadata/projection, desired,
+outbox and attempts are preserved. The checkpoint timestamp is serverUpdatedAt,
+not a client clock. Equal verified Resume is unchanged; a completed journal is
+verify-only and cannot repair a missing/divergent Resume. A partial local restore
+can be checked idempotently; unknown remote writes remain non-retryable.
+
+Open the Article through normal Reader navigation after successful restoration.
+Reader consumes Resume paragraphIndex first: paragraph 4 and numeric progress
+0.20 are the stored checkpoint, not a claim that visual scrollY is exactly 20%
+on every font/viewport. Open/restore without real movement creates no desired.
 
 ## Production boundary and accounting
 

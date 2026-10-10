@@ -30,15 +30,22 @@ const count = value => typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(val
 const fail = reason => { throw new Error(reason); };
 const REASONS = new Set(["runtime-scope-changed", "fixture-history-collision", "server-facts-invalid",
   "article-result-invalid", "progress-result-invalid", "article-outcome-unknown", "progress-outcome-unknown",
-  "local-article-not-ready", "observation-seed-failed", "journal-server-mismatch", "preparation-io-failed", "fixture-journal-busy"]);
+  "local-article-not-ready", "observation-seed-failed", "resume-restore-blocked", "journal-server-mismatch", "preparation-io-failed", "fixture-journal-busy"]);
 
 // Only runPreparation's fresh verification path may mint a capability. It is
 // consumed once in Node, never serialized/persisted or used as a future lease.
 const verifiedSeeds = new WeakMap();
+const verifiedResumes = new WeakMap();
 function consumeVerifiedFixtureSeed(capability) {
   if (!object(capability)) return null;
   const input = verifiedSeeds.get(capability);
   verifiedSeeds.delete(capability);
+  return input || null;
+}
+function consumeVerifiedFixtureResume(capability) {
+  if (!object(capability)) return null;
+  const input = verifiedResumes.get(capability);
+  verifiedResumes.delete(capability);
   return input || null;
 }
 
@@ -243,9 +250,27 @@ async function runPreparation(env, options = {}, io = null) {
       return local;
     };
     let local = await inspectLocal(); // No hydrate/create/repair capability.
+    const restore = async verifyOnly => {
+      // A separate one-shot capability; observation alone never authorizes Resume.
+      server = await read();
+      const fresh = verifyState(server, def, true, true);
+      if (!same(fresh.article, journal.article) || !same(fresh.progress, journal.progress)) fail("journal-server-mismatch");
+      await inspectLocal();
+      if (typeof runtime.restoreResume !== "function") fail("resume-restore-blocked");
+      const capability = Object.freeze({});
+      verifiedResumes.set(capability, structuredClone({ gates: { live: true, fixture: true, dedicated: true },
+        baseline, server: fresh, definition: def, verifyOnly }));
+      let restored;
+      try { restored = await runtime.restoreResume(capability); }
+      finally { verifiedResumes.delete(capability); }
+      await check();
+      if (!["restored", "unchanged"].includes(restored?.status) || (verifyOnly && restored.status !== "unchanged")) fail("resume-restore-blocked");
+    };
     if (journal.completedStage === "ready") {
       if (!same(local.observation, observation(journal.progress))) fail("local-article-not-ready");
+      if (options.restoreResume === true) await restore(true);
       return { status: "ready", mode: "verify-only", articleId: def.articleId,
+        ...(options.restoreResume === true ? { resumeRestored: true } : {}),
         productionClientUpdate: 0, productionClientCreate: 0, safety: preflight.SAFETY };
     }
     await advance("local_article_ready");
@@ -265,8 +290,10 @@ async function runPreparation(env, options = {}, io = null) {
     await advance("observation_seeded");
     local = await inspectLocal();
     if (!same(local.observation, observation(fresh.progress))) fail("observation-seed-failed");
+    if (options.restoreResume === true) await restore(false);
     await advance("ready");
     return { status: "ready", articleId: def.articleId, stage: "ready", safety: preflight.SAFETY,
+      ...(options.restoreResume === true ? { resumeRestored: true } : {}),
       productionClientUpdate: 0, productionClientCreate: 0, requiresSeparateUpdateAuthorization: true };
   } catch (error) {
     const reason = REASONS.has(error?.message) ? error.message : "preparation-io-failed";
@@ -359,4 +386,5 @@ async function inspectFixtureServer(scope, def, options = {}) {
 
 module.exports = { OWNER, ID, TITLE, TEMPLATE, CONTENT, DIGEST, BYTES, STAGES, environmentError, definition,
   validateDefinition, newJournal, validateJournal, articleFacts, progressFacts, verifyState, observation,
-  localArticleError, runPreparation, serverContractAdapter, scopeReady, inspectionSQL, inspectFixtureServer, consumeVerifiedFixtureSeed };
+  localArticleError, runPreparation, serverContractAdapter, scopeReady, inspectionSQL, inspectFixtureServer,
+  consumeVerifiedFixtureSeed, consumeVerifiedFixtureResume };
