@@ -8,7 +8,7 @@ const helper = require("./progress-live-fixture-helpers");
 const runner = require("../scripts/progress-live-fixture-prepare");
 const { runManualPreparation } = require("./progress-live-fixture-adapter");
 const { openFixtureRuntimeSession } = require("./progress-live-fixture-runtime");
-const { seedFromMockVerification, closeMockSession } = require("./progress-live-fixture-test-support");
+const { seedFromMockVerification, closeMockSession, mockArticleEvidence } = require("./progress-live-fixture-test-support");
 test.afterEach(async ({ page }) => closeMockSession(page));
 const { inspectExistingRuntime } = require("./progress-live-runtime-inspector");
 const { trapProgressNetwork } = require("./progress-transport-helpers");
@@ -37,7 +37,7 @@ function fakeIO() {
   let journal = null, localObservation = { kind: "unknown" }, restored = false;
   const calls = [], scope = { status: "ready", ownerId: helper.OWNER, bindingId: "fixture-binding",
     generation: 3, scopeToken: "fixture-scope", runtimeIdentity: "fixture-runtime", stable: true, transitionInactive: true };
-  const state = { article: null, progress: null, articleResult: null, progressResult: null,
+  const state = { article: null, progress: null, articleResult: null, articleReceipt: null, articleChange: null, progressResult: null,
     history: { articleChanges: "0", articleReceipts: "0", progressChanges: "0", progressReceipts: "0",
       articleSetupReceipt: "0", progressSetupReceipt: "0" } };
   const local = () => ({ ...clone(scope), scopeValid: true, fencePresent: true,
@@ -69,9 +69,8 @@ function fakeIO() {
     articleSetup: async d => {
       calls.push("article"); state.article = articleFacts(d);
       state.history.articleChanges = state.history.articleReceipts = state.history.articleSetupReceipt = "1";
-      state.articleResult = { status: "applied", operation: "put", mutationId: d.articleMutationId,
-        articleId: d.articleId, revision: state.article.revision, cursor: state.article.cursor, readingEpoch: EPOCH, contentFingerprint: helper.DIGEST };
-      return clone(state.articleResult);
+      Object.assign(state, mockArticleEvidence(d, state.article));
+      return { ...clone(state.articleResult), readingEpoch: EPOCH, contentFingerprint: helper.DIGEST };
     },
     progressSeed: async d => {
       calls.push("progress"); state.progress = progressFacts(d);
@@ -88,6 +87,105 @@ function fakeIO() {
 }
 const run = (io, input = env(), opts = options) => helper.runPreparation(input, opts, io);
 const writes = io => io.calls.filter(k => ["article", "progress"].includes(k));
+
+test("Article validation: enriched RPC and core-only persistent receipt both validate", async () => {
+  const io = fakeIO(), d = def(), rpc = await io.articleSetup(d);
+  expect(rpc).toMatchObject({ readingEpoch: EPOCH, contentFingerprint: helper.DIGEST });
+  expect(io.state.articleResult).toEqual({ status: "applied", operation: "put", mutationId: d.articleMutationId,
+    articleId: d.articleId, revision: "revision:1", cursor: io.state.article.cursor });
+  expect(io.state.articleResult).not.toHaveProperty("readingEpoch");
+  expect(io.state.articleResult).not.toHaveProperty("contentFingerprint");
+  expect(helper.verifyState(io.state, d, true, false)).toEqual({ article: io.state.article, progress: null });
+  expect((await run(fakeIO())).status).toBe("ready");
+});
+
+test("Article validation: RPC cannot omit or contradict server reading context", async () => {
+  for (const [name, change] of [
+    ["missing epoch", r => { delete r.readingEpoch; }],
+    ["missing fingerprint", r => { delete r.contentFingerprint; }],
+    ["wrong epoch", r => { r.readingEpoch = "22222222-2222-4333-8444-555555555555"; }],
+    ["wrong fingerprint", r => { r.contentFingerprint = "sha256:" + "0".repeat(64); }],
+    ["wrong mutation", r => { r.mutationId = EPOCH; }],
+    ["wrong Article", r => { r.articleId = ARTICLE + "-other"; }],
+    ["wrong revision", r => { r.revision = "revision:2"; }],
+    ["wrong cursor", r => { r.cursor = "cursor:9007199254740994"; }],
+    ["wrong operation", r => { r.operation = "delete"; }],
+    ["rejected status", r => { r.status = "rejected"; }],
+    ["array shape", () => []]
+  ]) await test.step(name, async () => {
+    const io = fakeIO(), original = io.articleSetup;
+    io.articleSetup = async d => { const rpc = await original(d); return change(rpc) || rpc; };
+    expect((await run(io)).reason).toBe("article-result-invalid");
+    expect(writes(io)).toEqual(["article"]); expect(io.journal.progressAttempted).toBe(false);
+  });
+});
+
+test("Article validation: receipt and immutable change identities cannot be substituted", async () => {
+  for (const [name, change] of [
+    ["receipt owner", s => { s.articleReceipt.ownerId = EPOCH; }],
+    ["receipt Article", s => { s.articleReceipt.articleId = ARTICLE + "-other"; }],
+    ["receipt mutation", s => { s.articleReceipt.mutationId = EPOCH; }],
+    ["result Article", s => { s.articleResult.articleId = ARTICLE + "-other"; }],
+    ["result mutation", s => { s.articleResult.mutationId = EPOCH; }],
+    ["change owner", s => { s.articleChange.ownerId = EPOCH; }],
+    ["change Article", s => { s.articleChange.articleId = ARTICLE + "-other"; }],
+    ["change projection identity", s => { s.articleChange.projectionArticleId = ARTICLE + "-other"; }],
+    ["missing receipt row", s => { s.articleReceipt = null; }],
+    ["missing change", s => { s.articleChange = null; }]
+  ]) await test.step(name, async () => {
+    const io = fakeIO(); await io.articleSetup(def()); change(io.state);
+    expect(() => helper.verifyState(io.state, def(), true, false)).toThrow("article-result-invalid");
+  });
+});
+
+test("Article validation: persisted revision cursor operation and status must agree", async () => {
+  for (const [name, change] of [
+    ["receipt revision", s => { s.articleReceipt.revision = "revision:2"; }],
+    ["receipt cursor", s => { s.articleReceipt.cursor = "cursor:9007199254740994"; }],
+    ["result revision", s => { s.articleResult.revision = "revision:2"; }],
+    ["result cursor", s => { s.articleResult.cursor = "cursor:9007199254740994"; }],
+    ["change revision", s => { s.articleChange.revision = "revision:2"; }],
+    ["change cursor", s => { s.articleChange.cursor = "cursor:9007199254740994"; }],
+    ["receipt operation", s => { s.articleReceipt.operation = "delete"; }],
+    ["result operation", s => { s.articleResult.operation = "delete"; }],
+    ["change operation", s => { s.articleChange.operation = "delete"; }],
+    ["conflict receipt", s => { s.articleResult.status = "conflict"; }]
+  ]) await test.step(name, async () => {
+    const io = fakeIO(); await io.articleSetup(def()); change(io.state);
+    expect(() => helper.verifyState(io.state, def(), true, false)).toThrow("article-result-invalid");
+  });
+});
+
+test("Article validation: epoch fingerprint and content evidence come from the immutable change", async () => {
+  for (const [name, change] of [
+    ["wrong change epoch", s => { s.articleChange.readingEpoch = "22222222-2222-4333-8444-555555555555"; }],
+    ["missing change epoch", s => { delete s.articleChange.readingEpoch; }],
+    ["wrong change fingerprint", s => { s.articleChange.contentFingerprint = "sha256:" + "0".repeat(64); }],
+    ["missing change fingerprint", s => { delete s.articleChange.contentFingerprint; }],
+    ["computed change fingerprint", s => { s.articleChange.computedFingerprint = "sha256:" + "0".repeat(64); }],
+    ["change body size", s => { s.articleChange.contentBytes++; }],
+    ["change lifecycle", s => { s.articleChange.lifecycle = "deleted"; }],
+    ["change deletedAt", s => { s.articleChange.deletedAt = TIME; }],
+    ["change title", s => { s.articleChange.title = "different Article title"; }],
+    ["change source", s => { s.articleChange.sourceType = "txt"; }],
+    ["change timestamp", s => { s.articleChange.updatedAt = "2026-10-05T00:00:00.000Z"; }],
+    ["receipt contradictory optional epoch", s => { s.articleResult.readingEpoch = "22222222-2222-4333-8444-555555555555"; }],
+    ["receipt contradictory optional fingerprint", s => { s.articleResult.contentFingerprint = "sha256:" + "0".repeat(64); }]
+  ]) await test.step(name, async () => {
+    const io = fakeIO(); await io.articleSetup(def()); change(io.state);
+    expect(() => helper.verifyState(io.state, def(), true, false)).toThrow("article-result-invalid");
+  });
+});
+
+test("Article validation: attempted but unconfirmed Article is not automatically recovered or resent", async () => {
+  const io = fakeIO(); await io.articleSetup(def()); io.calls.length = 0;
+  io.journal = { ...helper.newJournal(def()), articleAttempted: true, stage: "attention", reason: "article-result-invalid" };
+  const frozen = clone(io.journal.definition);
+  expect((await run(io)).reason).toBe("article-outcome-unknown");
+  expect(writes(io)).toEqual([]); expect(io.calls).toContain("select");
+  expect(io.journal).toMatchObject({ articleAttempted: true, progressAttempted: false, article: null, completedStage: "planned" });
+  expect(io.journal.definition).toEqual(frozen);
+});
 
 for (const [name, change, opts] of [
   ["missing LIVE gate", e => { delete e.LF_PROGRESS_LIVE_TEST; }],
@@ -212,6 +310,10 @@ test("fixed SELECT with bigint strings, checked linked Project A, no JWT passed 
   const d = def(), sql = helper.inspectionSQL(d);
   expect(sql).not.toMatch(/\b(insert|update|delete|create|alter|drop|set_config)\b/i);
   expect(sql).toContain("count(*)::text"); expect(sql).toContain("server_revision::text");
+  expect(sql).toContain("'articleReceipt'"); expect(sql).toContain("'articleChange'");
+  expect(sql).toContain("c.owner_id=m.owner_id and c.article_id=m.article_id");
+  expect(sql).toContain("c.cursor=m.resulting_cursor and c.revision=m.resulting_revision");
+  expect(sql).toContain(`m.mutation_id='${d.articleMutationId}' and m.article_id='${d.articleId}'`);
   expect(sql).not.toContain(SECRET); const io = fakeIO(); let calls = 0;
   const inspected = await helper.inspectFixtureServer({ ownerId: helper.OWNER, articleId: ARTICLE }, d, {
     readFileImpl: async () => "yebabpjplbgidzwpjhoy",
@@ -494,9 +596,7 @@ async function restoreBrowserFixture(page, change = null, backupResume = false) 
   const io = fakeIO(), d = input.definition;
   io.state.article = articleFacts(d); io.state.progress = progressFacts(d);
   io.state.history = Object.fromEntries(Object.keys(io.state.history).map(key => [key, "1"]));
-  io.state.articleResult = { status: "applied", operation: "put", mutationId: d.articleMutationId,
-    articleId: d.articleId, revision: "revision:1", cursor: io.state.article.cursor,
-    readingEpoch: EPOCH, contentFingerprint: helper.DIGEST };
+  Object.assign(io.state, mockArticleEvidence(d, io.state.article));
   io.state.progressResult = { ...io.state.progress, status: "applied", mutationId: d.progressMutationId };
   io.journal = { ...helper.newJournal(d), stage: "progress_seeded", completedStage: "progress_seeded",
     articleAttempted: true, progressAttempted: true, article: io.state.article, progress: io.state.progress };

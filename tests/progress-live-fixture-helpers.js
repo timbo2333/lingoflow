@@ -112,22 +112,49 @@ function verifyState(raw, def, articleExpected, progressExpected) {
       h.articleSetupReceipt !== (articleExpected ? "1" : "0") ||
       h.progressChanges !== (progressExpected ? "1" : "0") || h.progressReceipts !== (progressExpected ? "1" : "0") ||
       h.progressSetupReceipt !== (progressExpected ? "1" : "0")) fail("fixture-history-collision");
-  // The exact setup receipt must agree with current, not just its row count.
-  if (a) verifyResult(raw.articleResult, "article", def, a);
+  // Article receipts keep the core result, unlike the enriched RPC response.
+  // Verify their row identity and immutable change independently of current.
+  if (a) verifyArticleReceipt(raw.articleReceipt, raw.articleResult, raw.articleChange, def, a);
+  else if (raw.articleReceipt !== null || raw.articleResult !== null || raw.articleChange !== null) fail("article-result-invalid");
   if (p) verifyResult(raw.progressResult, "progress", def, p);
   return { article: a, progress: p };
 }
 
-function verifyResult(raw, kind, def, current = null) {
+function verifyResultIdentity(raw, kind, def, current = null) {
   if (!object(raw) || raw.status !== "applied" || raw.articleId !== def.articleId ||
       raw.mutationId !== def[`${kind}MutationId`] || raw.revision !== "revision:1" ||
-      !ordinal(raw.cursor, "cursor") || raw.contentFingerprint !== DIGEST) fail(`${kind}-result-invalid`);
+      !ordinal(raw.cursor, "cursor") ||
+      (current && (raw.revision !== current.revision || raw.cursor !== current.cursor))) fail(`${kind}-result-invalid`);
+}
+
+function verifyResult(raw, kind, def, current = null) {
+  verifyResultIdentity(raw, kind, def, current);
+  // RPC responses (and Progress receipts) still require server context.
+  if (raw.contentFingerprint !== DIGEST) fail(`${kind}-result-invalid`);
   if (kind === "article" ? raw.operation !== "put" || !UUID.test(raw.readingEpoch)
     : !UUID.test(raw.parentReadingEpoch) || raw.progress !== def.progress || raw.paragraphIndex !== def.paragraphIndex ||
       !date(raw.serverUpdatedAt)) fail(`${kind}-result-invalid`);
   if (current && (raw.cursor !== current.cursor || (kind === "article"
     ? raw.readingEpoch !== current.readingEpoch
     : raw.parentReadingEpoch !== current.parentReadingEpoch || raw.serverUpdatedAt !== current.serverUpdatedAt))) fail(`${kind}-result-invalid`);
+}
+
+function verifyArticleReceipt(receipt, result, change, def, current) {
+  verifyResultIdentity(result, "article", def, current);
+  if (!object(receipt) || receipt.ownerId !== OWNER || receipt.articleId !== def.articleId ||
+      receipt.mutationId !== def.articleMutationId || receipt.operation !== "put" ||
+      receipt.revision !== current.revision || receipt.cursor !== current.cursor || result.operation !== "put") fail("article-result-invalid");
+  // This change is SELECTed by the receipt's exact owner/article/cursor/revision.
+  // Never synthesize its epoch/fingerprint from the RPC or the current row.
+  const fields = ["ownerId", "articleId", "title", "revision", "cursor", "readingEpoch",
+    "contentFingerprint", "computedFingerprint", "contentBytes", "lifecycle", "deletedAt", "createdAt", "updatedAt"];
+  if (!object(change) || change.operation !== "put" || change.sourceType !== "paste" ||
+      change.projectionArticleId !== def.articleId || fields.some(key => change[key] !== current[key])) fail("article-result-invalid");
+  // Context is normally absent from the persisted core result. If supplied,
+  // contradictory context must still fail closed rather than being ignored.
+  for (const key of ["readingEpoch", "contentFingerprint"]) {
+    if (Object.hasOwn(result, key) && result[key] !== change[key]) fail("article-result-invalid");
+  }
 }
 
 function newJournal(def) {
@@ -365,6 +392,22 @@ function inspectionSQL(def) {
       'articleSetupReceipt',(select count(*)::text from public.article_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.articleMutationId}'),
       'progressSetupReceipt',(select count(*)::text from public.progress_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.progressMutationId}')),
     'articleResult',(select mutation_result from public.article_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.articleMutationId}'),
+    'articleReceipt',(select jsonb_build_object('ownerId',owner_id::text,'articleId',article_id,
+      'mutationId',mutation_id,'operation',operation,'revision','revision:'||resulting_revision::text,
+      'cursor','cursor:'||resulting_cursor::text)
+      from public.article_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.articleMutationId}'),
+    'articleChange',(select jsonb_build_object('ownerId',c.owner_id::text,'articleId',c.article_id,
+      'operation',c.operation,'revision','revision:'||c.revision::text,'cursor','cursor:'||c.cursor::text,
+      'readingEpoch',c.reading_epoch::text,'contentFingerprint',c.content_fingerprint,
+      'computedFingerprint','sha256:'||encode(sha256(convert_to(c.projection->>'content','UTF8')),'hex'),
+      'contentBytes',octet_length(c.projection->>'content'),'projectionArticleId',c.projection->>'id',
+      'title',c.projection->>'title','sourceType',c.projection->>'sourceType',
+      'lifecycle',case when c.projection->>'deletedAt' is null then 'active' else 'deleted' end,
+      'deletedAt',c.projection->>'deletedAt','createdAt',c.projection->>'createdAt','updatedAt',c.projection->>'updatedAt')
+      from public.article_sync_changes c join public.article_sync_mutations m
+        on c.owner_id=m.owner_id and c.article_id=m.article_id
+        and c.cursor=m.resulting_cursor and c.revision=m.resulting_revision
+      where m.owner_id='${OWNER}'::uuid and m.mutation_id='${def.articleMutationId}' and m.article_id='${def.articleId}'),
     'progressResult',(select mutation_result from public.progress_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.progressMutationId}')
   ) as state`;
 }

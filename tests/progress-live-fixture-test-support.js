@@ -5,6 +5,20 @@
 const fixture = require("./progress-live-fixture-helpers");
 const { openFixtureRuntimeSession } = require("./progress-live-fixture-runtime");
 const sessions = new WeakMap();
+// MOCK database evidence follows the actual persisted core receipt shape.
+// The RPC wrapper's additive context is deliberately not stored in result.
+function mockArticleEvidence(d, article) {
+  return {
+    articleResult: { status: "applied", operation: "put", mutationId: d.articleMutationId,
+      articleId: article.articleId, revision: article.revision, cursor: article.cursor },
+    articleReceipt: { ownerId: article.ownerId, articleId: article.articleId,
+      mutationId: d.articleMutationId, operation: "put", revision: article.revision, cursor: article.cursor },
+    articleChange: { ...Object.fromEntries(["ownerId", "articleId", "title", "revision", "cursor",
+      "readingEpoch", "contentFingerprint", "computedFingerprint", "contentBytes", "lifecycle", "deletedAt",
+      "createdAt", "updatedAt"].map(key => [key, article[key]])),
+      operation: "put", sourceType: "paste", projectionArticleId: article.articleId }
+  };
+}
 async function seedFromMockVerification(page, input, providedSession = null, beforeSeed = null) {
   try {
     let session = providedSession || sessions.get(page);
@@ -19,8 +33,7 @@ async function seedFromMockVerification(page, input, providedSession = null, bef
     const d = fixture.validateDefinition(input.definition), { article, progress } = input.server;
     const state = { article, progress, history: { articleChanges: "1", articleReceipts: "1", progressChanges: "1",
       progressReceipts: "1", articleSetupReceipt: "1", progressSetupReceipt: "1" },
-    articleResult: { status: "applied", operation: "put", mutationId: d.articleMutationId, articleId: d.articleId,
-      revision: article.revision, cursor: article.cursor, readingEpoch: article.readingEpoch, contentFingerprint: article.contentFingerprint },
+    ...mockArticleEvidence(d, article),
     progressResult: { ...progress, status: "applied", mutationId: d.progressMutationId } };
     let journal = { ...fixture.newJournal(d), stage: "progress_seeded", completedStage: "progress_seeded",
       articleAttempted: true, progressAttempted: true, article, progress };
@@ -42,4 +55,4 @@ async function seedFromMockVerification(page, input, providedSession = null, bef
   } catch { return { status: "blocked" }; }
 }
 async function closeMockSession(page) { const session = sessions.get(page); sessions.delete(page); await session?.close(); }
-module.exports = { seedFromMockVerification, closeMockSession };
+module.exports = { seedFromMockVerification, closeMockSession, mockArticleEvidence };
