@@ -163,8 +163,10 @@ function newJournal(def) {
 }
 
 function validateJournal(raw) {
-  if (!exact(raw, ["version", "ownerId", "definition", "stage", "completedStage", "articleAttempted",
-    "progressAttempted", "article", "progress", "reason"]) || raw.version !== 1 || raw.ownerId !== OWNER ||
+  const fields = ["version", "ownerId", "definition", "stage", "completedStage", "articleAttempted",
+    "progressAttempted", "article", "progress", "reason"];
+  const reconciled = object(raw) && Object.hasOwn(raw, "articleReconciliation");
+  if (!exact(raw, reconciled ? [...fields, "articleReconciliation"] : fields) || raw.version !== 1 || raw.ownerId !== OWNER ||
     ![...STAGES, "attention", "partial"].includes(raw.stage) || !STAGES.includes(raw.completedStage) ||
     typeof raw.articleAttempted !== "boolean" || typeof raw.progressAttempted !== "boolean" ||
     (raw.reason !== null && !REASONS.has(raw.reason))) fail("invalid-preparation-journal");
@@ -175,7 +177,65 @@ function validateJournal(raw) {
   if ((rank >= 1) !== Boolean(a) || (rank >= 2) !== Boolean(p) ||
       (a && !raw.articleAttempted) || (raw.progressAttempted && !a) ||
       (p && !raw.progressAttempted) || (STAGES.includes(raw.stage) && raw.stage !== raw.completedStage)) fail("invalid-preparation-journal");
+  if (reconciled) {
+    const audit = raw.articleReconciliation;
+    if (!a || !exact(audit, ["version", "previousFailure"]) || audit.version !== 1 ||
+        !exact(audit.previousFailure, ["stage", "completedStage", "reason"]) ||
+        audit.previousFailure.stage !== "attention" || audit.previousFailure.completedStage !== "planned" ||
+        !REASONS.has(audit.previousFailure.reason)) fail("invalid-preparation-journal");
+  }
   return { ...raw, definition: def, article: a, progress: p };
+}
+
+// Separate journal-only operation: no Auth HTTP, runtime, setup, seed or
+// production dispatcher capability. Evidence/validation failures never write;
+// a local atomic-writer failure is UNKNOWN, not proof that rename did not occur.
+async function reconcileArticleJournal(env, options = {}, io = null) {
+  const counts = { articleSetup: 0, progressSeed: 0, productionClientUpdate: 0, productionClientCreate: 0 };
+  const no = reason => ({ status: "NO-GO", reason, ...counts });
+  if (options.reconcileArticleOnly !== true) return { status: "DRY-RUN", reason: "explicit-reconciliation-required", ...counts };
+  if (env.LF_PROGRESS_LIVE_TEST !== "1") return no("live-gate-disabled");
+  if (env.LF_PROGRESS_FIXTURE_PREPARE !== "1") return no("fixture-gate-disabled");
+  if (options.dedicatedTestAccount !== true) return no("dedicated-test-account-not-confirmed");
+  if (env.LF_PROGRESS_OWNER_A !== OWNER) return no("dedicated-owner-mismatch");
+  if (["DEBUG", "NODE_DEBUG", "PWDEBUG"].some(key => Boolean(env[key]))) return no("debug-recording-env-enabled");
+  const methods = ["acquireJournalLock", "releaseJournalLock", "readJournal", "writeJournal", "inspectServer"];
+  if (!exact(io, methods) || methods.some(key => typeof io[key] !== "function")) return no("invalid-reconciliation-io");
+  let locked = false;
+  try {
+    await io.acquireJournalLock(); locked = true;
+    const raw = await io.readJournal();
+    if (!raw) return no("existing-journal-required"); // Never generate IDs/a fresh journal.
+    const journal = validateJournal(raw), before = JSON.stringify(journal);
+    const already = Boolean(journal.articleReconciliation);
+    if (journal.articleAttempted !== true || journal.progressAttempted !== false || journal.progress !== null ||
+        (already ? journal.stage !== "article_created" || journal.completedStage !== "article_created" || journal.reason !== null
+          : journal.stage !== "attention" || journal.completedStage !== "planned" || journal.article !== null || journal.reason === null)) {
+      return no("journal-not-reconcilable");
+    }
+    const scope = Object.freeze({ ownerId: journal.ownerId, articleId: journal.definition.articleId });
+    const server = await io.inspectServer(scope, journal.definition);
+    const verified = verifyState(server, journal.definition, true, false);
+    if (server.progressResult !== null) return no("fixture-history-collision");
+    if (already && !same(journal.article, verified.article)) return no("journal-server-mismatch");
+    // Keep the lease across the await, and reject an external journal change
+    // rather than overwrite it. Cloud evidence is one exact SELECT snapshot.
+    const latest = await io.readJournal();
+    if (!latest || JSON.stringify(validateJournal(latest)) !== before) return no("journal-changed-during-reconciliation");
+    if (already) return { status: "reconciled", mode: "verify-only", completedStage: "article_created", ...counts };
+    const next = validateJournal({ ...journal, article: verified.article,
+      stage: "article_created", completedStage: "article_created", reason: null,
+      articleReconciliation: { version: 1, previousFailure: {
+        stage: journal.stage, completedStage: journal.completedStage, reason: journal.reason } } });
+    try { await io.writeJournal(next); }
+    catch { return { status: "UNKNOWN", reason: "journal-write-outcome-unknown", ...counts }; }
+    return { status: "reconciled", mode: "journal-only", completedStage: "article_created", ...counts };
+  } catch (error) {
+    const allowed = new Set([...REASONS, "invalid-preparation-journal", "linked-project-mismatch", "invalid-fixture-scope"]);
+    return no(allowed.has(error?.message) ? error.message : "reconciliation-evidence-unavailable");
+  } finally {
+    if (locked) { try { await io.releaseJournalLock(); } catch { /* Preserve a failed/stale lease; never retry. */ } }
+  }
 }
 
 function localArticleError(local, server, baseline) {
@@ -428,6 +488,6 @@ async function inspectFixtureServer(scope, def, options = {}) {
 }
 
 module.exports = { OWNER, ID, TITLE, TEMPLATE, CONTENT, DIGEST, BYTES, STAGES, environmentError, definition,
-  validateDefinition, newJournal, validateJournal, articleFacts, progressFacts, verifyState, observation,
+  validateDefinition, newJournal, validateJournal, reconcileArticleJournal, articleFacts, progressFacts, verifyState, observation,
   localArticleError, runPreparation, serverContractAdapter, scopeReady, inspectionSQL, inspectFixtureServer,
   consumeVerifiedFixtureSeed, consumeVerifiedFixtureResume };

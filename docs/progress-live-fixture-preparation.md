@@ -7,6 +7,51 @@ No real fixture has been prepared or LIVE gate passed by implementing this code.
 
 ## Future actual preparation (separate review and authorization)
 
+### Article-result reconciliation only (separate manual authorization)
+
+An attempted Article with no verified success still blocks ordinary preparation.
+Do not re-send setup, reset `articleAttempted`, create another journal/ID, or
+accept a screenshot as sufficient evidence. The separate journal-only entry is:
+
+```sh
+node scripts/progress-live-fixture-reconcile.js --dry-run
+# Only after independent review/authorization, using the ORIGINAL journal:
+node scripts/progress-live-fixture-reconcile.js \
+  --reconcile-article-only --dedicated-test-account \
+  --journal /tmp/lingoflow-progress-fixture-WVmeWg/preparation.json
+```
+
+Default/help are zero IO. Execution requires `LF_PROGRESS_LIVE_TEST=1`,
+`LF_PROGRESS_FIXTURE_PREPARE=1` and `LF_PROGRESS_OWNER_A` equal to the fixed
+dedicated owner `db4f9c1c-4563-47a9-8649-150a4fb87a6a`.
+It does not require/read a JWT, publishable key, browser/CDP or runtime URL.
+The linked Supabase CLI must already be configured for Project A and able to
+perform the existing exact SELECT inspection. Connection/telemetry/permissions
+failure stops without modifying the journal; never bypass tooling restrictions.
+
+The entry only accepts an existing `attention/planned` journal with Article
+attempted, Article unverified and Progress unattempted. It holds the existing
+exclusive lease, freezes original identity, checks current + exact applied core
+receipt + its immutable put change using `verifyState`, including revision 1,
+matching cursor/epoch/fingerprint/content and zero Progress current/history.
+It re-reads the journal under that lease before the single atomic write.
+Unknown/missing/mismatched evidence leaves the journal unchanged.
+
+On success, attempted flags and all frozen IDs remain unchanged. The optional,
+strictly validated `articleReconciliation` field preserves the prior
+`stage/completedStage/reason`; existing v1 journals remain compatible. Verified
+Article and `article_created` are stored together via the existing temp-file
+fsync/rename/directory-fsync writer, then execution immediately exits. Retain
+the original durable backup as well. A repeated reconciliation verifies fresh
+evidence and is no-write. It cannot continue once Progress has been attempted.
+A local write/rename/fsync error reports UNKNOWN with no automatic retry;
+inspect the same journal under separate authorization, never reset/re-send.
+
+This path never imports the mutation adapter or connects a browser; its IO
+allowlist contains only journal lock/read/write and the exact read-only server
+inspector. Article setup / Progress seed / client CREATE / client UPDATE are
+all zero. Subsequent fixture continuation needs separate authorization.
+
 Actual execution needs separate operator authorization. Require
 `LF_PROGRESS_LIVE_TEST=1`, `LF_PROGRESS_FIXTURE_PREPARE=1`, and
 `--dedicated-test-account`; verify Auth GET owner against the fixed dedicated A

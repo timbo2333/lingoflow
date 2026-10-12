@@ -6,6 +6,13 @@ const os = require("node:os");
 const path = require("node:path");
 const helper = require("./progress-live-fixture-helpers");
 const runner = require("../scripts/progress-live-fixture-prepare");
+const reconciler = require("../scripts/progress-live-fixture-reconcile");
+// Pure Node reconciliation cases: all server IO is injected. The inherited
+// session-cleanup hook receives an inert object, so no test browser is opened.
+const moduleTest = test.extend({
+  _fixtureNetworkSafety: [async ({}, use) => { await use(); }, { auto: true }],
+  page: async ({}, use) => { await use({}); }
+});
 const { runManualPreparation } = require("./progress-live-fixture-adapter");
 const { openFixtureRuntimeSession } = require("./progress-live-fixture-runtime");
 const { seedFromMockVerification, closeMockSession, mockArticleEvidence } = require("./progress-live-fixture-test-support");
@@ -185,6 +192,183 @@ test("Article validation: attempted but unconfirmed Article is not automatically
   expect(writes(io)).toEqual([]); expect(io.calls).toContain("select");
   expect(io.journal).toMatchObject({ articleAttempted: true, progressAttempted: false, article: null, completedStage: "planned" });
   expect(io.journal.definition).toEqual(frozen);
+});
+
+function reconciliationIO() {
+  const d = def(), a = articleFacts(d), calls = [];
+  let journal = { ...helper.newJournal(d), stage: "attention", articleAttempted: true, reason: "article-result-invalid" };
+  const state = { article: a, progress: null, progressResult: null, ...mockArticleEvidence(d, a),
+    history: { articleChanges: "1", articleReceipts: "1", articleSetupReceipt: "1",
+      progressChanges: "0", progressReceipts: "0", progressSetupReceipt: "0" } };
+  const io = {
+    acquireJournalLock: async () => { calls.push("lock"); }, releaseJournalLock: async () => { calls.push("unlock"); },
+    readJournal: async () => { calls.push("read"); return journal && clone(journal); },
+    writeJournal: async value => { calls.push("write"); journal = clone(helper.validateJournal(value)); },
+    inspectServer: async (scope, frozen) => {
+      calls.push("select"); expect(scope).toEqual({ ownerId: helper.OWNER, articleId: d.articleId });
+      expect(frozen).toEqual(d); expect(Object.isFrozen(scope)).toBe(true); expect(Object.isFrozen(frozen)).toBe(true);
+      return clone(state);
+    }
+  };
+  return { io, calls, state, get journal() { return journal; }, set journal(value) { journal = clone(value); } };
+}
+const reconciliationOptions = { reconcileArticleOnly: true, dedicatedTestAccount: true };
+const reconciliationEnv = () => ({ LF_PROGRESS_LIVE_TEST: "1", LF_PROGRESS_FIXTURE_PREPARE: "1", LF_PROGRESS_OWNER_A: helper.OWNER });
+const reconcile = x => helper.reconcileArticleJournal(reconciliationEnv(), reconciliationOptions, x.io);
+
+moduleTest("Article reconciliation: complete proof advances once, preserving frozen identities and failure history", async () => {
+  const x = reconciliationIO(), before = clone(x.journal);
+  expect(await reconcile(x)).toMatchObject({ status: "reconciled", mode: "journal-only", completedStage: "article_created",
+    articleSetup: 0, progressSeed: 0, productionClientUpdate: 0, productionClientCreate: 0 });
+  expect(x.calls).toEqual(["lock", "read", "select", "read", "write", "unlock"]);
+  expect(x.journal).toEqual({ ...before, article: x.state.article, stage: "article_created", completedStage: "article_created",
+    reason: null, articleReconciliation: { version: 1, previousFailure: {
+      stage: before.stage, completedStage: before.completedStage, reason: before.reason } } });
+  x.calls.length = 0; const after = clone(x.journal);
+  expect(await reconcile(x)).toMatchObject({ status: "reconciled", mode: "verify-only" });
+  expect(x.calls).toEqual(["lock", "read", "select", "read", "unlock"]); expect(x.journal).toEqual(after);
+});
+
+for (const [name, change] of [
+  ["current owner", x => { x.state.article.ownerId = EPOCH; }],
+  ["current Article", x => { x.state.article.articleId += "-other"; }],
+  ["receipt owner", x => { x.state.articleReceipt.ownerId = EPOCH; }],
+  ["receipt Article", x => { x.state.articleReceipt.articleId += "-other"; }],
+  ["receipt mutation", x => { x.state.articleReceipt.mutationId = EPOCH; }],
+  ["receipt not applied", x => { x.state.articleResult.status = "conflict"; }],
+  ["result mutation", x => { x.state.articleResult.mutationId = EPOCH; }],
+  ["receipt revision", x => { x.state.articleReceipt.revision = "revision:2"; }],
+  ["change cursor", x => { x.state.articleChange.cursor = "cursor:292"; }],
+  ["change epoch", x => { x.state.articleChange.readingEpoch = "22222222-2222-4333-8444-555555555555"; }],
+  ["change fingerprint", x => { x.state.articleChange.contentFingerprint = "sha256:" + "0".repeat(64); }],
+  ["body digest", x => { x.state.article.computedFingerprint = "sha256:" + "0".repeat(64); }],
+  ["deleted Article", x => { x.state.article.lifecycle = "deleted"; }],
+  ["wrong operation", x => { x.state.articleChange.operation = "delete"; }],
+  ["missing change", x => { x.state.articleChange = null; }],
+  ["missing receipt", x => { x.state.articleReceipt = null; }],
+  ["Progress current exists", x => { x.state.progress = progressFacts(def()); }],
+  ["Progress history exists", x => { x.state.history.progressChanges = "1"; }],
+  ["orphan Progress result", x => { x.state.progressResult = { status: "applied" }; }]
+]) moduleTest(`Article reconciliation: ${name} rejects without a journal write`, async () => {
+  const x = reconciliationIO(), before = clone(x.journal); change(x);
+  expect((await reconcile(x)).status).toBe("NO-GO"); expect(x.calls).not.toContain("write"); expect(x.journal).toEqual(before);
+});
+
+for (const [name, change] of [
+  ["missing journal", x => { x.journal = null; }],
+  ["journal owner mismatch", x => { x.journal.ownerId = EPOCH; }],
+  ["unattempted", x => { x.journal.articleAttempted = false; }],
+  ["Progress already attempted", x => { x.journal.progressAttempted = true; }],
+  ["not attention", x => { x.journal.stage = "planned"; }],
+  ["no failure diagnosis", x => { x.journal.reason = null; }],
+  ["malformed audit", x => { x.journal.articleReconciliation = {}; }]
+]) moduleTest(`Article reconciliation: ${name} stops before SELECT`, async () => {
+  const x = reconciliationIO(); change(x); const before = clone(x.journal);
+  expect((await reconcile(x)).status).toBe("NO-GO"); expect(x.calls).toEqual(["lock", "read", "unlock"]);
+  expect(x.journal).toEqual(before);
+});
+
+moduleTest("Article reconciliation: changed journal during evidence await is never overwritten", async () => {
+  const x = reconciliationIO(), inspect = x.io.inspectServer;
+  x.io.inspectServer = async (...args) => { const state = await inspect(...args); x.journal.reason = "article-outcome-unknown"; return state; };
+  expect((await reconcile(x)).reason).toBe("journal-changed-during-reconciliation");
+  expect(x.calls).not.toContain("write"); expect(x.journal.reason).toBe("article-outcome-unknown");
+});
+
+moduleTest("Article reconciliation: unavailable evidence and unknown journal write never retry", async () => {
+  const unavailable = reconciliationIO(), before = clone(unavailable.journal);
+  unavailable.io.inspectServer = async () => { unavailable.calls.push("select"); throw new Error(SECRET); };
+  const failure = await reconcile(unavailable);
+  expect(failure).toMatchObject({ status: "NO-GO", reason: "reconciliation-evidence-unavailable" });
+  expect(JSON.stringify(failure)).not.toContain(SECRET); expect(unavailable.journal).toEqual(before);
+  const unknown = reconciliationIO();
+  unknown.io.writeJournal = async () => { unknown.calls.push("write"); throw new Error("mock-fsync-error"); };
+  expect(await reconcile(unknown)).toMatchObject({ status: "UNKNOWN", reason: "journal-write-outcome-unknown" });
+  expect(unknown.calls.filter(x => x === "write")).toHaveLength(1);
+});
+
+moduleTest("Article reconciliation: dry-run, gates and mutation-capable IO perform zero operations", async () => {
+  for (const [input, opts] of [
+    [reconciliationEnv(), {}], [{ ...reconciliationEnv(), LF_PROGRESS_LIVE_TEST: "0" }, reconciliationOptions],
+    [{ ...reconciliationEnv(), LF_PROGRESS_FIXTURE_PREPARE: "0" }, reconciliationOptions],
+    [{ ...reconciliationEnv(), LF_PROGRESS_OWNER_A: EPOCH }, reconciliationOptions],
+    [reconciliationEnv(), { ...reconciliationOptions, dedicatedTestAccount: false }],
+    [{ ...reconciliationEnv(), DEBUG: "1" }, reconciliationOptions]
+  ]) {
+    const x = reconciliationIO(); expect((await helper.reconcileArticleJournal(input, opts, x.io)).status).not.toBe("reconciled");
+    expect(x.calls).toEqual([]);
+  }
+  for (const capability of ["articleSetup", "progressSeed", "openRuntime", "productionDispatch"]) {
+    const x = reconciliationIO(); x.io[capability] = () => { throw new Error("Forbidden capability"); };
+    expect((await reconcile(x)).reason).toBe("invalid-reconciliation-io"); expect(x.calls).toEqual([]);
+  }
+});
+
+moduleTest("Article reconciliation: standalone CLI rejects preparation flags and never reads JWT or browser options", async () => {
+  const output = [], x = reconciliationIO(), store = { ...x.io }; delete store.inspectServer;
+  const input = { ...reconciliationEnv(), get LF_PROGRESS_JWT_A() { throw new Error("Forbidden credential read"); } };
+  const deps = { createJournalStore: async () => store, inspectServer: x.io.inspectServer,
+    fetchImpl: () => { throw new Error("HTTP forbidden"); }, openRuntime: () => { throw new Error("Browser forbidden"); } };
+  for (const args of [[], ["--dry-run"], ["--help"], ["--reconcile-article-only"],
+    ["--execute-live-fixture"], ["--cdp", "http://127.0.0.1:9222/"], ["--article-id", ARTICLE],
+    ["--reconcile-article-only", "--dry-run"]]) {
+    await reconciler.main(input, args, deps, s => output.push(s)); expect(x.calls).toEqual([]);
+  }
+  const code = await reconciler.main(input, ["--reconcile-article-only", "--dedicated-test-account", "--journal", "/tmp/mock-only/preparation.json"], deps,
+    s => output.push(s));
+  expect(code).toBe(0); expect(x.calls).toEqual(["lock", "read", "select", "read", "write", "unlock"]);
+  expect(output.join("\n")).not.toContain(SECRET);
+  const source = await fs.readFile(path.join(__dirname, "../scripts/progress-live-fixture-reconcile.js"), "utf8");
+  expect(source).not.toMatch(/require\([^\n]*(progress-live-fixture-adapter|progress-live-fixture-runtime|progress-cloud-live-helpers)/);
+  expect(source).not.toMatch(/\b(fetch|randomUUID|articleSetup|progressSeed)\s*\(/);
+});
+
+moduleTest("Article reconciliation: real temp journal uses existing exclusive lease and atomic writer", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "lingoflow-progress-fixture-"));
+  const file = path.join(dir, "preparation.json"), a = await runner.createJournalStore(file), b = await runner.createJournalStore(file);
+  const x = reconciliationIO(); await a.acquireJournalLock(); await a.writeJournal(x.journal); await a.releaseJournalLock();
+  const io = { acquireJournalLock: () => a.acquireJournalLock(), releaseJournalLock: () => a.releaseJournalLock(),
+    readJournal: () => a.readJournal(), writeJournal: j => a.writeJournal(j), inspectServer: x.io.inspectServer };
+  await b.acquireJournalLock(); const before = await fs.readFile(file, "utf8");
+  expect((await helper.reconcileArticleJournal(reconciliationEnv(), reconciliationOptions, io)).reason).toBe("fixture-journal-busy");
+  expect(await fs.readFile(file, "utf8")).toBe(before); await b.releaseJournalLock();
+  const epoch = x.state.articleChange.readingEpoch; x.state.articleChange.readingEpoch = "22222222-2222-4333-8444-555555555555";
+  expect((await helper.reconcileArticleJournal(reconciliationEnv(), reconciliationOptions, io)).status).toBe("NO-GO");
+  expect(await fs.readFile(file, "utf8")).toBe(before); x.state.articleChange.readingEpoch = epoch;
+  expect((await helper.reconcileArticleJournal(reconciliationEnv(), reconciliationOptions, io)).status).toBe("reconciled");
+  const after = await fs.readFile(file, "utf8"); expect(JSON.parse(after).articleReconciliation.previousFailure.reason).toBe("article-result-invalid");
+  expect((await fs.stat(file)).mode & 0o077).toBe(0);
+  expect((await helper.reconcileArticleJournal(reconciliationEnv(), reconciliationOptions, io)).mode).toBe("verify-only");
+  expect(await fs.readFile(file, "utf8")).toBe(after);
+});
+
+moduleTest("Article reconciliation: existing exact SELECT inspector feeds the standalone entry", async () => {
+  const x = reconciliationIO(), store = { ...x.io }; delete store.inspectServer;
+  let commands = 0;
+  const inspectServer = (scope, frozen) => helper.inspectFixtureServer(scope, frozen, {
+    readFileImpl: async () => "yebabpjplbgidzwpjhoy",
+    execFileImpl: async (command, args, opts) => {
+      commands++; expect(command).toBe("supabase");
+      expect(args.slice(0, 5)).toEqual(["db", "query", "--linked", "--output", "json"]);
+      expect(args).toHaveLength(6); expect(args[5]).toMatch(/^select\b/);
+      expect(args[5]).not.toMatch(/\b(insert|update|delete|create|alter|drop|set_config)\b/i);
+      expect(args[5]).toContain(`m.mutation_id='${def().articleMutationId}' and m.article_id='${ARTICLE}'`);
+      expect(opts.env).not.toHaveProperty("LF_PROGRESS_JWT_A"); expect(opts.env).not.toHaveProperty("LF_PROGRESS_JWT_B");
+      return { stdout: JSON.stringify([{ state: x.state }]) };
+    }
+  });
+  let result;
+  expect(await reconciler.main(reconciliationEnv(), ["--reconcile-article-only", "--dedicated-test-account",
+    "--journal", "/tmp/mock-only/preparation.json"], { createJournalStore: async () => store, inspectServer },
+    s => { result = JSON.parse(s); })).toBe(0);
+  expect(commands).toBe(1); expect(result.status).toBe("reconciled"); expect(x.journal.completedStage).toBe("article_created");
+});
+
+moduleTest("Article reconciliation: schema extension remains compatible with ordinary preparation", async () => {
+  const x = reconciliationIO(); await reconcile(x);
+  const io = fakeIO(); io.journal = x.journal; Object.assign(io.state, clone(x.state));
+  expect((await run(io)).status).toBe("ready"); expect(writes(io)).toEqual(["progress"]);
+  expect(io.journal.articleReconciliation).toEqual(x.journal.articleReconciliation);
 });
 
 for (const [name, change, opts] of [
