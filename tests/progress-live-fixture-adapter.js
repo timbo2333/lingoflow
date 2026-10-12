@@ -23,11 +23,12 @@ async function runManualPreparation(env, options, dependencies = {}) {
   const fetchImpl = dependencies.fetchImpl || globalThis.fetch;
   const fs = dependencies.files || require("node:fs/promises");
   const path = require("node:path");
-  let store, lastJournal = null;
+  let store, lastJournal = null, operation = "adapter-project-read";
   try {
     if ((await fs.readFile(path.join(__dirname, "../supabase/.temp/project-ref"), "utf8")).trim() !== "yebabpjplbgidzwpjhoy") {
       return no("linked-project-mismatch");
     }
+    operation = "journal-store-open";
     store = await (dependencies.createJournalStore || require("../scripts/progress-live-fixture-prepare").createJournalStore)(options.journalPath);
     const request = async (name, args = null) => {
       if (!["user", "lingoflow_article_sync_push", "lingoflow_progress_sync_push"].includes(name)) throw new Error("fixture-request-forbidden");
@@ -65,6 +66,7 @@ async function runManualPreparation(env, options, dependencies = {}) {
       }
     };
     const bounded = fixture.serverContractAdapter(helpers, who, env, options);
+    operation = "preparation-run";
     const result = await fixture.runPreparation(env, { ...options, restoreResume: true }, {
       ...bounded,
       acquireJournalLock: () => store.acquireJournalLock(), releaseJournalLock: () => store.releaseJournalLock(),
@@ -75,7 +77,8 @@ async function runManualPreparation(env, options, dependencies = {}) {
       openRuntime: scope => (dependencies.openRuntime || require("./progress-live-fixture-runtime").openFixtureRuntimeSession)(scope, options)
     });
     return { ...result, journalPath: options.journalPath };
-  } catch { return no("fixture-adapter-unavailable"); }
+  } catch (error) { return { ...no("fixture-adapter-unavailable"),
+    diagnostic: fixture.preparationDiagnostic(error, operation, lastJournal?.progressAttempted) }; }
 }
 
 module.exports = { runManualPreparation };

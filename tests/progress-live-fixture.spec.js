@@ -7,7 +7,7 @@ const path = require("node:path");
 const helper = require("./progress-live-fixture-helpers");
 const runner = require("../scripts/progress-live-fixture-prepare");
 const reconciler = require("../scripts/progress-live-fixture-reconcile");
-// Pure Node reconciliation cases: all server IO is injected. The inherited
+// Pure Node helper cases: all server IO is injected. The inherited
 // session-cleanup hook receives an inert object, so no test browser is opened.
 const moduleTest = test.extend({
   _fixtureNetworkSafety: [async ({}, use) => { await use(); }, { auto: true }],
@@ -369,6 +369,112 @@ moduleTest("Article reconciliation: schema extension remains compatible with ord
   const io = fakeIO(); io.journal = x.journal; Object.assign(io.state, clone(x.state));
   expect((await run(io)).status).toBe("ready"); expect(writes(io)).toEqual(["progress"]);
   expect(io.journal.articleReconciliation).toEqual(x.journal.articleReconciliation);
+});
+
+function articleCreatedIO() {
+  const io = fakeIO(), x = reconciliationIO();
+  io.journal = { ...helper.newJournal(def()), stage: "article_created", completedStage: "article_created",
+    articleAttempted: true, article: clone(x.state.article), articleReconciliation: { version: 1,
+      previousFailure: { stage: "attention", completedStage: "planned", reason: "article-result-invalid" } } };
+  Object.assign(io.state, clone(x.state));
+  return io;
+}
+const diagnosticError = (properties = {}) => Object.assign(new Error(SECRET), properties);
+for (const [name, operation, category, inject] of [
+  ["runtime open", "runtime-open", "runtime-page-ambiguous", io => {
+    io.openRuntime = async () => { throw new Error("existing-runtime-page-not-unique"); }; }],
+  ["runtime inspection", "runtime-inspection", "timeout", io => {
+    io.runtime.captureScope = async () => { throw diagnosticError({ name: "TimeoutError" }); }; }],
+  ["Auth verification", "auth-verification", "http-unavailable", io => {
+    io.verifyOwner = async () => { throw new Error("fixture-response-unavailable"); }; }],
+  ["database CLI exit", "database-read", "cli-failed", io => {
+    io.inspectServer = async () => { throw diagnosticError({ code: 1, stderr: SECRET, stdout: SECRET }); }; }],
+  ["database output parser", "database-read", "cli-output-invalid", io => {
+    io.inspectServer = async () => { throw new Error(`Project A inspection JSON shape is unsupported (${SECRET})`); }; }],
+  ["database connection", "database-read", "network-unavailable", io => {
+    io.inspectServer = async () => { throw diagnosticError({ cause: { code: "ECONNREFUSED" } }); }; }],
+  ["journal read", "journal-read", "file-not-found", io => {
+    io.readJournal = async () => { throw diagnosticError({ code: "ENOENT" }); }; }]
+]) moduleTest(`Preparation IO diagnostics: ${name} is classified before any setup or seed`, async () => {
+  const io = articleCreatedIO(); inject(io);
+  const result = await run(io);
+  expect(result).toMatchObject({ status: "NO-GO", reason: "preparation-io-failed",
+    diagnostic: { operation, category, progressAttemptedPhase: false } });
+  expect(writes(io)).toEqual([]); expect(io.journal.progressAttempted).toBe(false);
+  expect(JSON.stringify(result)).not.toContain(SECRET);
+  expect(io.journal).not.toHaveProperty("diagnostic");
+});
+
+moduleTest("Preparation IO diagnostics: persistence failure marks attempted phase conservatively, with zero sends", async () => {
+  const io = articleCreatedIO(), before = clone(io.journal); let writesAttempted = 0;
+  io.writeJournal = async () => { writesAttempted++; throw diagnosticError({ code: "EACCES" }); };
+  const result = await run(io);
+  expect(result.diagnostic).toEqual({ operation: "journal-persistence", category: "permission-denied", progressAttemptedPhase: true });
+  expect(writes(io)).toEqual([]); expect(io.journal).toEqual(before);
+  expect(writesAttempted).toBe(2); // Original attempted write + unchanged error-bookkeeping write, not a request retry.
+  expect(JSON.stringify(result)).not.toContain(SECRET);
+});
+
+moduleTest("Preparation IO diagnostics: later error bookkeeping does not replace the primary operation", async () => {
+  const io = articleCreatedIO();
+  io.inspectServer = async () => { throw diagnosticError({ code: 1 }); };
+  io.writeJournal = async () => { throw diagnosticError({ code: "EACCES" }); };
+  expect((await run(io)).diagnostic).toEqual({ operation: "database-read", category: "cli-failed", progressAttemptedPhase: false });
+  expect(writes(io)).toEqual([]);
+});
+
+moduleTest("Preparation IO diagnostics: one mock seed failure cannot be retried by diagnostics", async () => {
+  const io = articleCreatedIO();
+  io.progressSeed = async () => { io.calls.push("progress"); throw new Error("fixture-outcome-unknown"); };
+  const first = await run(io);
+  expect(first.diagnostic).toEqual({ operation: "progress-seed", category: "timeout", progressAttemptedPhase: true });
+  expect(writes(io)).toEqual(["progress"]); expect(io.journal.progressAttempted).toBe(true);
+  expect((await run(io)).reason).toBe("progress-outcome-unknown"); expect(writes(io)).toEqual(["progress"]);
+});
+
+moduleTest("Preparation IO diagnostics: allowlisted output never emits raw exception properties", () => {
+  for (const [error, operation, category] of [
+    [new SyntaxError(SECRET), "auth-verification", "json-invalid"],
+    [diagnosticError({ name: "AbortError" }), "auth-verification", "timeout"],
+    [diagnosticError({ code: SECRET, name: SECRET, stack: SECRET, response: SECRET }), SECRET, "unknown-io"],
+    [SECRET, "database-read", "unknown-io"],
+    [null, "database-read", "unknown-io"],
+    [new Error("runtime-scope-changed"), "runtime-inspection", "validation-failed"]
+  ]) {
+    const result = helper.preparationDiagnostic(error, operation, false);
+    expect(result.category).toBe(category); expect(Object.keys(result)).toEqual(["operation", "category", "progressAttemptedPhase"]);
+    expect(JSON.stringify(result)).not.toContain(SECRET);
+  }
+});
+
+moduleTest("Preparation IO diagnostics: adapter filesystem failure returns a safe phase without creating a store", async () => {
+  let stores = 0;
+  const result = await runManualPreparation(env(), { ...options, executeLiveFixture: true, journalPath: "/tmp/mock-only/preparation.json",
+    cdpURL: "http://127.0.0.1:9222/", runtimeURL: "http://127.0.0.1:4173/" }, {
+    files: { readFile: async () => { throw diagnosticError({ code: "EPERM" }); } },
+    createJournalStore: async () => { stores++; throw new Error("Forbidden store"); },
+    fetchImpl: async () => { throw new Error("Forbidden request"); }, openRuntime: async () => { throw new Error("Forbidden browser"); }
+  });
+  expect(result).toMatchObject({ reason: "fixture-adapter-unavailable", diagnostic: {
+    operation: "adapter-project-read", category: "permission-denied", progressAttemptedPhase: false } });
+  expect(stores).toBe(0); expect(JSON.stringify(result)).not.toContain(SECRET);
+});
+
+moduleTest("Preparation IO diagnostics: adapter journal-store failure does not access HTTP or a browser", async () => {
+  const result = await runManualPreparation(env(), { ...options, executeLiveFixture: true, journalPath: "/tmp/mock-only/preparation.json",
+    cdpURL: "http://127.0.0.1:9222/", runtimeURL: "http://127.0.0.1:4173/" }, {
+    files: { readFile: async () => "yebabpjplbgidzwpjhoy" },
+    createJournalStore: async () => { throw diagnosticError({ code: "ENOENT" }); },
+    fetchImpl: async () => { throw new Error("Forbidden request"); }, openRuntime: async () => { throw new Error("Forbidden browser"); }
+  });
+  expect(result.diagnostic).toEqual({ operation: "journal-store-open", category: "file-not-found", progressAttemptedPhase: false });
+  expect(JSON.stringify(result)).not.toContain(SECRET);
+});
+
+moduleTest("Preparation IO diagnostics: success keeps the original budget and journal schema", async () => {
+  const io = articleCreatedIO(); expect((await run(io)).status).toBe("ready");
+  expect(writes(io)).toEqual(["progress"]); expect(io.journal).not.toHaveProperty("diagnostic");
+  expect(helper.validateJournal(io.journal)).toEqual(io.journal);
 });
 
 for (const [name, change, opts] of [

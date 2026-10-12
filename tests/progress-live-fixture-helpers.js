@@ -32,6 +32,31 @@ const REASONS = new Set(["runtime-scope-changed", "fixture-history-collision", "
   "article-result-invalid", "progress-result-invalid", "article-outcome-unknown", "progress-outcome-unknown",
   "local-article-not-ready", "observation-seed-failed", "resume-restore-blocked", "journal-server-mismatch", "preparation-io-failed", "fixture-journal-busy"]);
 
+// Emit only fixed categories, never raw error text/code/name, stack, CLI
+// output, response bodies, URLs, headers or credential-bearing environment.
+function preparationDiagnostic(error, operation, progressAttempted) {
+  const stages = new Set(["journal-lock", "journal-read", "journal-validation", "journal-persistence",
+    "runtime-open", "runtime-inspection", "auth-verification", "database-read", "database-validation",
+    "article-setup", "progress-seed", "observation-seed", "resume-restore",
+    "adapter-project-read", "journal-store-open", "preparation-run"]);
+  const code = error?.code || error?.cause?.code;
+  let category = "unknown-io";
+  if (["EPERM", "EACCES"].includes(code)) category = "permission-denied";
+  else if (code === "ENOENT") category = "file-not-found";
+  else if (code === "ETIMEDOUT" || ["AbortError", "TimeoutError"].includes(error?.name) ||
+      error?.message === "fixture-outcome-unknown") category = "timeout";
+  else if (["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"].includes(code)) category = "network-unavailable";
+  else if (error?.message === "fixture-response-unavailable") category = "http-unavailable";
+  else if (error?.name === "SyntaxError") category = "json-invalid";
+  else if (error?.message === "existing-runtime-page-not-unique") category = "runtime-page-ambiguous";
+  else if (operation === "database-read" && typeof error?.message === "string" &&
+      /^Project A inspection (returned|JSON shape|row is)/.test(error.message)) category = "cli-output-invalid";
+  else if (operation === "database-read" && (typeof error?.code === "number" || error?.signal)) category = "cli-failed";
+  else if (REASONS.has(error?.message)) category = "validation-failed";
+  return { operation: stages.has(operation) ? operation : "unknown-operation", category,
+    progressAttemptedPhase: progressAttempted === true };
+}
+
 // Only runPreparation's fresh verification path may mint a capability. It is
 // consumed once in Node, never serialized/persisted or used as a future lease.
 const verifiedSeeds = new WeakMap();
@@ -258,8 +283,9 @@ const observation = p => ({ kind: "revision", revision: p.revision, cursor: p.cu
   checkpoint: { progress: p.progress, paragraphIndex: p.paragraphIndex } });
 
 async function runPreparation(env, options = {}, io = null) {
-  const report = (reason, journal = null) => ({ status: "NO-GO", reason, safety: preflight.SAFETY,
+  const report = (reason, journal = null, diagnostic = null) => ({ status: "NO-GO", reason, safety: preflight.SAFETY,
     ...(journal ? { articleId: journal.definition.articleId, stage: journal.stage, completedStage: journal.completedStage } : {}),
+    ...(diagnostic ? { diagnostic } : {}),
     productionClientUpdate: 0, productionClientCreate: 0 });
   const error = environmentError(env, options);
   if (error) return report(error);
@@ -270,33 +296,45 @@ async function runPreparation(env, options = {}, io = null) {
   if (!io || ["verifyOwner", "inspectServer", "articleSetup", "progressSeed", "openRuntime", "readJournal", "writeJournal",
     "acquireJournalLock", "releaseJournalLock"]
     .some(k => typeof io[k] !== "function")) return report("fixture-transport-not-injected");
-  let journal, runtime, locked = false;
+  let journal, runtime, locked = false, operation = "journal-lock";
   try {
     await io.acquireJournalLock(); locked = true;
+    operation = "journal-read";
     journal = await io.readJournal();
+    operation = "journal-validation";
     if (journal) journal = validateJournal(journal);
     else {
       const def = definition(options.articleId || `b3-2b-live-fixture-a-${randomUUID()}`,
         randomUUID(), randomUUID(), new Date().toISOString());
       journal = newJournal(def);
+      operation = "journal-persistence";
       await io.writeJournal(journal);
     }
     if (options.articleId && options.articleId !== journal.definition.articleId) fail("invalid-fixture-definition");
     const def = journal.definition;
     const scope = { ownerId: OWNER, articleId: def.articleId };
+    operation = "runtime-open";
     runtime = await io.openRuntime(scope);
+    operation = "runtime-inspection";
     const baseline = Object.freeze({ ...await runtime.captureScope() });
     if (!scopeReady(baseline)) fail("runtime-scope-changed");
     const check = async () => {
+      operation = "runtime-inspection";
       const current = await runtime.captureScope();
       if (!scopeReady(current) || ["ownerId", "bindingId", "generation", "scopeToken", "runtimeIdentity"]
         .some(k => current[k] !== baseline[k])) fail("runtime-scope-changed");
     };
-    const save = async (patch = {}) => { journal = { ...journal, ...patch }; await io.writeJournal(journal); };
+    const save = async (patch = {}) => {
+      journal = { ...journal, ...patch }; operation = "journal-persistence"; await io.writeJournal(journal);
+    };
     const advance = stage => save({ stage, completedStage: stage, reason: null });
+    operation = "auth-verification";
     if (await io.verifyOwner(env) !== OWNER) return report("authenticated-owner-mismatch", journal);
     await check();
-    const read = async () => { const state = await io.inspectServer(scope, def); await check(); return state; };
+    const read = async () => {
+      operation = "database-read"; const state = await io.inspectServer(scope, def);
+      await check(); operation = "database-validation"; return state;
+    };
     let server = await read(); // ALWAYS verify before continuing a journal.
     if (journal.article) {
       const verified = verifyState(server, def, true, Boolean(journal.progress));
@@ -306,6 +344,7 @@ async function runPreparation(env, options = {}, io = null) {
       verifyState(server, def, false, false);
       await save({ articleAttempted: true }); // Durable BEFORE the request.
       await check();
+      operation = "article-setup";
       const result = await io.articleSetup(def);
       verifyResult(result, "article", def);
       await check();
@@ -321,6 +360,7 @@ async function runPreparation(env, options = {}, io = null) {
       if (!same(verified.article, journal.article)) fail("journal-server-mismatch");
       await save({ progressAttempted: true });
       await check();
+      operation = "progress-seed";
       const result = await io.progressSeed(def, journal.article);
       verifyResult(result, "progress", def);
       await check();
@@ -331,6 +371,7 @@ async function runPreparation(env, options = {}, io = null) {
       await save({ progress: seeded.progress, stage: "progress_seeded", completedStage: "progress_seeded", reason: null });
     }
     const inspectLocal = async () => {
+      operation = "runtime-inspection";
       const local = await runtime.inspectRuntime(); await check();
       const reason = localArticleError(local, { article: journal.article, progress: journal.progress }, baseline);
       if (reason) fail(reason);
@@ -348,7 +389,7 @@ async function runPreparation(env, options = {}, io = null) {
       verifiedResumes.set(capability, structuredClone({ gates: { live: true, fixture: true, dedicated: true },
         baseline, server: fresh, definition: def, verifyOnly }));
       let restored;
-      try { restored = await runtime.restoreResume(capability); }
+      try { operation = "resume-restore"; restored = await runtime.restoreResume(capability); }
       finally { verifiedResumes.delete(capability); }
       await check();
       if (!["restored", "unchanged"].includes(restored?.status) || (verifyOnly && restored.status !== "unchanged")) fail("resume-restore-blocked");
@@ -370,7 +411,7 @@ async function runPreparation(env, options = {}, io = null) {
     verifiedSeeds.set(capability, structuredClone({ gates: { live: true, fixture: true, dedicated: true },
       baseline, server: fresh, definition: def }));
     let seeded;
-    try { seeded = await runtime.seedObservation(capability); }
+    try { operation = "observation-seed"; seeded = await runtime.seedObservation(capability); }
     finally { verifiedSeeds.delete(capability); }
     await check();
     if (!["recorded", "unchanged"].includes(seeded?.status)) fail("observation-seed-failed");
@@ -384,11 +425,14 @@ async function runPreparation(env, options = {}, io = null) {
       productionClientUpdate: 0, productionClientCreate: 0, requiresSeparateUpdateAuthorization: true };
   } catch (error) {
     const reason = REASONS.has(error?.message) ? error.message : "preparation-io-failed";
+    // Snapshot attribution before the unchanged error-journal write. Diagnostic
+    // attempted phase is conservative, not proof of persistence/request send.
+    const diagnostic = preparationDiagnostic(error, operation, journal?.progressAttempted);
     if (journal) {
       journal = { ...journal, stage: journal.article ? "partial" : "attention", reason };
       try { await io.writeJournal(validateJournal(journal)); } catch { /* Keep the last durable journal. */ }
     }
-    return report(reason, journal);
+    return report(reason, journal, diagnostic);
   } finally {
     try { await runtime?.close(); } catch { /* No cleanup of fixture or browser. */ }
     if (locked) { try { await io.releaseJournalLock(); } catch { /* A stale lock fails closed on restart. */ } }
@@ -489,5 +533,6 @@ async function inspectFixtureServer(scope, def, options = {}) {
 
 module.exports = { OWNER, ID, TITLE, TEMPLATE, CONTENT, DIGEST, BYTES, STAGES, environmentError, definition,
   validateDefinition, newJournal, validateJournal, reconcileArticleJournal, articleFacts, progressFacts, verifyState, observation,
+  preparationDiagnostic,
   localArticleError, runPreparation, serverContractAdapter, scopeReady, inspectionSQL, inspectFixtureServer,
   consumeVerifiedFixtureSeed, consumeVerifiedFixtureResume };

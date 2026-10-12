@@ -138,6 +138,28 @@ absence. Receipt results must still match the exact frozen Article after setup.
 Validate a supplied Article ID (including trailing-newline rejection) and gates
 before filesystem/lock/journal/CDP/Auth/SQL/network IO. Invalid input performs no IO.
 
+## Minimal preparation IO diagnostics
+
+Exception responses add `diagnostic.operation`, `diagnostic.category` and
+`diagnostic.progressAttemptedPhase`. These are output-only: journal schema,
+state transitions, attempted flags, request budgets/order and retry behavior
+are unchanged. Error-journal bookkeeping cannot overwrite primary attribution.
+
+Operations distinguish runtime open/inspection, Auth verification, database
+read/validation, journal lock/read/validation/persistence, setup/seed and local
+observation/Resume operations; outer adapter file/store failures are labeled too.
+Categories are fixed literals: `permission-denied`, `file-not-found`, `timeout`,
+`network-unavailable`, `http-unavailable`, `json-invalid`, `cli-output-invalid`,
+`cli-failed`, `runtime-page-ambiguous`, `validation-failed`, or `unknown-io`.
+No raw exception/stack, stdout/stderr, HTTP body, headers, token, URL, session
+or environment values are included. Original `reason` values are preserved.
+
+`progressAttemptedPhase` is conservative in-memory state, NOT proof that a
+request was sent or that the attempted flag reached disk: a failed attempted
+journal write may report true with zero sends. Always inspect the same durable
+journal separately. Diagnostics cannot reconstruct a prior generic failure,
+do not authorize a retry, and do not replace outcome verification.
+
 ## Local establishment and observation authority
 
 Use already released normal Article Sync to hydrate the exact Article into the
