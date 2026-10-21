@@ -4,7 +4,7 @@ const { installHarness, trapProgressNetwork } = require("./progress-transport-he
 test.beforeEach(async ({ page }, testInfo) => {
   await trapProgressNetwork(page);
   await page.goto("/");
-  if (!testInfo.title.startsWith("Progress read:")) await installHarness(page);
+  if (!/^(Progress read:|Progress create:)/.test(testInfo.title)) await installHarness(page);
 });
 test.afterEach(async ({ page }) => expect(page.__realProgress, "Zero real Progress endpoint calls").toEqual([]));
 
@@ -61,7 +61,7 @@ for (const progress of [0, 1, 0.3]) {
 }
 
 for (const bad of ["null-paragraph", "int32-overflow", "absent", "extra-field", "coerced-progress", "revision-overflow", "bad-provenance"]) {
-  test(`malformed/CREATE request ${bad} never sends or fills defaults`, async ({ page }) => {
+  test(`malformed/forged CREATE request ${bad} never sends or fills defaults`, async ({ page }) => {
     const result = await page.evaluate(async bad => {
       const attempt = await h.sent();
       await h.alter(attempt, value => {
@@ -525,7 +525,7 @@ test("repository settlement refuses a replaced durable cloudMutationId, not mere
 
 test.describe("opt-in product Progress reads (mock HTTP only)", () => {
   test.beforeEach(async ({ page }, testInfo) => {
-    if (!testInfo.title.startsWith("Progress read:")) return;
+    if (!/^(Progress read:|Progress create:)/.test(testInfo.title)) return;
     const fixture = await page.evaluate(async () => {
       const owner = { ownerId: LingoFlowProgressReadApp.constants.TEST_OWNER, bindingId: "product-read-binding" };
       await LingoFlowSyncStateRepository.bindWorkspace(owner);
@@ -535,7 +535,7 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
       return { owner, articleId: article.id };
     });
     await installHarness(page, fixture);
-    await page.evaluate(async () => {
+    await page.evaluate(async createMode => {
       await h.repo.bindArticleRemoteRevision(...h.args, "revision:1", "a".repeat(64), "active", {
         articleRevision: "revision:1", readingEpoch: h.epoch, contentFingerprint: h.fp, lifecycle: "active"
       });
@@ -557,11 +557,16 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
       h.pull = (changes = [], overrides = {}) => ({ status: "ready", changes,
         nextCursor: changes.at(-1)?.cursor || "cursor:10", hasMore: false, ...overrides });
       h.reply = (rpc, args) => h.response(rpc.endsWith("inventory") ? h.inventory() : h.pull([], { nextCursor: args.p_after_cursor }));
-      h.readCalls = [];
+      h.readCalls = []; h.pushCalls = [];
       const original = window.fetch;
       window.fetch = (url, init) => {
         if (!String(url).includes("/rpc/lingoflow_progress_sync_")) return original(url, init);
         const rpc = String(url).split("/").at(-1), args = JSON.parse(init.body);
+        if (rpc.endsWith("push")) {
+          if (!h.pushReply) throw new Error("Progress write forbidden");
+          h.pushCalls.push({ body: init.body, args });
+          return Promise.resolve(h.pushReply(args));
+        }
         if (!rpc.endsWith("inventory") && !rpc.endsWith("pull")) throw new Error("Progress write forbidden");
         h.readCalls.push({ rpc, args });
         return Promise.resolve(h.reply(rpc, args, init));
@@ -572,7 +577,36 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
       h.activate = () => window.dispatchEvent(new CustomEvent("lingoflow:article-sync-status", {
         detail: { status: "active", syncStatus: "synced" }
       }));
-    });
+      if (createMode) {
+        h.serverWrites = 0; h.serverProgress = null; h.receipts = new Map();
+        h.reply = (rpc, args) => h.response(rpc.endsWith("inventory")
+          ? h.inventory(h.serverProgress ? [h.serverProgress] : [], { highWaterCursor: h.serverProgress?.cursor || "cursor:10" })
+          : h.pull([], { nextCursor: args.p_after_cursor }));
+        h.serverPush = args => {
+          const request = args.p_mutation, old = h.receipts.get(request.mutationId);
+          if (request.expectedState !== "absent" || request.expectedProgressRevision !== null) throw new Error("CREATE-only mock");
+          if (old) {
+            if (old.body !== JSON.stringify(args)) throw new Error("mutation ID reused");
+            return old.result;
+          }
+          if (h.serverProgress) return { status: "conflict", reason: "revision-mismatch",
+            articleId: h.article.id, mutationId: request.mutationId,
+            currentRevision: h.serverProgress.revision, currentCursor: h.serverProgress.cursor };
+          const result = { status: "applied", mutationId: request.mutationId, articleId: request.articleId,
+            revision: "revision:1", cursor: "cursor:11", parentReadingEpoch: request.parentReadingEpoch,
+            contentFingerprint: request.contentFingerprint, progress: request.progress,
+            paragraphIndex: request.paragraphIndex, serverUpdatedAt: "2026-10-22T00:00:00Z" };
+          const { status, mutationId, ...row } = result;
+          h.serverProgress = row; h.serverWrites++;
+          h.receipts.set(request.mutationId, { body: JSON.stringify(args), result });
+          return result;
+        };
+        h.pushReply = args => h.response(h.serverPush(args));
+        h.enableWrite = () => localStorage.setItem(LingoFlowProgressCreateApp.constants.WRITE_FLAG, "1");
+        h.createFirst = () => LingoFlowProgressCreateApp.createFirstProgress(h.article.id);
+        h.attempts = async () => (await h.repo.listProgressCloudAttempts(...h.args)).attempts;
+      }
+    }, testInfo.title.startsWith("Progress create:"));
   });
 
   test("Progress read: default OFF and non-test owners make zero Progress requests", async ({ page }) => {
@@ -797,4 +831,238 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     });
     expect(result.every(value => value === null)).toBe(true);
   });
+
+  test("Progress create: default OFF and lifecycle events never auto-upload", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); await h.movement(0.35);
+      const off = await h.createFirst();
+      h.enableWrite();
+      for (const name of ["focus", "online"]) window.dispatchEvent(new Event(name));
+      h.activate(); await h.read();
+      return { off, calls: h.pushCalls, attempts: await h.attempts() };
+    });
+    expect(result.off.reason).toBe("create-feature-disabled");
+    expect(result.calls).toEqual([]);
+    expect(result.attempts).toEqual([]);
+  });
+
+  for (const order of ["movement-first", "absence-first"]) test(`Progress create: ${order} completes the real Attempt/reservation/settlement chain`, async ({ page }) => {
+    const result = await page.evaluate(async order => {
+      h.enable(); h.enableWrite();
+      if (order === "absence-first") await h.read();
+      await h.movement(0.35);
+      const before = await h.snapshot();
+      const result = await h.createFirst();
+      return { result, before, after: await h.snapshot(), attempts: await h.attempts(), calls: h.pushCalls,
+        writes: h.serverWrites, observation: await h.observation() };
+    }, order);
+    expect(result.result.status).toBe("succeeded");
+    expect(result.attempts).toHaveLength(1);
+    expect(result.attempts[0]).toMatchObject({ status: "succeeded", request: { expectedState: "absent", expectedProgressRevision: null } });
+    expect(result.attempts[0].sourceActionId).toBe(result.before.records.progressDesired[0].confirmed.fence.action.actionId);
+    expect(result.after.records.progressDesired[0].confirmed).toBeNull();
+    expect(result.after.article).toEqual(result.before.article);
+    expect(result.after.records.articleOutbox).toEqual(result.before.records.articleOutbox);
+    expect(result.observation).toMatchObject({ kind: "revision", revision: "revision:1", checkpoint: { progress: 0.35 } });
+    expect(result.calls).toHaveLength(1);
+    expect(result.writes).toBe(1);
+  });
+
+  test("Progress create: observed existing Progress refuses CREATE", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); await h.movement(0.35);
+      h.serverProgress = h.readRow();
+      const result = await h.createFirst(); return { result, calls: h.pushCalls, attempts: await h.attempts() };
+    });
+    expect(result.result.reason).toBe("progress-already-exists");
+    expect(result.calls).toEqual([]);
+    expect(result.attempts).toEqual([]);
+  });
+
+  for (const stage of ["awaiting_postflight", "prepared"]) test(`Progress create: recover ${stage} without allocating new IDs`, async ({ page }) => {
+    const result = await page.evaluate(async stage => {
+      h.enable(); h.enableWrite(); await h.read(); await h.movement(0.35);
+      let old;
+      if (stage === "prepared") old = (await h.flow.prepareFirstCloudCreate(...h.args)).attempt;
+      else {
+        const c = await h.lib.getProgressContext(h.article.id, h.owner, { initialize: false });
+        old = (await h.repo.prepareProgressCloudAttempt(...h.args, { scope: c.scope, fence: c.fence,
+          checkpoint: h.resume.normalizeCheckpoint(c.article.reading.resume), fingerprint: h.fp,
+          articleActive: true, cloudEligible: true, transitionInactive: true }, "create")).attempt;
+      }
+      const result = await h.createFirst(); return { result, old, attempts: await h.attempts(), calls: h.pushCalls };
+    }, stage);
+    expect(result.result.status).toBe("succeeded");
+    expect(result.attempts).toHaveLength(1);
+    expect(result.result.attemptId).toBe(result.old.attemptId);
+    expect(result.calls[0].args.p_mutation.mutationId).toBe(result.old.cloudMutationId);
+  });
+
+  test("Progress create: concurrent callers share one durable create attempt", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); await h.movement(0.35);
+      const a = LingoFlowProgressCreateApp.create(), b = LingoFlowProgressCreateApp.create();
+      const results = await Promise.all([a.createFirstProgress(h.article.id), b.createFirstProgress(h.article.id)]);
+      return { results, calls: h.pushCalls, attempts: await h.attempts(), writes: h.serverWrites };
+    });
+    expect(result.results.some(item => item.status === "succeeded")).toBe(true);
+    expect(result.calls).toHaveLength(1);
+    expect(result.attempts).toHaveLength(1);
+    expect(result.writes).toBe(1);
+  });
+
+  test("Progress create: failed fresh read cannot authorize CREATE from old absence", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); await h.read(); await h.movement(0.35);
+      h.reply = () => h.response(null, 503);
+      const result = await h.createFirst(); return { result, calls: h.pushCalls, attempts: await h.attempts() };
+    });
+    expect(result.result.reason).toBe("trusted-progress-read-required");
+    expect(result.calls).toEqual([]);
+    expect(result.attempts).toEqual([]);
+  });
+
+  test("Progress create: server CAS conflict is durable and cannot overwrite existing cloud data", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); await h.movement(0.35); const before = await h.snapshot();
+      h.pushReply = args => {
+        h.serverProgress = h.readRow({ progress: 0.77, revision: "revision:4" });
+        return h.response(h.serverPush(args));
+      };
+      const result = await h.createFirst(); await h.createFirst();
+      return { result, before, after: await h.snapshot(), attempts: await h.attempts(), cloud: h.serverProgress,
+        calls: h.pushCalls.length, writes: h.serverWrites };
+    });
+    expect(result.result.status).toBe("terminal");
+    expect(result.attempts[0]).toMatchObject({ status: "terminal", reason: "revision-mismatch",
+      settlement: { currentRevisionHint: "revision:4", currentCursorHint: "cursor:10" } });
+    expect(result.cloud.progress).toBe(0.77);
+    expect(result.after.article).toEqual(result.before.article);
+    expect(result.after.records.progressDesired[0].confirmed).not.toBeNull();
+    expect(result.calls).toBe(1);
+    expect(result.writes).toBe(0);
+  });
+
+  for (const fault of ["network", "lost-response", "timeout", "wrong-revision", "unchanged", "wrong-identity"]) {
+    test(`Progress create: ${fault} retains its identity without blind retry`, async ({ page }) => {
+      const result = await page.evaluate(async fault => {
+        h.enable(); h.enableWrite(); await h.movement(0.35); const before = await h.snapshot();
+        h.pushReply = args => {
+          if (fault === "network") throw new Error("mock offline");
+          if (fault === "timeout") return new Promise(() => {});
+          const reply = h.serverPush(args);
+          if (fault === "lost-response") throw new Error("mock lost body");
+          return h.response({ ...reply,
+            ...(fault === "wrong-revision" ? { revision: "revision:2" } : {}),
+            ...(fault === "unchanged" ? { status: "unchanged" } : {}),
+            ...(fault === "wrong-identity" ? { mutationId: crypto.randomUUID() } : {}) });
+        };
+        const app = LingoFlowProgressCreateApp.create({ deadlineMs: fault === "timeout" ? 20 : 10000 });
+        const first = await app.createFirstProgress(h.article.id);
+        const retry = await h.createFirst();
+        return { first, retry, before, after: await h.snapshot(), attempts: await h.attempts(), calls: h.pushCalls.length };
+      }, fault);
+      expect(result.first.status).toBe(fault === "wrong-identity" ? "settlement_attention" : "unknown");
+      expect(result.retry.status).toBe("unknown");
+      expect(result.first.attemptId).toBe(result.retry.attemptId);
+      expect(result.attempts).toHaveLength(1);
+      expect(result.calls).toBe(1);
+      expect(result.after.article).toEqual(result.before.article);
+    });
+  }
+
+  test("Progress create: explicit original-ID replay is idempotent and preserves newer local movement", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); await h.movement(0.35);
+      h.pushReply = args => { h.serverPush(args); throw new Error("mock response lost after commit"); };
+      const first = await h.createFirst();
+      await h.movement(0.6); const local = await h.snapshot();
+      h.pushReply = args => h.response(h.serverPush(args));
+      const retried = await LingoFlowProgressCreateApp.retryFirstProgress(h.article.id, first.attemptId);
+      return { first, retried, local, after: await h.snapshot(), attempts: await h.attempts(), calls: h.pushCalls, writes: h.serverWrites };
+    });
+    expect(result.first.status).toBe("unknown");
+    expect(result.retried.status).toBe("succeeded");
+    expect(result.calls[1].body).toBe(result.calls[0].body);
+    expect(result.writes).toBe(1);
+    expect(result.attempts).toHaveLength(1);
+    expect(result.after.article).toEqual(result.local.article);
+    expect(result.after.records.progressDesired).toEqual(result.local.records.progressDesired);
+    expect(result.after.records.progressDesired[0].confirmed.checkpoint.progress).toBe(0.6);
+  });
+
+  test("Progress create: reload retains UNKNOWN and replay uses the persisted immutable request", async ({ page }) => {
+    const initial = await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); await h.movement(0.35);
+      h.pushReply = args => { h.serverPush(args); throw new Error("mock response lost"); };
+      const result = await h.createFirst();
+      return { fixture: { owner: h.owner, articleId: h.article.id }, result,
+        body: h.pushCalls[0].body, receipt: h.receipts.values().next().value.result };
+    });
+    await page.reload(); await installHarness(page, initial.fixture);
+    const result = await page.evaluate(async initial => {
+      window.LingoFlowArticleSyncApp = { getState: () => ({ status: "active" }),
+        getResolutionContext: () => ({ status: "ready", owner: h.owner }), isResolutionContextCurrent: () => true };
+      const bodies = [];
+      window.fetch = async (_url, init) => { bodies.push(init.body); return h.response(initial.receipt); };
+      const stillUnknown = await LingoFlowProgressCreateApp.createFirstProgress(h.article.id);
+      const result = await LingoFlowProgressCreateApp.retryFirstProgress(h.article.id, initial.result.attemptId);
+      return { stillUnknown, result, bodies, attempts: await h.repo.listProgressCloudAttempts(...h.args) };
+    }, initial);
+    expect(result.stillUnknown.status).toBe("unknown");
+    expect(result.stillUnknown.attemptId).toBe(initial.result.attemptId);
+    expect(result.result.status).toBe("succeeded");
+    expect(result.bodies).toEqual([initial.body]);
+    expect(result.attempts.attempts).toHaveLength(1);
+  });
+
+  for (const mismatch of ["owner", "binding", "parent-epoch", "parent-fingerprint", "deleted", "body", "write-flag"]) {
+    test(`Progress create: ${mismatch} change during Auth await prevents HTTP`, async ({ page }) => {
+      const result = await page.evaluate(async mismatch => {
+        h.enable(); h.enableWrite(); await h.movement(0.35);
+        h.authState.verifiedHook = async () => {
+          if (h.authState.calls !== 3) return; // inventory + pull first; dispatch Auth is third.
+          if (mismatch === "owner") h.authEvent("authenticated", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+          if (mismatch === "binding") await h.raw("control", tx => tx.objectStore("control").put({
+            key: "workspace-binding", ...h.owner, bindingId: "replacement-binding" }));
+          if (["parent-epoch", "parent-fingerprint"].includes(mismatch)) await h.repo.recordArticleServerReadingContext(...h.args, {
+            articleRevision: "revision:2", readingEpoch: mismatch === "parent-epoch" ? "22222222-2222-4333-8444-555555555555" : h.epoch,
+            contentFingerprint: mismatch === "parent-fingerprint" ? `sha256:${"a".repeat(64)}` : h.fp, lifecycle: "active"
+          });
+          if (["deleted", "body"].includes(mismatch)) await h.lib.updateArticle(h.article.id,
+            mismatch === "deleted" ? { deletedAt: "2026-10-22T00:00:00Z" } : { content: "Changed Article body." });
+          if (mismatch === "write-flag") localStorage.removeItem(LingoFlowProgressCreateApp.constants.WRITE_FLAG);
+        };
+        const result = await h.createFirst(); return { result, calls: h.pushCalls };
+      }, mismatch);
+      expect(result.calls).toEqual([]);
+      expect(result.result.status).not.toBe("succeeded");
+    });
+  }
+
+  for (const missing of ["resume-only", "unanchored", "unknown-parent"]) {
+    test(`Progress create: ${missing} cannot acquire movement provenance from a read`, async ({ page }) => {
+      const result = await page.evaluate(async missing => {
+        h.enable(); h.enableWrite();
+        if (missing === "resume-only") await h.lib.updateArticleReading(h.article.id, {
+          resume: h.resume.createCheckpoint({ progress: 0.35, paragraphIndex: 4 }, h.fp) });
+        else {
+          await h.movement(0.35);
+          await h.raw("progressDesired", tx => {
+            const store = tx.objectStore("progressDesired"), req = store.get(h.args);
+            req.onsuccess = () => { const value = req.result;
+              value.confirmed.causalBase = { kind: missing === "unanchored" ? "unanchored" : "unknown", parent: null };
+              store.put(value);
+            };
+          });
+        }
+        const before = await h.snapshot(); await h.createFirst();
+        return { before, after: await h.snapshot(), attempts: await h.attempts(), calls: h.pushCalls };
+      }, missing);
+      expect(result.calls).toEqual([]);
+      expect(result.attempts).toEqual([]);
+      expect(result.after.article).toEqual(result.before.article);
+      expect(result.after.records.progressDesired).toEqual(result.before.records.progressDesired);
+    });
+  }
 });

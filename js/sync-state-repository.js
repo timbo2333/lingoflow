@@ -5004,8 +5004,8 @@
       value.sourceFence.action?.scopeToken === value.sourceScope.scopeToken &&
       isPlainObject(request) && hasExactFields(request, PROGRESS_REQUEST_FIELDS) &&
       request.mutationId === value.cloudMutationId && request.articleId === articleId &&
-      request.expectedState === "revision" &&
-      progressCausal().revision(request.expectedProgressRevision) &&
+      (request.expectedState === "absent" ? request.expectedProgressRevision === null
+        : request.expectedState === "revision" && progressCausal().revision(request.expectedProgressRevision)) &&
       uuid(request.parentReadingEpoch) &&
       /^sha256:[a-f0-9]{64}$/.test(request.contentFingerprint) &&
       typeof request.progress === "number" && Number.isFinite(request.progress) &&
@@ -5015,8 +5015,8 @@
       request.progress === value.sourceCheckpoint.progress &&
       request.paragraphIndex === value.sourceCheckpoint.paragraphIndex &&
       request.contentFingerprint === value.sourceCheckpoint.contentFingerprint &&
-      value.sourceCausalBase.kind === "revision" &&
-      value.sourceCausalBase.revision === request.expectedProgressRevision &&
+      (request.expectedState === "absent" ? value.sourceCausalBase.kind === "absent"
+        : value.sourceCausalBase.kind === "revision" && value.sourceCausalBase.revision === request.expectedProgressRevision) &&
       value.sourceCausalBase.parent?.lifecycle === "active" &&
       value.sourceCausalBase.parent?.readingEpoch === request.parentReadingEpoch &&
       value.sourceCausalBase.parent?.contentFingerprint === request.contentFingerprint;
@@ -5052,7 +5052,8 @@
       if (reason === "revision-mismatch") {
         const hint = attempt.settlement.currentRevisionHint;
         if (observation.kind !== "revision" ||
-            causal.ordinal(observation.revision) <= causal.ordinal(attempt.request.expectedProgressRevision) ||
+            (attempt.request.expectedState === "revision" &&
+              causal.ordinal(observation.revision) <= causal.ordinal(attempt.request.expectedProgressRevision)) ||
             (hint && causal.ordinal(observation.revision) < causal.ordinal(hint))) {
           return { status: "not-ready", reason: "progress-refresh-required" };
         }
@@ -5082,17 +5083,18 @@
   // postflight and confirmation must complete before it becomes prepared.
   // The LibraryDB facts were checked before this transaction and must be
   // checked again afterwards; a future dispatcher must revalidate once more.
-  async function prepareProgressCloudAttempt(ownerId, bindingId, articleId, local) {
+  async function prepareProgressCloudAttempt(ownerId, bindingId, articleId, local, mode = "update") {
     if (!authenticatedProgressOwner(ownerId)) return { status: "not-ready", reason: "scope-mismatch" };
     if (![ownerId, bindingId, articleId].every(isOpaqueString) ||
+        !["create", "update"].includes(mode) ||
         !isPlainObject(local) || !isPlainObject(local.scope) || !isPlainObject(local.fence)) {
       return { status: "not-ready", reason: "invalid-local-preflight" };
     }
     return runTransaction([CONTROL_STORE, PROGRESS_DESIRED_STORE, PROGRESS_OBSERVATIONS_STORE,
       ARTICLE_SIDECAR_STORE, ARTICLE_OUTBOX_STORE, PROGRESS_ATTEMPTS_STORE], "readwrite", async tx => {
-      const snapshot = await readProgressCausalSnapshot(tx, ownerId, bindingId, articleId);
+      let snapshot = await readProgressCausalSnapshot(tx, ownerId, bindingId, articleId);
       if (snapshot.status !== "ready") return { status: "not-ready", reason: snapshot.reason || snapshot.status };
-      const confirmed = snapshot.record?.confirmed;
+      let confirmed = snapshot.record?.confirmed;
       const store = tx.objectStore(PROGRESS_ATTEMPTS_STORE);
       const previous = await requestResult(store.index("byScope")
         .getAll(progressAttemptScope(ownerId, bindingId, articleId)));
@@ -5104,6 +5106,24 @@
       if (unresolved) return { status: "existing-attempt", attempt: unresolved };
       const refresh = progressAttemptRefreshGate(previous, snapshot.observation, snapshot.sidecar);
       if (refresh) return refresh;
+      if (mode === "create" && snapshot.observation.kind !== "absent") {
+        return { status: "not-ready", reason: snapshot.observation.kind === "revision" ? "progress-already-exists" : "absence-required" };
+      }
+      let anchored = false;
+      if (mode === "create" && confirmed?.causalBase?.kind === "unknown") {
+        const frozen = progressCausal().normalizeParent(confirmed.causalBase.parent);
+        const parent = progressCausal().trustedParent(snapshot.sidecar);
+        // CREATE-only, UNKNOWN -> proven absence. Never rebase a known revision,
+        // unanchored legacy record, or an action made against another epoch.
+        // The exact real-movement fence is validated below before ANY write.
+        if (frozen?.lifecycle === "active" && parent?.lifecycle === "active" &&
+            frozen.readingEpoch === parent.readingEpoch && frozen.contentFingerprint === parent.contentFingerprint &&
+            progressCausal().ordinal(frozen.articleRevision) <= progressCausal().ordinal(parent.articleRevision)) {
+          confirmed = { ...confirmed, causalBase: { ...snapshot.observation, parent: frozen } };
+          snapshot = { ...snapshot, record: { ...snapshot.record, confirmed } };
+          anchored = true;
+        }
+      }
       const fenceValid = Boolean(confirmed &&
         sameProgressFact(confirmed.fence, local.fence) &&
         sameProgressFact(confirmed.checkpoint, local.checkpoint) &&
@@ -5121,9 +5141,8 @@
         localFingerprint: local.fingerprint
       });
       if (decision.status !== "ready") return decision;
-      // B3-3A has no production inventory/catch-up producer for trusted absent.
-      if (decision.mode !== "update" || snapshot.observation.kind !== "revision") {
-        return { status: "not-ready", reason: "create-path-disabled" };
+      if (decision.mode !== mode || (mode === "create" && snapshot.record.quarantined)) {
+        return { status: "not-ready", reason: mode === "create" ? "create-causal-state-not-ready" : "create-path-disabled" };
       }
       const checkpoint = confirmed.checkpoint;
       if (!Number.isInteger(checkpoint.paragraphIndex) || checkpoint.paragraphIndex > 2147483647 ||
@@ -5144,8 +5163,8 @@
         sourceScope: local.scope,
         request: {
           mutationId: cloudMutationId, articleId,
-          expectedState: "revision",
-          expectedProgressRevision: snapshot.observation.revision,
+          expectedState: mode === "create" ? "absent" : "revision",
+          expectedProgressRevision: mode === "create" ? null : snapshot.observation.revision,
           parentReadingEpoch: confirmed.causalBase.parent.readingEpoch,
           contentFingerprint: checkpoint.contentFingerprint,
           progress: checkpoint.progress === 0 ? 0 : checkpoint.progress,
@@ -5155,6 +5174,9 @@
       if (!validProgressCloudAttempt(attempt, ownerId, bindingId, articleId)) {
         return { status: "not-ready", reason: "invalid-attempt" };
       }
+      // Anchor and attempt share ONE SyncDB transaction. A failed validation or
+      // crash cannot publish an anchored desired without its frozen attempt.
+      if (anchored) await requestResult(tx.objectStore(PROGRESS_DESIRED_STORE).put(snapshot.record));
       await requestResult(store.add(attempt));
       return { status: "awaiting-postflight", attempt };
     });
@@ -5182,8 +5204,8 @@
         sameProgressFact(confirmed.fence, attempt.sourceFence) &&
         sameProgressFact(confirmed.checkpoint, attempt.sourceCheckpoint) &&
         sameProgressFact(confirmed.causalBase, attempt.sourceCausalBase) &&
-        snapshot.observation.kind === "revision" &&
-        snapshot.observation.revision === attempt.request.expectedProgressRevision &&
+        (attempt.request.expectedState === "absent" ? snapshot.observation.kind === "absent"
+          : snapshot.observation.kind === "revision" && snapshot.observation.revision === attempt.request.expectedProgressRevision) &&
         sameProgressFact(local?.fence, attempt.sourceFence) &&
         sameProgressFact(local?.scope, attempt.sourceScope) &&
         sameProgressFact(local?.checkpoint, attempt.sourceCheckpoint);
@@ -5193,7 +5215,7 @@
         fenceValid: true, articleActive: local.articleActive === true,
         cloudEligible: local.cloudEligible === true, localFingerprint: local.fingerprint
       }) : { status: "not-ready", reason: "local-or-causal-state-changed" };
-      if (decision.status !== "ready" || decision.mode !== "update") {
+      if (decision.status !== "ready" || decision.mode !== (attempt.request.expectedState === "absent" ? "create" : "update")) {
         const blocked = { ...attempt, status: "blocked_before_dispatch",
           reason: decision.reason || "create-path-disabled" };
         await requestResult(store.put(blocked));
@@ -5276,8 +5298,8 @@
         sameProgressFact(confirmed.fence, attempt.sourceFence) &&
         sameProgressFact(confirmed.checkpoint, attempt.sourceCheckpoint) &&
         sameProgressFact(confirmed.causalBase, attempt.sourceCausalBase) &&
-        snapshot.observation.kind === "revision" &&
-        snapshot.observation.revision === attempt.request.expectedProgressRevision &&
+        (attempt.request.expectedState === "absent" ? snapshot.observation.kind === "absent"
+          : snapshot.observation.kind === "revision" && snapshot.observation.revision === attempt.request.expectedProgressRevision) &&
         sameProgressFact(local?.fence, attempt.sourceFence) &&
         sameProgressFact(local?.scope, attempt.sourceScope) &&
         sameProgressFact(local?.checkpoint, attempt.sourceCheckpoint) &&
@@ -5288,7 +5310,7 @@
         fenceValid: true, articleActive: local.articleActive === true,
         cloudEligible: local.cloudEligible === true, localFingerprint: local.fingerprint
       }) : { status: "not-ready", reason: "local-or-causal-state-changed" };
-      if (decision.status !== "ready" || decision.mode !== "update") {
+      if (decision.status !== "ready" || decision.mode !== (attempt.request.expectedState === "absent" ? "create" : "update")) {
         const blocked = { ...attempt, status: "blocked_before_dispatch",
           reason: decision.reason || "create-path-disabled" };
         await requestResult(store.put(blocked));
@@ -5529,12 +5551,24 @@
     if (!current() || !await evidenceWorkspaceStable()) return { status: "blocked", reason: "scope-mismatch" };
     const initial = await getProgressCloudAttempt(ownerId, bindingId, articleId, attemptId);
     if (initial.status !== "ready") return initial;
+    if (initial.attempt.request.expectedState === "absent") {
+      const local = await readProgressLocalCoverage(ownerId, bindingId, articleId);
+      if (!current() || local?.status !== "ready" || !local.active ||
+          local.fingerprint !== initial.attempt.request.contentFingerprint ||
+          local.scope?.ownerId !== ownerId || local.scope?.bindingId !== bindingId) {
+        return { status: "blocked", reason: "create-local-context-changed" };
+      }
+    }
     if (initial.attempt.status === "settlement_attention") {
       const recovery = await prepareProgressReceiptRecovery(ownerId, bindingId, articleId, attemptId);
       if (recovery.status !== "recoverable") return recovery;
     }
     if (!current()) return { status: "blocked", reason: "scope-mismatch" };
-    return runTransaction([CONTROL_STORE, PROGRESS_ATTEMPTS_STORE, PROGRESS_OBSERVATIONS_STORE],
+    const stores = [CONTROL_STORE, PROGRESS_ATTEMPTS_STORE, PROGRESS_OBSERVATIONS_STORE];
+    if (initial.attempt.request.expectedState === "absent") {
+      stores.push(PROGRESS_DESIRED_STORE, ARTICLE_SIDECAR_STORE, ARTICLE_OUTBOX_STORE);
+    }
+    return runTransaction(stores,
       "readonly", async tx => {
         const binding = await requireBinding(tx.objectStore(CONTROL_STORE), ownerId, bindingId);
         if (binding.status !== "ready") return binding;
@@ -5545,6 +5579,19 @@
         if (attempt.cloudMutationId !== initial.attempt.cloudMutationId ||
             !sameProgressFact(attempt.request, initial.attempt.request)) {
           return { status: "blocked", reason: "attempt-identity-changed" };
+        }
+        if (attempt.request.expectedState === "absent") {
+          const snapshot = await readProgressCausalSnapshot(tx, ownerId, bindingId, articleId);
+          const parent = progressCausal().trustedParent(snapshot.sidecar);
+          const base = attempt.sourceCausalBase;
+          if (snapshot.status !== "ready" || !snapshot.bootstrapSafe || snapshot.hasConflict || snapshot.hasMutation ||
+              snapshot.observationDiagnostic || snapshot.observation.kind !== "absent" ||
+              progressCausal().ordinal(snapshot.observation.evidence.highWaterCursor) < progressCausal().ordinal(base.evidence.highWaterCursor) ||
+              progressCausal().ordinal(snapshot.observation.evidence.throughCursor) < progressCausal().ordinal(base.evidence.throughCursor) ||
+              parent?.lifecycle !== "active" || parent.readingEpoch !== attempt.request.parentReadingEpoch ||
+              parent.contentFingerprint !== attempt.request.contentFingerprint) {
+            return { status: "blocked", reason: "create-causal-state-changed" };
+          }
         }
         if (attempt.status === "settlement_attention") {
           const eligible = await evaluateProgressReceiptRecoveryInTransaction(tx, ownerId, bindingId, articleId, attempt);

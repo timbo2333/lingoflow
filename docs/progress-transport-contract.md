@@ -136,3 +136,40 @@ Resume/furthest/lastReadAt is applied, desired or attempt is created, or Article
 mutation is captured. The UPDATE transport's default remains unconfigured;
 CREATE/UPDATE, automatic Resume restore, incremental durable pull scheduling
 and old-binding re-claim are NOT enabled. Read failure does not delay Reader.
+
+## V0.8 Auto Sync Phase 2A: explicit first CREATE
+
+`progress-sync-create-coordinator.js` provides the normal client entry
+`LingoFlowProgressCreateApp.createFirstProgress(articleId)`. It registers NO
+upload listeners or timers. The separate `lingoflow_progress_create_dev` flag
+defaults OFF and only permits the same dedicated test owner as Phase 1. Merely
+enabling either flag or reading/scrolling sends no Progress writes. A caller
+must explicitly invoke the entry; scheduling is deferred to Phase 2B.
+
+For a new attempt it requires a successful fresh Phase 1 read (therefore the
+read flag must also be enabled), trusted absence, current confirmed movement
+and compatible active/cloud-eligible parent with a safe Article bootstrap.
+It reuses prepare/postflight -> reservation -> immutable RPC -> settlement.
+The request uses `expectedState: "absent"`, `expectedProgressRevision: null`.
+Server absent-CAS is already deployed: an existing row conflicts, never turns
+this request into UPDATE. Success/replay must be `applied`, revision 1. No new
+schema, store, migration or production UPDATE scheduler is introduced.
+
+A real movement may predate the absence read. The CREATE-only prepare transaction
+may anchor its UNKNOWN base to the newly proven absence ONLY if it already has
+a trusted frozen active parent compatible with the current epoch/body, the
+exact current movement fence, checkpoint and local sequence. Anchor + attempt
+are committed in ONE SyncDB transaction after all gates pass. It does not mint
+a movement or change Resume/lastReadAt/furthest. Generic observation writes
+still never rebase desired. A known revision, legacy unanchored record, unknown
+parent, import-only Resume or incompatible epoch cannot use this exception.
+
+UNKNOWN retains `may_have_sent` and the original immutable request. Repeated
+`createFirstProgress` calls do not resend it or allocate another ID, including
+after reload. The separate explicit
+`retryFirstProgress(articleId, originalAttemptId)` can replay that exact request
+after owner/binding/parent/feature revalidation, using the existing idempotent
+server receipt. It never refreshes the request from newer desired. Incompatible
+parent/absence or settlement attention stops for review rather than resetting
+the attempt. CAS conflict is durably terminal with revision/cursor hints; no
+cloud overwrite, automatic UPDATE, automatic rebase or automatic retry follows.

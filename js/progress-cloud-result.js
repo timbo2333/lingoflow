@@ -70,10 +70,16 @@
   }
 
   function parse(raw, request) {
-    if (!object(request) || request.expectedState !== "revision" || !object(raw)) {
+    if (!object(request) || !["revision", "absent"].includes(request.expectedState) ||
+        (request.expectedState === "absent" && request.expectedProgressRevision !== null) || !object(raw)) {
       return { status: "unparseable" };
     }
     if (raw.status === "applied" || raw.status === "unchanged") {
+      // A successful absent-CAS creates revision 1. An idempotent replay returns
+      // that same original applied receipt, never an UPDATE/no-op receipt.
+      if (request.expectedState === "absent" && (raw.status !== "applied" || raw.revision !== "revision:1")) {
+        return { status: "unparseable" };
+      }
       if (!exact(raw, successFields) || !responseIdentity(raw) || !revision(raw.revision) || !cursor(raw.cursor) ||
           !epoch(raw.parentReadingEpoch) || !fingerprint(raw.contentFingerprint) ||
           typeof raw.progress !== "number" || !Number.isFinite(raw.progress) ||

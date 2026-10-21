@@ -120,10 +120,11 @@
     if (!opaque(ownerId) || !request || Object.getPrototypeOf(request) !== Object.prototype ||
         Object.keys(request).length !== REQUEST_FIELDS.length ||
         !REQUEST_FIELDS.every(key => Object.hasOwn(request, key)) ||
-        !uuid(request.mutationId) || !opaque(request.articleId) || request.expectedState !== "revision" ||
-        typeof request.expectedProgressRevision !== "string" ||
-        !/^revision:[1-9][0-9]*$/.test(request.expectedProgressRevision) ||
-        BigInt(request.expectedProgressRevision.slice(9)) > 9223372036854775807n ||
+        !uuid(request.mutationId) || !opaque(request.articleId) ||
+        !(request.expectedState === "absent" ? request.expectedProgressRevision === null
+          : request.expectedState === "revision" && typeof request.expectedProgressRevision === "string" &&
+            /^revision:[1-9][0-9]*$/.test(request.expectedProgressRevision) &&
+            BigInt(request.expectedProgressRevision.slice(9)) <= 9223372036854775807n) ||
         !uuid(request.parentReadingEpoch) ||
         typeof request.contentFingerprint !== "string" || !/^sha256:[0-9a-f]{64}$/.test(request.contentFingerprint) ||
         !Number.isFinite(request.progress) || request.progress < 0 || request.progress > 1 ||

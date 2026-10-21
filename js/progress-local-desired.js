@@ -292,7 +292,7 @@
     } };
   }
 
-  async function prepareCloudAttempt(ownerId, bindingId, articleId) {
+  async function prepareCloudAttempt(ownerId, bindingId, articleId, mode = "update") {
     const owner = { ownerId, bindingId };
     const capturedGeneration = generation;
     const no = reason => ({ status: "not-ready", reason });
@@ -300,7 +300,7 @@
     const before = await cloudAttemptPreflight(owner, articleId);
     if (before.status !== "ready") return before;
     if (!await stillCurrent(owner, capturedGeneration)) return no("scope-mismatch");
-    const result = await state.prepareProgressCloudAttempt(ownerId, bindingId, articleId, before.local);
+    const result = await state.prepareProgressCloudAttempt(ownerId, bindingId, articleId, before.local, mode);
     if (result.status !== "awaiting-postflight") return result;
 
     let after;
@@ -437,8 +437,8 @@
     finally { inFlight.delete(operation); }
   }
 
-  // Explicit injected-HTTP capability. Default dispatch is deliberately inert
-  // until a separately reviewed LIVE slice wires HTTP. No arbitrary request API.
+  // Explicit injected-HTTP capability. Default dispatch stays inert; only the
+  // gated product CREATE entry opts in to HTTP. No arbitrary request API.
   function createCloudDispatcher(options = {}) {
     const service = window.LingoFlowProgressSyncCloudService.create({ fetchImpl: options.fetchImpl });
     const deadlineMs = Number.isFinite(options.deadlineMs) && options.deadlineMs > 0
@@ -450,6 +450,7 @@
       let finished = false;
       const deadline = performance.now() + deadlineMs;
       const guard = () => !finished && !controller.signal.aborted && performance.now() < deadline &&
+        (!options.scopeGuard || options.scopeGuard() === true) &&
         generation === capturedGeneration && window.LingoFlowSupabaseAuth?.getState()?.status === "authenticated" &&
         window.LingoFlowSupabaseAuth.getState().user?.id === ownerId;
       guard.subscribe = invalidate => {
@@ -581,7 +582,9 @@
 
   window.LingoFlowProgressLocalDesired = Object.freeze({
     writeRealMovement, reconcile, evaluateConfirmed, evaluateCloudCandidate,
-    prepareCloudAttempt, resumeCloudAttemptPostflight,
+    prepareCloudAttempt,
+    prepareFirstCloudCreate: (ownerId, bindingId, articleId) => prepareCloudAttempt(ownerId, bindingId, articleId, "create"),
+    resumeCloudAttemptPostflight,
     reserveCloudAttemptForDispatch, captureCloudResponseContext,
     dispatchProgressCloudAttempt, createCloudDispatcher,
     settleCloudResult, prepareReceiptRecovery, evaluateLatestLocalCloudCoverage, prepareAccountSwitch
