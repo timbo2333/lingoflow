@@ -1,10 +1,10 @@
 const { test, expect } = require("./progress-strict-test");
 const { installHarness, trapProgressNetwork } = require("./progress-transport-helpers");
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   await trapProgressNetwork(page);
   await page.goto("/");
-  await installHarness(page);
+  if (!testInfo.title.startsWith("Progress read:")) await installHarness(page);
 });
 test.afterEach(async ({ page }) => expect(page.__realProgress, "Zero real Progress endpoint calls").toEqual([]));
 
@@ -521,4 +521,280 @@ test("repository settlement refuses a replaced durable cloudMutationId, not mere
   });
   expect(result.result.status).toBe("not-ready");
   expect(result.after).toEqual(result.before);
+});
+
+test.describe("opt-in product Progress reads (mock HTTP only)", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    if (!testInfo.title.startsWith("Progress read:")) return;
+    const fixture = await page.evaluate(async () => {
+      const owner = { ownerId: LingoFlowProgressReadApp.constants.TEST_OWNER, bindingId: "product-read-binding" };
+      await LingoFlowSyncStateRepository.bindWorkspace(owner);
+      const article = await LingoFlowArticleLibrary.createArticle({
+        content: Array.from({ length: 24 }, (_, i) => `Paragraph ${i}. Reading stays local first with clear and useful sentences.`).join("\n\n")
+      });
+      return { owner, articleId: article.id };
+    });
+    await installHarness(page, fixture);
+    await page.evaluate(async () => {
+      await h.repo.bindArticleRemoteRevision(...h.args, "revision:1", "a".repeat(64), "active", {
+        articleRevision: "revision:1", readingEpoch: h.epoch, contentFingerprint: h.fp, lifecycle: "active"
+      });
+      const bootstrap = await h.repo.beginArticleBootstrap(h.owner.ownerId, h.owner.bindingId);
+      await h.raw("control", tx => tx.objectStore("control").put({ ...bootstrap.state,
+        status: "complete", phase: "complete", finalCursor: "cursor:0", pendingCursor: null,
+        pendingHasMore: false, issueCount: 0 }));
+      h.articleGeneration = 1;
+      window.LingoFlowArticleSyncApp = {
+        getState: () => ({ status: "active", syncStatus: "synced" }),
+        getResolutionContext: () => ({ status: "ready", owner: { ...h.owner }, generation: h.articleGeneration }),
+        isResolutionContextCurrent: c => c.generation === h.articleGeneration
+      };
+      h.readRow = overrides => ({ articleId: h.article.id, revision: "revision:10", cursor: "cursor:10",
+        progress: 0.35, paragraphIndex: 4, parentReadingEpoch: h.epoch, contentFingerprint: h.fp,
+        serverUpdatedAt: "2026-10-22T00:00:00Z", ...overrides });
+      h.inventory = (rows = [h.readRow()], overrides = {}) => ({ status: "ready", rows,
+        highWaterCursor: "cursor:10", nextArticleId: rows.at(-1)?.articleId || null, hasMore: false, ...overrides });
+      h.pull = (changes = [], overrides = {}) => ({ status: "ready", changes,
+        nextCursor: changes.at(-1)?.cursor || "cursor:10", hasMore: false, ...overrides });
+      h.reply = (rpc, args) => h.response(rpc.endsWith("inventory") ? h.inventory() : h.pull([], { nextCursor: args.p_after_cursor }));
+      h.readCalls = [];
+      const original = window.fetch;
+      window.fetch = (url, init) => {
+        if (!String(url).includes("/rpc/lingoflow_progress_sync_")) return original(url, init);
+        const rpc = String(url).split("/").at(-1), args = JSON.parse(init.body);
+        if (!rpc.endsWith("inventory") && !rpc.endsWith("pull")) throw new Error("Progress write forbidden");
+        h.readCalls.push({ rpc, args });
+        return Promise.resolve(h.reply(rpc, args, init));
+      };
+      h.enable = () => localStorage.setItem(LingoFlowProgressReadApp.constants.DEV_FLAG, "1");
+      h.read = () => LingoFlowProgressReadApp.readNow();
+      h.observation = async () => (await h.repo.getProgressRemoteObservation(...h.args)).observation;
+      h.activate = () => window.dispatchEvent(new CustomEvent("lingoflow:article-sync-status", {
+        detail: { status: "active", syncStatus: "synced" }
+      }));
+    });
+  });
+
+  test("Progress read: default OFF and non-test owners make zero Progress requests", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const before = await h.snapshot();
+      h.activate(); await h.read();
+      h.enable(); h.authState.ownerId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+      h.activate(); const result = await h.read();
+      return { before, after: await h.snapshot(), calls: h.readCalls, result };
+    });
+    expect(result.calls).toEqual([]);
+    expect(result.after).toEqual(result.before);
+    expect(result.result.status).toBe("inactive");
+  });
+
+  test("Progress read: product Article-ready event persists only a verified Observation", async ({ page }) => {
+    const before = await page.evaluate(async () => { const before = await h.snapshot(); h.enable(); h.activate(); return before; });
+    await expect.poll(() => page.evaluate(() => LingoFlowProgressReadApp.getState().status)).toBe("ready");
+    const after = await page.evaluate(async () => ({ snapshot: await h.snapshot(), calls: h.readCalls,
+      observation: await h.observation() }));
+    expect(after.observation).toMatchObject({ kind: "revision", revision: "revision:10", checkpoint: { progress: 0.35, paragraphIndex: 4 } });
+    expect(after.snapshot.article).toEqual(before.article);
+    for (const store of Object.keys(before.records).filter(key => key !== "progressRemoteObservations")) {
+      expect(after.snapshot.records[store]).toEqual(before.records[store]);
+    }
+    expect(after.calls.map(call => call.rpc)).toEqual(["lingoflow_progress_sync_inventory", "lingoflow_progress_sync_pull"]);
+    expect(after.calls.every(call => call.args.p_expected_owner_id === before.records.control.find(row => row.key === "workspace-binding").ownerId)).toBe(true);
+  });
+
+  test("Progress read: absence requires completed inventory AND catch-up", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); h.reply = rpc => h.response(rpc.endsWith("inventory")
+        ? h.inventory([], { highWaterCursor: "cursor:0" }) : h.pull([], { nextCursor: "cursor:0" }));
+      await h.read(); return { observation: await h.observation(), calls: h.readCalls };
+    });
+    expect(result.observation).toEqual({ kind: "absent", evidence: {
+      kind: "completed-inventory-catchup", highWaterCursor: "cursor:0", throughCursor: "cursor:0"
+    } });
+    expect(result.calls).toHaveLength(2);
+  });
+
+  test("Progress read: catch-up recovers an inventory omission and uses revision order, never max(progress)", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable();
+      h.reply = (rpc, args) => h.response(rpc.endsWith("inventory") ? h.inventory([])
+        : args.p_after_cursor === "cursor:10" ? h.pull([h.readRow({ cursor: "cursor:11", revision: "revision:11", progress: 0.8 })], { hasMore: true })
+          : h.pull([h.readRow({ cursor: "cursor:12", revision: "revision:12", progress: 0.3 })]));
+      await h.read(); return { observation: await h.observation(), calls: h.readCalls };
+    });
+    expect(result.observation).toMatchObject({ kind: "revision", revision: "revision:12", checkpoint: { progress: 0.3 } });
+    expect(result.calls).toHaveLength(3);
+  });
+
+  test("Progress read: inventory pages retain one high-water before pull", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable();
+      h.reply = (rpc, args) => h.response(rpc.endsWith("pull") ? h.pull()
+        : args.p_after_article_id === null ? h.inventory([h.readRow({ articleId: "other-article", cursor: "cursor:1" })], { hasMore: true })
+          : h.inventory());
+      await h.read(); return { calls: h.readCalls, observation: await h.observation() };
+    });
+    expect(result.calls[1].args).toMatchObject({ p_after_article_id: "other-article", p_high_water_cursor: "cursor:10" });
+    expect(result.calls[2].args.p_after_cursor).toBe("cursor:10");
+    expect(result.observation.kind).toBe("revision");
+  });
+
+  for (const fault of ["network", "403", "500", "bad-json", "bad-shape", "pull-failure", "incomplete-pages", "changed-high-water"]) {
+    test(`Progress read: ${fault} is UNKNOWN, not absence, with no retries`, async ({ page }) => {
+      const result = await page.evaluate(async fault => {
+        h.enable(); const before = await h.snapshot();
+        h.reply = (rpc, args) => {
+          if (fault === "network") throw new Error("mock network failure");
+          if (["403", "500"].includes(fault)) return h.response(null, Number(fault));
+          if (fault === "bad-json") return { status: 200, json: async () => { throw new Error("mock JSON failure"); } };
+          if (fault === "bad-shape") return h.response({ status: "ready", rows: [] });
+          if (fault === "pull-failure") return rpc.endsWith("inventory") ? h.response(h.inventory([])) : h.response(null, 503);
+          if (fault === "changed-high-water") return h.response(args.p_after_article_id === null
+            ? h.inventory([h.readRow({ articleId: "other" })], { hasMore: true }) : h.inventory([], { highWaterCursor: "cursor:11" }));
+          return h.response(h.inventory([h.readRow({ articleId: `page-${h.readCalls.length}`,
+            cursor: `cursor:${h.readCalls.length}` })], { hasMore: true, highWaterCursor: "cursor:100" }));
+        };
+        const result = await h.read();
+        return { result, before, after: await h.snapshot(), calls: h.readCalls.length, observation: await h.observation() };
+      }, fault);
+      expect(result.result.status).toBe("unknown");
+      expect(result.observation).toEqual({ kind: "unknown" });
+      expect(result.after).toEqual(result.before);
+      expect(result.calls).toBe(fault === "incomplete-pages" ? 20 : ["pull-failure", "changed-high-water"].includes(fault) ? 2 : 1);
+    });
+  }
+
+  for (const mismatch of ["epoch", "fingerprint", "owner", "binding", "parent-revision", "deleted", "article-content"]) {
+    test(`Progress read: changed ${mismatch} cannot publish a stale response`, async ({ page }) => {
+      const result = await page.evaluate(async mismatch => {
+        h.enable();
+        h.reply = async (rpc, args) => {
+          if (rpc.endsWith("pull")) return h.response(h.pull([], { nextCursor: args.p_after_cursor }));
+          if (mismatch === "epoch") return h.response(h.inventory([h.readRow({ parentReadingEpoch: "22222222-2222-4333-8444-555555555555" })]));
+          if (mismatch === "fingerprint") return h.response(h.inventory([h.readRow({ contentFingerprint: `sha256:${"b".repeat(64)}` })]));
+          if (mismatch === "owner") h.authEvent("authenticated", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+          if (mismatch === "binding") await h.raw("control", tx => {
+            tx.objectStore("control").put({ key: "workspace-binding", ...h.owner, bindingId: "new-binding" });
+          });
+          if (mismatch === "parent-revision") await h.repo.recordArticleServerReadingContext(...h.args, {
+            articleRevision: "revision:2", readingEpoch: h.epoch, contentFingerprint: h.fp, lifecycle: "active"
+          });
+          if (["deleted", "article-content"].includes(mismatch)) await h.lib.updateArticle(h.article.id,
+            mismatch === "deleted" ? { deletedAt: "2026-10-22T00:00:00Z" } : { content: "Different body." });
+          return h.response(h.inventory());
+        };
+        await h.read();
+        const db = await h.repo.openDatabase();
+        const records = await new Promise(resolve => {
+          const tx = db.transaction("progressRemoteObservations", "readonly"), req = tx.objectStore("progressRemoteObservations").getAll();
+          tx.oncomplete = () => resolve(req.result);
+        });
+        return { records, writes: h.readCalls.filter(c => c.rpc.endsWith("push")).length };
+      }, mismatch);
+      expect(result.records).toEqual([]);
+      expect(result.writes).toBe(0);
+    });
+  }
+
+  for (const source of ["verified", "SDK"]) test(`Progress read: ${source} owner mismatch sends zero requests`, async ({ page }) => {
+    const result = await page.evaluate(async source => {
+      h.enable();
+      if (source === "verified") LingoFlowSupabaseAuth.getSessionContext = async () => ({ status: "ready", user: { id: "other-owner" } });
+      else LingoFlowSupabaseAuth.getPublicClient = async () => ({ auth: { getSession: async () => ({
+        data: { session: { user: { id: "other-owner" }, access_token: "mock-only-not-a-credential" } }
+      }) } });
+      const result = await h.read(); return { result, calls: h.readCalls, observation: await h.observation() };
+    }, source);
+    expect(result.result.status).toBe("unknown");
+    expect(result.calls).toEqual([]);
+    expect(result.observation.kind).toBe("unknown");
+  });
+
+  test("Progress read: same-owner reauthentication discards the old response and coalesces the new notification", async ({ page }) => {
+    await page.evaluate(() => {
+      h.enable(); let first = true;
+      h.reply = () => {
+        if (!first) return h.response(null, 503);
+        first = false; h.authEvent(); return h.response(h.inventory());
+      };
+      h.activate();
+    });
+    await expect.poll(() => page.evaluate(() => LingoFlowProgressReadApp.getState().status)).toBe("unknown");
+    const result = await page.evaluate(async () => ({ observation: await h.observation(), calls: h.readCalls.length }));
+    expect(result.observation.kind).toBe("unknown");
+    expect(result.calls).toBe(2);
+  });
+
+  test("Progress read: failed reads preserve an existing revision observation", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); await h.read(); const before = await h.snapshot();
+      h.reply = () => h.response(null, 403);
+      await h.read(); return { before, after: await h.snapshot() };
+    });
+    expect(result.after).toEqual(result.before);
+  });
+
+  test("Progress read: same-owner auth generation and feature OFF invalidate delayed responses", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); h.reply = () => {
+        localStorage.removeItem(LingoFlowProgressReadApp.constants.DEV_FLAG);
+        h.authEvent(); return h.response(h.inventory());
+      };
+      await h.read(); return { observation: await h.observation(), calls: h.readCalls };
+    });
+    expect(result.observation.kind).toBe("unknown");
+    expect(result.calls).toHaveLength(1);
+  });
+
+  test("Progress read: a genuine movement during read is retained without creating an extra action", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); let moved;
+      h.reply = async (rpc, args) => {
+        if (rpc.endsWith("inventory")) {
+          await h.movement(0.65); moved = await h.snapshot(); return h.response(h.inventory());
+        }
+        return h.response(h.pull([], { nextCursor: args.p_after_cursor }));
+      };
+      await h.read(); return { moved, after: await h.snapshot() };
+    });
+    expect(result.after.article).toEqual(result.moved.article);
+    for (const name of ["progressDesired", "progressCloudAttempts", "articleOutbox"]) {
+      expect(result.after.records[name]).toEqual(result.moved.records[name]);
+    }
+  });
+
+  test("Progress read: timeout does not wait before opening the local Reader", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); h.reply = () => new Promise(() => {});
+      const app = LingoFlowProgressReadApp.create({ timeoutMs: 15 });
+      const read = app.readNow();
+      const opened = await openSavedArticle(h.article.id);
+      return { opened, result: await read, observation: await h.observation(), snapshot: await h.snapshot() };
+    });
+    expect(result.opened).toBe(true);
+    expect(result.result.status).toBe("unknown");
+    expect(result.observation.kind).toBe("unknown");
+    expect(result.snapshot.records.progressDesired).toEqual([]);
+    expect(result.snapshot.records.progressCloudAttempts).toEqual([]);
+    expect(result.snapshot.records.articleOutbox).toEqual([]);
+  });
+
+  test("Progress read: strict row/envelope validation rejects malformed identities, checkpoints and cursors", async ({ page }) => {
+    const result = await page.evaluate(() => {
+      const api = LingoFlowProgressSyncCloudService;
+      const invalid = [
+        { revision: "revision:0" }, { revision: "revision:9223372036854775808" },
+        { cursor: "cursor:0" }, { cursor: "cursor:11" }, { progress: "0.3" },
+        { progress: -0.1 }, { paragraphIndex: null }, { paragraphIndex: 2147483648 },
+        { articleId: "" }, { ownerId: "other-owner" }, { serverUpdatedAt: "not-a-date" }
+      ].map(change => api.validateInventoryResult(h.inventory([h.readRow(change)]), null, null));
+      invalid.push(api.validateInventoryResult(h.inventory([h.readRow(), h.readRow()]), null, null));
+      invalid.push(api.validateInventoryResult(h.inventory([], { hasMore: true }), null, null));
+      invalid.push(api.validatePullResult(h.pull([h.readRow()]), "cursor:10"));
+      invalid.push(api.validatePullResult(h.pull([], { hasMore: true }), "cursor:10"));
+      invalid.push(api.validatePullResult(h.pull([], { nextCursor: "cursor:11" }), "cursor:10"));
+      return invalid;
+    });
+    expect(result.every(value => value === null)).toBe(true);
+  });
 });

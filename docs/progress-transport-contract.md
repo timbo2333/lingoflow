@@ -111,3 +111,28 @@ Future LIVE browser configuration must use `trace: "off"`, `video: "off"`, no
 HAR recording and no credential-bearing request logs. This slice does not load
 credentials or execute that gate. The historical old-owner/new-binding reclaim
 problem remains deferred before Progress bootstrap/rollout.
+
+## V0.8 Auto Sync Phase 1: opt-in product reads only
+
+The normal page now loads `progress-sync-read-coordinator.js`. Its default is
+OFF. A developer must explicitly set `lingoflow_progress_read_dev` to `"1"` in
+this test browser's localStorage; it is additionally restricted to dedicated
+test owner `db4f9c1c-4563-47a9-8649-150a4fb87a6a`. This is a rollout restriction,
+not authorization: the normal Auth identity and server RLS/RPC checks still apply.
+No UI, Terminal JWT, fixture seed or SQL is needed by the product read path.
+
+An Article `active/synced` notification, foreground/online, or page load requests
+a background read. Only active, cloud-eligible local Articles with a trusted
+matching parent and safe Article bootstrap are targets. The reader completes
+bounded inventory (10/page, at most 20 pages), then bounded pull from that same
+high-water. It publishes no observations from an incomplete/failed scan. Only a
+completed inventory plus catch-up can establish absence. Network/auth/parse
+failure remains UNKNOWN and never clears previous evidence. Each publication
+checks the original owner/binding, generation, and parent in the existing
+guarded SyncDB transaction. Epoch/body mismatch is deferred, not called absent.
+
+Only `progressRemoteObservations` is written. No reading scope is initialized,
+Resume/furthest/lastReadAt is applied, desired or attempt is created, or Article
+mutation is captured. The UPDATE transport's default remains unconfigured;
+CREATE/UPDATE, automatic Resume restore, incremental durable pull scheduling
+and old-binding re-claim are NOT enabled. Read failure does not delay Reader.

@@ -4600,7 +4600,8 @@
     });
   }
 
-  // No production caller supplies completion evidence in B3-2A. A missing row is UNKNOWN.
+  // Missing local evidence is UNKNOWN. The opt-in reader supplies absence only
+  // after a complete inventory and catch-up, never from one missing page.
   // This writer never patches desired/pending; guarded mode only reads them.
   async function recordProgressRemoteObservation(ownerId, bindingId, articleId, value, scopeGuard = null, expectedParent = null) {
     const causal = progressCausal();
@@ -4609,8 +4610,9 @@
         !next || next.kind === "unknown") return { status: "invalid-observation" };
     if (scopeGuard !== null && typeof scopeGuard !== "function") return { status: "invalid-scope-guard" };
     const parent = expectedParent === null ? null : causal.normalizeParent(expectedParent);
-    if (expectedParent !== null && (!parent || parent.lifecycle !== "active" || next.kind !== "revision" ||
-        parent.readingEpoch !== next.parentReadingEpoch || parent.contentFingerprint !== next.contentFingerprint)) {
+    if (expectedParent !== null && (!parent || parent.lifecycle !== "active" ||
+        (next.kind === "revision" && (parent.readingEpoch !== next.parentReadingEpoch ||
+          parent.contentFingerprint !== next.contentFingerprint)))) {
       return { status: "invalid-parent-context" };
     }
     // Explicit guarded callers lock and re-read parent authority in THIS write
