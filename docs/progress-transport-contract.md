@@ -269,3 +269,55 @@ Duplicate opens with the same trusted position are no-ops. Restore writes no
 desired/attempt/outbox, emits no saved-movement notification, and changes no
 furthest/lastReadAt (normal Article-open lastReadAt behavior remains unchanged).
 Subsequent genuine reading still uses Phase 2B. No production flags are enabled.
+
+## Single-Article developer write scope
+
+`lingoflow_progress_write_article_id_dev` is a separate, unset-by-default
+localStorage configuration containing ONE exact Article ID string. It is not
+a title, JSON array, comma-separated list or prefix. Empty, padded, unavailable
+or nonmatching configuration denies Progress HTTP writes. No implementation
+sets this key or enables any of the four existing flags. The dedicated-owner,
+Auth, workspace, parent, CAS, idempotency and UNKNOWN gates remain unchanged.
+
+The scheduler checks this scope when accepting a committed movement, running
+a delayed job and scheduling another movement. Explicit CREATE/upload/replay
+coordinators check it before preparing work and include it in their ongoing
+scope guard. The shared Cloud Service checks it independently at entry and
+again against the repository's frozen request Article ID immediately before
+HTTP, after all Auth/repository awaits. Thus manual calls to the dispatcher or
+Cloud Service cannot bypass the write scope with a permissive caller guard.
+Queued jobs and Auth-delayed sends must honor the CURRENT configured ID; no
+allowlist-specific retry or state deletion is introduced. An HTTP request
+already invoked cannot be undone by later changing configuration.
+
+This scope restricts Progress cloud CREATE/UPDATE, not normal local
+Resume/desired persistence, Article Sync, read-only inventory/pull or restore.
+It is a developer accident-prevention fence, not server authorization or a
+defense against arbitrary modified JavaScript/direct HTTP. Existing documents
+loaded before this patch cannot gain the guard retroactively. Before LIVE,
+with Upload OFF, reload/reopen every relevant test document to load this code;
+other same-origin tabs share localStorage. This implementation performs no
+browser configuration or LIVE operation.
+
+To obtain the test ID later without reading credentials, open an unfiltered,
+loaded "My Articles" list, then use this DOM-only Console inspection. Title
+matching is ONLY for human identification here; production gating compares IDs:
+
+```javascript
+(() => {
+  const list = document.getElementById("myArticlesList");
+  if (location.origin !== "http://127.0.0.1:4173" ||
+      list?.dataset.state !== "ready" || list.dataset.view !== "active" ||
+      list.dataset.filter !== "all" || list.dataset.searchQuery !== "") {
+    return console.log({ status: "UNKNOWN", reason: "Show the loaded, unfiltered active list first" });
+  }
+  const matches = [...list.querySelectorAll(".myArticleItem[data-article-id]")]
+    .filter(item => item.querySelector(".myArticleTitle")?.textContent === "A Quiet Day in the City");
+  console.log(matches.length === 1
+    ? { status: "FOUND", articleId: matches[0].dataset.articleId }
+    : { status: "UNKNOWN", reason: "Target missing or title not unique" });
+})();
+```
+
+Review the exact returned ID before any separately authorized configuration or
+LIVE action. Merely obtaining/configuring an ID never drains existing desired.

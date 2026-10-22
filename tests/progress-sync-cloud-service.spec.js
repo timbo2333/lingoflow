@@ -4,7 +4,12 @@ const { installHarness, trapProgressNetwork } = require("./progress-transport-he
 test.beforeEach(async ({ page }, testInfo) => {
   await trapProgressNetwork(page);
   await page.goto("/");
-  if (!/^(Progress read:|Progress create:|Progress auto:|Progress restore:)/.test(testInfo.title)) await installHarness(page);
+  if (!/^(Progress read:|Progress create:|Progress auto:|Progress restore:)/.test(testInfo.title)) {
+    await installHarness(page);
+    // Explicit opt-in for this isolated mock Article only; production has no default.
+    await page.evaluate(() => localStorage.setItem(
+      LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY, h.article.id));
+  }
 });
 test.afterEach(async ({ page }) => expect(page.__realProgress, "Zero real Progress endpoint calls").toEqual([]));
 
@@ -22,6 +27,72 @@ test("loading/creating is lazy; default identity API has no HTTP implementation 
   expect(result.calls).toEqual([]);
   expect(result.after).toEqual(result.before);
   expect(result.type).toBe("function");
+});
+
+test("write scope: dispatcher and direct Cloud Service cannot bypass a missing allowlist", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const attempt = await h.sent();
+    localStorage.removeItem(LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY);
+    const before = await h.snapshot();
+    const dispatched = await h.dispatcher(() => { throw new Error("must not send"); })(...h.args, attempt.attemptId);
+    let directCalls = 0;
+    const service = LingoFlowProgressSyncCloudService.create({ fetchImpl: () => { directCalls++; } });
+    const direct = await service.dispatch(...h.args, attempt.attemptId, () => true, new AbortController().signal);
+    return { dispatched, direct, directCalls, calls: h.calls, auth: h.authState.calls,
+      before, after: await h.snapshot() };
+  });
+  expect(result.dispatched.reason).toBe("article-write-not-allowed");
+  expect(result.direct.reason).toBe("article-write-not-allowed");
+  expect(result.directCalls).toBe(0); expect(result.calls).toEqual([]); expect(result.auth).toBe(0);
+  expect(result.after).toEqual(result.before);
+});
+
+for (const entry of ["dispatcher", "service"]) for (const hook of ["verifiedHook", "sessionHook"]) {
+  test(`write scope: ${entry} rechecks a revoked Article ID after ${hook}`, async ({ page }) => {
+    const result = await page.evaluate(async ({ entry, hook }) => {
+      const attempt = await h.sent(), before = await h.snapshot();
+      h.authState[hook] = async () => localStorage.setItem(
+        LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY, "article:other");
+      let directCalls = 0;
+      const service = LingoFlowProgressSyncCloudService.create({ fetchImpl: () => { directCalls++; } });
+      const result = entry === "service"
+        ? await service.dispatch(...h.args, attempt.attemptId, () => true, new AbortController().signal)
+        : await h.dispatcher(() => { throw new Error("must not send"); })(...h.args, attempt.attemptId);
+      return { result, directCalls, calls: h.calls, before, after: await h.snapshot() };
+    }, { entry, hook });
+    expect(result.result.reason).toBe("article-write-not-allowed");
+    expect(result.directCalls).toBe(0); expect(result.calls).toEqual([]);
+    expect(result.after).toEqual(result.before);
+  });
+}
+
+test("write scope: revocation after final repository await still prevents HTTP", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const attempt = await h.sent(), before = await h.snapshot();
+    let reads = 0;
+    window.LingoFlowSyncStateRepository = { ...h.repo, prepareProgressCloudDispatch: async (...args) => {
+      const value = await h.repo.prepareProgressCloudDispatch(...args);
+      if (++reads === 2) localStorage.removeItem(LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY);
+      return value;
+    } };
+    const result = await h.dispatcher(() => { throw new Error("must not send"); })(...h.args, attempt.attemptId);
+    return { result, reads, calls: h.calls, before, after: await h.snapshot() };
+  });
+  expect(result.reads).toBe(2); expect(result.result.reason).toBe("article-write-not-allowed");
+  expect(result.calls).toEqual([]); expect(result.after).toEqual(result.before);
+});
+
+test("write scope: frozen request Article ID cannot differ from the allowed dispatch Article", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const attempt = await h.sent();
+    window.LingoFlowSyncStateRepository = { ...h.repo, prepareProgressCloudDispatch: async () => ({
+      status: "sendable", cloudMutationId: attempt.cloudMutationId,
+      immutableRequest: { ...attempt.request, articleId: "article:other" }
+    }) };
+    const result = await h.dispatcher(() => { throw new Error("must not send"); })(...h.args, attempt.attemptId);
+    return { result, calls: h.calls };
+  });
+  expect(result.result.reason).toBe("article-write-not-allowed"); expect(result.calls).toEqual([]);
 });
 
 for (const progress of [0, 1, 0.3]) {
@@ -578,6 +649,7 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
         detail: { status: "active", syncStatus: "synced" }
       }));
       if (writeMode) {
+        localStorage.setItem(LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY, h.article.id);
         h.serverWrites = 0; h.serverProgress = null; h.receipts = new Map();
         h.reply = (rpc, args) => h.response(rpc.endsWith("inventory")
           ? h.inventory(h.serverProgress ? [h.serverProgress] : [], { highWaterCursor: h.serverProgress?.cursor || "cursor:10" })
@@ -1054,6 +1126,98 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
       expect(result.result.status).not.toBe("succeeded");
     });
   }
+
+  for (const configuration of ["missing", "empty", "whitespace", "padded", "wrong-id", "json-list", "multiple-ids", "unavailable"]) {
+    test(`Progress auto: write scope ${configuration} rejects enqueue without affecting local movement`, async ({ page }) => {
+      const result = await page.evaluate(async configuration => {
+        h.enable(); h.enableWrite(); h.enableAuto(); h.startAuto();
+        const key = LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY;
+        const values = { empty: "", whitespace: " \n", padded: ` ${h.article.id} `,
+          "wrong-id": "article:other", "json-list": JSON.stringify([h.article.id]),
+          "multiple-ids": `${h.article.id},article:other` };
+        if (configuration === "missing") localStorage.removeItem(key);
+        else if (configuration !== "unavailable") localStorage.setItem(key, values[configuration]);
+        const original = Storage.prototype.getItem;
+        if (configuration === "unavailable") Storage.prototype.getItem = function(name) {
+          if (name === key) throw new DOMException("mock unavailable", "SecurityError");
+          return original.call(this, name);
+        };
+        try {
+          const movement = await h.movement(0.35);
+          return { movement: movement.status, state: h.auto.getState(h.article.id),
+            article: await h.lib.getArticle(h.article.id), calls: h.pushCalls, attempts: await h.attempts() };
+        } finally { Storage.prototype.getItem = original; }
+      }, configuration);
+      expect(result.movement).toBe("confirmed");
+      expect(result.article.reading.resume.progress).toBe(0.35);
+      expect(result.state.status).toBe("inactive"); expect(result.calls).toEqual([]); expect(result.attempts).toEqual([]);
+    });
+  }
+
+  for (const revoke of ["remove", "replace"]) test(`Progress auto: write scope ${revoke} blocks an already queued Article before sending`, async ({ page }) => {
+    const queued = await page.evaluate(async revoke => {
+      const other = await h.lib.createArticle({ content: "Another local Article." });
+      h.enable(); h.enableWrite(); h.enableAuto(); h.startAuto({ debounceMs: 150 });
+      await h.movement(0.2);
+      const queued = h.auto.getState(h.article.id).queued;
+      const key = LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY;
+      if (revoke === "remove") localStorage.removeItem(key); else localStorage.setItem(key, other.id);
+      return queued;
+    }, revoke);
+    expect(queued).toBe(true);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+    expect(await page.evaluate(() => h.attempts())).toEqual([]);
+  });
+
+  test("Progress auto: write scope keeps other Articles local while target CREATE and UPDATE succeed", async ({ page }) => {
+    await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); h.enableAuto(); h.startAuto();
+      h.other = await h.lib.createArticle({ title: "Other local Article", content: "Unrelated local reading." });
+      const fp = await h.resume.fingerprintContent(h.other.content);
+      h.otherMovement = progress => h.flow.writeRealMovement(h.other.id,
+        h.resume.createCheckpoint({ progress, paragraphIndex: 0 }, fp));
+      await h.otherMovement(0.2);
+    });
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+    expect(await page.evaluate(() => h.auto.getState(h.other.id).status)).toBe("inactive");
+    await page.evaluate(() => h.movement(0.2));
+    await expect.poll(() => page.evaluate(() => h.auto.getState(h.article.id).status)).toBe("succeeded");
+    await page.evaluate(async () => { await h.otherMovement(0.6); await h.movement(0.35); });
+    await expect.poll(() => page.evaluate(() => h.serverWrites)).toBe(2);
+    const result = await page.evaluate(async () => ({ calls: h.pushCalls, target: h.article.id,
+      other: await h.lib.getArticle(h.other.id), state: h.auto.getState(h.other.id),
+      desired: await h.repo.getProgressDesired(h.owner.ownerId, h.owner.bindingId, h.other.id) }));
+    expect(result.calls.map(call => call.args.p_mutation.expectedState)).toEqual(["absent", "revision"]);
+    expect(result.calls.every(call => call.args.p_mutation.articleId === result.target)).toBe(true);
+    expect(result.other.reading.resume.progress).toBe(0.6);
+    expect(result.desired.record.confirmed.checkpoint.progress).toBe(0.6);
+    expect(result.state.status).toBe("inactive");
+  });
+
+  test("Progress create: write scope also blocks explicit CREATE, upload and original-ID replay", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); await h.read(); await h.movement(0.2);
+      const attempt = (await h.flow.prepareFirstCloudCreate(...h.args)).attempt;
+      await h.flow.reserveCloudAttemptForDispatch(...h.args, attempt.attemptId);
+      h.enableAuto();
+      localStorage.setItem(LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY, "article:other");
+      const before = await h.snapshot();
+      const results = await Promise.all([
+        h.createFirst(), LingoFlowProgressCreateApp.create().createFirstProgress(h.article.id),
+        LingoFlowProgressCreateApp.create().uploadProgress(h.article.id),
+        LingoFlowProgressCreateApp.create().retryFirstProgress(h.article.id, attempt.attemptId)
+      ]);
+      let directCalls = 0;
+      const service = LingoFlowProgressSyncCloudService.create({ fetchImpl: () => { directCalls++; } });
+      const direct = await service.dispatch(...h.args, attempt.attemptId, () => true, new AbortController().signal);
+      return { results, direct, directCalls, before, after: await h.snapshot(), calls: h.pushCalls };
+    });
+    expect(result.results.every(value => value.reason === "article-write-not-allowed")).toBe(true);
+    expect(result.direct.reason).toBe("article-write-not-allowed"); expect(result.directCalls).toBe(0);
+    expect(result.calls).toEqual([]); expect(result.after).toEqual(result.before);
+  });
 
   test("Progress auto: all upload flags default OFF and non-test owner remains local", async ({ page }) => {
     await page.evaluate(async () => { h.startAuto(); await h.movement(0.2); });

@@ -16,6 +16,7 @@
       const user = auth?.getState();
       if (user?.status !== "authenticated" || !enabled(user.user?.id, automatic)) return no("create-feature-disabled");
       if (typeof articleId !== "string" || !articleId.trim()) return no("invalid-article-id");
+      if (!window.LingoFlowProgressSyncCloudService.isArticleWriteAllowed(articleId)) return no("article-write-not-allowed");
       const binding = await repo.getWorkspaceBinding();
       if (binding.status !== "ready" || binding.binding.ownerId !== user.user.id) return no("workspace-not-ready");
       const owner = { ownerId: user.user.id, bindingId: binding.binding.bindingId };
@@ -24,6 +25,7 @@
       if (articleApp?.getState().status !== "active" || articleContext?.status !== "ready" ||
           articleContext.owner?.ownerId !== owner.ownerId || articleContext.owner?.bindingId !== owner.bindingId) return no("article-not-ready");
       const allowed = () => enabled(owner.ownerId, automatic) &&
+        window.LingoFlowProgressSyncCloudService.isArticleWriteAllowed(articleId) &&
         (!options.scopeGuard || options.scopeGuard() === true) && articleApp.getState().status === "active" &&
         articleApp.isResolutionContextCurrent(articleContext);
       const captured = await flow.captureCloudResponseContext(owner.ownerId, owner.bindingId, allowed);

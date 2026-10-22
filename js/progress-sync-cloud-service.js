@@ -7,6 +7,16 @@
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
   const opaque = value => typeof value === "string" && Boolean(value.trim()) && value === value.trim();
 
+  const WRITE_ARTICLE_KEY = "lingoflow_progress_write_article_id_dev";
+  // A single exact ID, never a title/list/prefix. Missing or inaccessible
+  // configuration denies every Progress HTTP write, including direct dispatch.
+  function isArticleWriteAllowed(articleId) {
+    try {
+      const configured = localStorage.getItem(WRITE_ARTICLE_KEY);
+      return opaque(articleId) && opaque(configured) && configured === articleId;
+    } catch { return false; }
+  }
+
   const exact = (value, fields) => value && typeof value === "object" && !Array.isArray(value) &&
     Object.keys(value).length === fields.length && fields.every(field => Object.hasOwn(value, field));
   const ordinal = (value, prefix, zero = false) => {
@@ -148,6 +158,7 @@
       const current = () => typeof guard === "function" && guard() === true && signal?.aborted === false;
       const dropped = () => ({ status: "not-ready", reason: "scope-mismatch" });
       if (typeof http !== "function") return { status: "not-ready", reason: "transport-not-configured" };
+      if (!isArticleWriteAllowed(articleId)) return { status: "not-ready", reason: "article-write-not-allowed" };
       if (!current()) return dropped();
       if (!/^https:\/\/[^/]+\/?$/.test(config.projectUrl || "") || !opaque(config.publishableKey)) {
         return { status: "unknown", reason: "transport-config-unavailable" };
@@ -185,6 +196,12 @@
         if (final.cloudMutationId !== cloudMutationId || serialize(ownerId, final.immutableRequest) !== body) {
           return { status: "not-ready", reason: "attempt-identity-changed" };
         }
+        // Read the current configuration AFTER all awaits. Even a direct
+        // service caller cannot send a different/revoked frozen Article ID.
+        if (final.immutableRequest.articleId !== articleId ||
+            !isArticleWriteAllowed(final.immutableRequest.articleId)) {
+          return { status: "not-ready", reason: "article-write-not-allowed" };
+        }
         // No await between the final scope/state/identity check and HTTP.
         const response = await http(endpoint, { method: "POST", signal,
           headers: { apikey: config.publishableKey, Authorization: `Bearer ${session.access_token}`,
@@ -207,5 +224,6 @@
   }
 
   window.LingoFlowProgressSyncCloudService = Object.freeze({ create, createReader,
-    validateInventoryResult, validatePullResult });
+    validateInventoryResult, validatePullResult, isArticleWriteAllowed,
+    constants: Object.freeze({ WRITE_ARTICLE_KEY }) });
 })();

@@ -7,11 +7,12 @@
     const jobs = new Map();
     const delay = Number.isFinite(options.debounceMs) && options.debounceMs >= 0 ? options.debounceMs : DEBOUNCE_MS;
     let generation = 0, installed = false;
-    const allowed = ownerId => {
+    const allowed = (ownerId, articleId) => {
       try {
         const auth = window.LingoFlowSupabaseAuth?.getState();
         return ownerId === window.LingoFlowProgressReadApp.constants.TEST_OWNER &&
           auth?.status === "authenticated" && auth.user?.id === ownerId &&
+          window.LingoFlowProgressSyncCloudService.isArticleWriteAllowed(articleId) &&
           localStorage.getItem(window.LingoFlowProgressCreateApp.constants.AUTO_FLAG) === "1";
       } catch { return false; }
     };
@@ -26,7 +27,7 @@
     }
     async function run(job) {
       job.timer = null;
-      if (jobs.get(job.articleId) !== job || !allowed(job.ownerId)) return;
+      if (jobs.get(job.articleId) !== job || !allowed(job.ownerId, job.articleId)) return;
       const epoch = generation;
       job.running = true; job.dirty = false; job.status = "uploading";
       try {
@@ -46,13 +47,13 @@
           const localAdvance = job.result.status === "not-ready" &&
             ["stale-fence", "newer-confirmed", "local-postflight-changed", "local-preflight-changed",
               "local-revalidation-changed", "pending-movement"].includes(job.result.reason);
-          if (job.dirty && (job.result.status === "succeeded" || localAdvance) && allowed(job.ownerId)) schedule(job);
+          if (job.dirty && (job.result.status === "succeeded" || localAdvance) && allowed(job.ownerId, job.articleId)) schedule(job);
         }
       }
     }
     function onMovement(event) {
       const fact = event.detail;
-      if (!fact || !allowed(fact.ownerId) || typeof fact.articleId !== "string" ||
+      if (!fact || !allowed(fact.ownerId, fact.articleId) || typeof fact.articleId !== "string" ||
           typeof fact.bindingId !== "string" || !Number.isSafeInteger(fact.localSeq) ||
           fact.localSeq <= 0 || typeof fact.actionId !== "string") return;
       let job = jobs.get(fact.articleId);
