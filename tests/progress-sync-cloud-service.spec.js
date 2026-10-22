@@ -4,7 +4,7 @@ const { installHarness, trapProgressNetwork } = require("./progress-transport-he
 test.beforeEach(async ({ page }, testInfo) => {
   await trapProgressNetwork(page);
   await page.goto("/");
-  if (!/^(Progress read:|Progress create:|Progress auto:)/.test(testInfo.title)) await installHarness(page);
+  if (!/^(Progress read:|Progress create:|Progress auto:|Progress restore:)/.test(testInfo.title)) await installHarness(page);
 });
 test.afterEach(async ({ page }) => expect(page.__realProgress, "Zero real Progress endpoint calls").toEqual([]));
 
@@ -525,7 +525,7 @@ test("repository settlement refuses a replaced durable cloudMutationId, not mere
 
 test.describe("opt-in product Progress reads (mock HTTP only)", () => {
   test.beforeEach(async ({ page }, testInfo) => {
-    if (!/^(Progress read:|Progress create:|Progress auto:)/.test(testInfo.title)) return;
+    if (!/^(Progress read:|Progress create:|Progress auto:|Progress restore:)/.test(testInfo.title)) return;
     const fixture = await page.evaluate(async () => {
       const owner = { ownerId: LingoFlowProgressReadApp.constants.TEST_OWNER, bindingId: "product-read-binding" };
       await LingoFlowSyncStateRepository.bindWorkspace(owner);
@@ -613,8 +613,15 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
           h.auto = LingoFlowProgressUploadApp.create({ debounceMs: 20, ...options });
           h.auto.install();
         };
+        h.seedObservation = async () => {
+          h.enable();
+          h.serverProgress = h.readRow({ revision: "revision:1", progress: 0.2, paragraphIndex: 4 });
+          await h.read();
+          localStorage.setItem(LingoFlowProgressRestoreApp.constants.RESTORE_FLAG, "1");
+        };
+        h.restore = (reader = { isCurrent: () => true }) => LingoFlowProgressRestoreApp.restoreForOpen(h.article.id, reader);
       }
-    }, testInfo.title.startsWith("Progress create:") ? "create" : testInfo.title.startsWith("Progress auto:") ? "auto" : null);
+    }, testInfo.title.startsWith("Progress create:") ? "create" : /^(Progress auto:|Progress restore:)/.test(testInfo.title) ? "auto" : null);
   });
 
   test("Progress read: default OFF and non-test owners make zero Progress requests", async ({ page }) => {
@@ -1332,6 +1339,290 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     expect(failed).toBe("content-or-lifecycle-changed");
     await page.waitForTimeout(100);
     expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+  });
+
+  test("Progress restore: default OFF leaves local state and Reader unchanged", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const before = await h.snapshot(); const restored = await h.restore();
+      return { before, after: await h.snapshot(), restored, calls: h.readCalls };
+    });
+    expect(result.restored.reason).toBe("restore-feature-disabled");
+    expect(result.after).toEqual(result.before); expect(result.calls).toEqual([]);
+  });
+
+  test("Progress restore: pristine device restores paragraph 4 without desired/attempt/Article echo or furthest/lastReadAt changes", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      await h.seedObservation(); const before = await h.snapshot();
+      const restored = await h.restore(); const after = await h.snapshot();
+      const again = await h.restore();
+      return { before, after, restored, again, afterAgain: await h.snapshot(), calls: h.pushCalls };
+    });
+    expect(result.restored.status).toBe("restored"); expect(result.again.status).toBe("unchanged");
+    expect(result.after.article.reading.resume).toMatchObject({ progress: 0.2, paragraphIndex: 4 });
+    expect(result.after.records).toEqual(result.before.records);
+    expect(result.afterAgain).toEqual(result.after);
+    expect(result.after.article.lastReadAt).toBe(result.before.article.lastReadAt);
+    const { resume, ...reading } = result.after.article.reading;
+    expect(reading).toEqual(result.before.article.reading); expect(result.calls).toEqual([]);
+  });
+
+  for (const kind of ["movement", "import", "legacy", "malformed", "UNKNOWN", "conflict"]) {
+    test(`Progress restore: ${kind} local position is never overwritten`, async ({ page }) => {
+      const result = await page.evaluate(async kind => {
+        await h.seedObservation();
+        if (["movement", "UNKNOWN", "conflict"].includes(kind)) await h.movement(0.6);
+        if (kind === "UNKNOWN") {
+          const attempt = (await h.flow.prepareCloudAttempt(...h.args)).attempt;
+          await h.flow.reserveCloudAttemptForDispatch(...h.args, attempt.attemptId);
+          await h.raw("progressDesired", tx => { const store = tx.objectStore("progressDesired"), r = store.get(h.args);
+            r.onsuccess = () => store.put({ ...r.result, confirmed: null }); });
+        }
+        if (kind === "import") await h.lib.updateArticleReading(h.article.id, { resume: h.resume.createCheckpoint({ progress: 0.6, paragraphIndex: 6 }, h.fp) });
+        if (kind === "legacy") await h.lib.updateArticleReading(h.article.id, { progress: 0.8, paragraphIndex: 8, updatedAt: "2026-10-22T00:00:00Z" });
+        if (kind === "malformed") {
+          const db = await h.lib.openDatabase();
+          await new Promise(resolve => { const tx = db.transaction("articles", "readwrite"), store = tx.objectStore("articles"), r = store.get(h.article.id);
+            r.onsuccess = () => store.put({ ...r.result, reading: { ...r.result.reading, resume: { invalid: true } } }); tx.oncomplete = resolve; });
+        }
+        if (kind === "conflict") await h.repo.captureArticleRuntimeIssue({ ...h.owner, articleId: h.article.id,
+          reason: "revision-conflict", remoteCursor: "cursor:1", remoteRevision: "revision:1", localProjection: null, remoteProjection: null });
+        const before = await h.snapshot(); const restored = await h.restore();
+        return { before, restored, after: await h.snapshot(), calls: h.pushCalls };
+      }, kind);
+      expect(result.restored.status).toBe("skipped"); expect(result.after).toEqual(result.before);
+      expect(result.calls).toEqual([]);
+    });
+  }
+
+  for (const mismatch of ["owner", "binding", "generation", "epoch", "fingerprint", "deleted", "reader-movement"]) {
+    test(`Progress restore: ${mismatch} during restore preparation fails closed`, async ({ page }) => {
+      const result = await page.evaluate(async mismatch => {
+        await h.seedObservation();
+        const controller = new AbortController();
+        const lib = h.lib;
+        window.LingoFlowArticleLibrary = { ...lib, getProgressContext: async (...args) => {
+          const local = await lib.getProgressContext(...args);
+          if (mismatch === "owner") h.authEvent("authenticated", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+          if (mismatch === "generation") h.authEvent();
+          if (mismatch === "binding") await h.raw("control", tx => tx.objectStore("control").put({ key: "workspace-binding", ...h.owner, bindingId: "new-binding" }));
+          if (["epoch", "fingerprint"].includes(mismatch)) await h.repo.recordArticleServerReadingContext(...h.args, {
+            articleRevision: "revision:2", readingEpoch: mismatch === "epoch" ? "22222222-2222-4333-8444-555555555555" : h.epoch,
+            contentFingerprint: mismatch === "fingerprint" ? `sha256:${"f".repeat(64)}` : h.fp, lifecycle: "active" });
+          if (mismatch === "deleted") await lib.updateArticle(h.article.id, { deletedAt: "2026-10-22T00:00:00Z" });
+          if (mismatch === "reader-movement") controller.abort();
+          return local;
+        } };
+        const restored = await h.restore({ isCurrent: () => true, signal: controller.signal });
+        return { restored, article: await lib.getArticle(h.article.id), calls: h.pushCalls };
+      }, mismatch);
+      expect(result.restored.status).toBe("skipped");
+      expect(result.article.reading).not.toHaveProperty("resume"); expect(result.calls).toEqual([]);
+    });
+  }
+
+  test("Progress restore: writer-first SyncDB pending blocks restore; barrier-first queues writer until guarded Resume commit", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      await h.seedObservation();
+      const local = await h.lib.getProgressContext(h.article.id, h.owner);
+      const movement = () => h.repo.prepareProgressMovement({ ...h.owner, articleId: h.article.id,
+        target: h.resume.createCheckpoint({ progress: 0.6, paragraphIndex: 6 }, h.fp),
+        beforeResume: null, scope: local.scope, articleFence: local.fence });
+      await movement(); const blocked = await h.restore();
+      await h.raw("progressDesired", tx => tx.objectStore("progressDesired").delete(h.args));
+      const order = []; let writer;
+      window.LingoFlowArticleLibrary = { ...h.lib, commitReadingResumeIfCurrent: async input => {
+        writer = movement().then(value => { order.push("writer-committed"); return value; });
+        const applied = await h.lib.commitReadingResumeIfCurrent(input);
+        order.push("resume-committed"); return applied;
+      } };
+      const restored = await h.restore(); await writer;
+      return { blocked, restored, order, state: await h.snapshot() };
+    });
+    expect(result.blocked.status).toBe("skipped"); expect(result.restored.status).toBe("restored");
+    expect(result.order).toEqual(["resume-committed", "writer-committed"]);
+    expect(result.state.records.progressDesired[0].pending.target.progress).toBe(0.6);
+  });
+
+  test("Progress restore: LibraryDB writer-first CAS retains newer local Resume", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      await h.seedObservation();
+      window.LingoFlowArticleLibrary = { ...h.lib, commitReadingResumeIfCurrent: async input => {
+        await h.lib.updateArticleReading(h.article.id, { resume: h.resume.createCheckpoint({ progress: 0.6, paragraphIndex: 6 }, h.fp) });
+        return h.lib.commitReadingResumeIfCurrent(input);
+      } };
+      const restored = await h.restore(); return { restored, article: await h.lib.getArticle(h.article.id) };
+    });
+    expect(result.restored.status).toBe("skipped"); expect(result.article.reading.resume.progress).toBe(0.6);
+  });
+
+  test("Progress restore: timeout cancels queued CAS and never writes after Reader may start", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      await h.seedObservation(); let pending;
+      window.LingoFlowArticleLibrary = { ...h.lib, commitReadingResumeIfCurrent: input => new Promise(resolve => {
+        pending = async () => resolve(await h.lib.commitReadingResumeIfCurrent(input));
+      }) };
+      const restored = await LingoFlowProgressRestoreApp.create({ timeoutMs: 30 }).restoreForOpen(h.article.id, { isCurrent: () => true });
+      await pending();
+      return { restored, article: await h.lib.getArticle(h.article.id) };
+    });
+    expect(result.restored.reason).toBe("local-restore-timeout"); expect(result.article.reading).not.toHaveProperty("resume");
+  });
+
+  test("Progress restore: a lost SyncDB barrier aborts restoration before LibraryDB writes", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      await h.seedObservation();
+      const transaction = IDBDatabase.prototype.transaction;
+      let barrier;
+      IDBDatabase.prototype.transaction = function(stores, mode, ...args) {
+        const tx = transaction.call(this, stores, mode, ...args);
+        if (this.name === "LingoFlowSyncDB" && mode === "readonly" && Array.isArray(stores) && stores.includes("progressCloudAttempts")) barrier = tx;
+        return tx;
+      };
+      window.LingoFlowArticleLibrary = { ...h.lib, commitReadingResumeIfCurrent: async input => {
+        barrier.abort(); await Promise.resolve();
+        return h.lib.commitReadingResumeIfCurrent(input);
+      } };
+      try { const restored = await h.restore(); return { restored, article: await h.lib.getArticle(h.article.id) }; }
+      finally { IDBDatabase.prototype.transaction = transaction; }
+    });
+    expect(result.restored.status).toBe("skipped"); expect(result.article.reading).not.toHaveProperty("resume");
+  });
+
+  for (const cause of ["Auth", "reader movement"]) test(`Progress restore: ${cause} after a Resume put is queued rolls back both Resume and origin proof`, async ({ page }) => {
+    const result = await page.evaluate(async cause => {
+      await h.seedObservation();
+      const put = IDBObjectStore.prototype.put;
+      const controller = new AbortController();
+      let invalidated = false;
+      IDBObjectStore.prototype.put = function(...args) {
+        const request = put.apply(this, args);
+        if (this.name === "articles" && args[0]?.reading?.resume && !invalidated) {
+          invalidated = true;
+          if (cause === "Auth") h.authEvent(); else controller.abort();
+        }
+        return request;
+      };
+      try {
+        const restored = await h.restore({ isCurrent: () => true, signal: controller.signal });
+        const local = await h.lib.getProgressContext(h.article.id, h.owner, { includeCloudRestore: true });
+        return { restored, local };
+      } finally { IDBObjectStore.prototype.put = put; }
+    }, cause);
+    expect(result.restored.status).toBe("skipped");
+    expect(result.local.article.reading).not.toHaveProperty("resume"); expect(result.local.cloudRestore).toBeNull();
+  });
+
+  test("Progress restore: cloud provenance supports future updates but imported Resume invalidates it", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      await h.seedObservation(); const first = await h.restore();
+      h.serverProgress = h.readRow({ revision: "revision:2", cursor: "cursor:11", progress: 0.5, paragraphIndex: 5 }); await h.read();
+      const next = await h.restore(); const after = await h.lib.getArticle(h.article.id);
+      await h.lib.updateArticleReading(h.article.id, { resume: h.resume.createCheckpoint({ progress: 0.6, paragraphIndex: 6 }, h.fp) });
+      const blocked = await h.restore(); return { first, next, after, blocked, final: await h.lib.getArticle(h.article.id) };
+    });
+    expect(result.first.status).toBe("restored"); expect(result.next.status).toBe("restored");
+    expect(result.after.reading.resume.progress).toBe(0.5); expect(result.blocked.status).toBe("skipped");
+    expect(result.final.reading.resume.progress).toBe(0.6);
+  });
+
+  test("Progress restore: own acknowledged local movement can accept a newer cloud position", async ({ page }) => {
+    await page.evaluate(async () => {
+      await h.seedObservation(); h.enableAuto(); h.startAuto(); await h.movement(0.3);
+    });
+    await expect.poll(() => page.evaluate(() => h.auto.getState(h.article.id).status)).toBe("succeeded");
+    const result = await page.evaluate(async () => {
+      localStorage.removeItem(LingoFlowProgressCreateApp.constants.AUTO_FLAG);
+      h.serverProgress = h.readRow({ revision: "revision:3", cursor: "cursor:12", progress: 0.5, paragraphIndex: 5 }); await h.read();
+      const before = await h.snapshot(); const restored = await h.restore(); return { restored, before, after: await h.snapshot() };
+    });
+    expect(result.restored.status).toBe("restored"); expect(result.after.article.reading.resume.progress).toBe(0.5);
+    expect(result.after.records).toEqual(result.before.records);
+  });
+
+  test("Progress restore: Reader opens at cached paragraph 4; only later real reading schedules UPDATE", async ({ page }) => {
+    await page.evaluate(async () => {
+      await h.seedObservation(); h.enableAuto(); h.startAuto(); await openSavedArticle(h.article.id);
+    });
+    await expect(page.locator("#readerLayout")).toHaveClass(/show/);
+    await page.waitForTimeout(350);
+    const opened = await page.evaluate(async () => ({ article: await h.lib.getArticle(h.article.id),
+      baseline: readingProgressSession.resumeBaseline, calls: h.pushCalls, state: await h.snapshot(),
+      paragraph: getParagraphIndexAtReadingAnchor(document.getElementById("article"), getArticleReadingMetrics().anchorOffset) }));
+    expect(opened.article.reading.resume.paragraphIndex).toBe(4); expect(opened.paragraph).toBe(4);
+    expect(opened.baseline.paragraphIndex).toBe(4); expect(opened.calls).toEqual([]);
+    expect(opened.state.records.progressDesired).toEqual([]); expect(opened.state.records.progressCloudAttempts).toEqual([]);
+    await page.evaluate(() => { const metrics = getArticleReadingMetrics();
+      window.scrollTo({ top: metrics.startY + metrics.scrollRange * 0.55, behavior: "auto" }); });
+    await expect.poll(() => page.evaluate(() => h.serverWrites), { timeout: 5000 }).toBe(1);
+    expect(await page.evaluate(() => h.pushCalls[0].args.p_mutation.expectedState)).toBe("revision");
+  });
+
+  for (const outcome of ["late", "offline"]) test(`Progress restore: ${outcome} read never blocks local Reader or causes a late jump`, async ({ page }) => {
+    await page.evaluate(async outcome => {
+      h.enable(); localStorage.setItem(LingoFlowProgressRestoreApp.constants.RESTORE_FLAG, "1");
+      h.serverProgress = h.readRow({ revision: "revision:1", progress: 0.2, paragraphIndex: 4 });
+      const original = h.reply;
+      h.reply = outcome === "offline" ? () => h.response(null, 503)
+        : (rpc, args) => new Promise(resolve => { h.releaseRead = () => resolve(original(rpc, args)); });
+      await h.lib.updateArticleReading(h.article.id, { resume: h.resume.createCheckpoint({ progress: 0.5, paragraphIndex: 8 }, h.fp) });
+      await openSavedArticle(h.article.id);
+    }, outcome);
+    await expect(page.locator("#readerLayout")).toHaveClass(/show/);
+    const opened = await page.evaluate(() => ({ paragraph: readingProgressSession.resumeBaseline.paragraphIndex, scrollY }));
+    expect(opened.paragraph).toBe(8);
+    await page.evaluate(() => { const metrics = getArticleReadingMetrics();
+      window.scrollTo({ top: metrics.startY + metrics.scrollRange * 0.65, behavior: "auto" }); });
+    await expect.poll(() => page.evaluate(async () => (await h.repo.getProgressDesired(...h.args)).record?.confirmed?.checkpoint.progress || 0)).toBeGreaterThan(0.55);
+    if (outcome === "late") {
+      await page.evaluate(() => { const release = h.releaseRead; h.reply = (rpc, args) => h.response(rpc.endsWith("inventory")
+        ? h.inventory([h.serverProgress]) : h.pull([], { nextCursor: args.p_after_cursor })); release(); });
+      await expect.poll(() => page.evaluate(() => LingoFlowProgressReadApp.getState().status)).toBe("ready");
+    }
+    const after = await page.evaluate(async () => ({ article: await h.lib.getArticle(h.article.id), scrollY, calls: h.pushCalls }));
+    expect(after.article.reading.resume.progress).toBeGreaterThan(0.55);
+    expect(after.scrollY).toBeGreaterThan(opened.scrollY); expect(after.calls).toEqual([]);
+  });
+
+  test("Progress restore: late first-device observation is used on next open, never during the first session", async ({ page }) => {
+    await page.evaluate(async () => {
+      h.enable(); localStorage.setItem(LingoFlowProgressRestoreApp.constants.RESTORE_FLAG, "1");
+      h.serverProgress = h.readRow({ revision: "revision:1", progress: 0.2, paragraphIndex: 4 });
+      const original = h.reply;
+      h.reply = (rpc, args) => new Promise(resolve => { h.releaseRead = () => resolve(original(rpc, args)); });
+      await openSavedArticle(h.article.id);
+    });
+    const first = await page.evaluate(async () => ({ article: await h.lib.getArticle(h.article.id), baseline: readingProgressSession.resumeBaseline }));
+    expect(first.article.reading).not.toHaveProperty("resume");
+    await page.evaluate(() => {
+      const release = h.releaseRead;
+      h.reply = (rpc, args) => h.response(rpc.endsWith("inventory") ? h.inventory([h.serverProgress]) : h.pull([], { nextCursor: args.p_after_cursor })); release();
+    });
+    await expect.poll(() => page.evaluate(() => LingoFlowProgressReadApp.getState().status)).toBe("ready");
+    expect(await page.evaluate(() => readingProgressSession.resumeBaseline)).toEqual(first.baseline);
+    await page.evaluate(() => openSavedArticle(h.article.id));
+    expect(await page.evaluate(() => readingProgressSession.resumeBaseline.paragraphIndex)).toBe(4);
+    expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+  });
+
+  test("Progress restore: a superseded Article-open callback cannot initialize the wrong Reader", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      await h.seedObservation();
+      const other = await h.lib.createArticle({ title: "Other Article", content: "Other Article.\nA second paragraph." });
+      let release, entered;
+      const ready = new Promise(resolve => { entered = resolve; });
+      window.LingoFlowArticleLibrary = { ...h.lib, updateArticleReading: async (id, ...args) => {
+        const article = await h.lib.updateArticleReading(id, ...args);
+        if (id === h.article.id) { entered(); await new Promise(resolve => { release = resolve; }); }
+        return article;
+      } };
+      const old = openSavedArticle(h.article.id);
+      await ready;
+      const next = await openSavedArticle(other.id);
+      release();
+      return { old: await old, next, expected: other.id, actual: activeArticleId, baseline: readingProgressSession.articleId };
+    });
+    expect(result.old).toBe(false); expect(result.next).toBe(true);
+    expect(result.actual).toBe(result.expected); expect(result.baseline).toBe(result.expected);
   });
 
   for (const missing of ["resume-only", "unanchored", "unknown-parent"]) {

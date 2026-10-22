@@ -225,3 +225,47 @@ continue independently. Auth/pagehide/Article-runtime suspension cancels
 in-memory jobs without deleting durable state; after a pre-send deferral a
 new successful movement is needed to schedule again. There is no automatic
 Resume restore, offline startup drain, production rollout or schema change.
+
+## V0.8 Auto Sync Phase 3: conservative cloud Resume restore
+
+`progress-sync-restore-coordinator.js` is called by `openSavedArticle` before
+Reader session initialization/baseline. `lingoflow_progress_restore_dev` is
+independent, defaults OFF, and permits only the existing dedicated test owner.
+It reuses the real Auth/private generation, Article runtime and binding guards.
+The read flag controls network reads; restore never bypasses it to fetch data.
+
+Only a validated, compatible cached revision Observation can be applied.
+Active parent/body/epoch, bootstrap, owner/binding/scope, conflict and all local
+desired/pending/attempt states are revalidated. UNKNOWN or terminal attempts,
+unsettled desired and unproven legacy/imported Resume block restore. A safe
+local position is either pristine (no Resume or furthest history), an exact
+locally acknowledged successful movement, or a previously cloud-restored
+position with matching scope/fence/provenance. No client timestamp orders data.
+
+Restore preflights LibraryDB, then holds a short **readonly SyncDB barrier**
+over the actual parent/observation/desired/attempt authorities through the
+LibraryDB CAS commit. Writer-first pending state blocks; barrier-first SyncDB
+writers queue until release. The LibraryDB write independently compares body,
+scope, transition, complete fence, prior Resume/reading and prior origin proof.
+Auth, reader movement/navigation, barrier failure or deadline invalidation
+aborts an in-progress local write. This is serialization + conditional commit,
+NOT a claimed atomic transaction spanning two databases. A stale movement
+prepared in another tab must still pass the existing LibraryDB fence; it may
+be deferred/quarantined rather than silently overwriting the restored Resume.
+
+The small origin proof lives at `progressControl[cloud-resume:<articleId>]` in
+the EXISTING LibraryDB store. Resume, incremented non-action fence and proof
+commit atomically in that database. An ordinary changed/imported Resume,
+lifecycle or workspace rotation invalidates the proof by fence/scope mismatch.
+There is no DB version/store migration or Backup schema change; proof is not
+part of portable Backup and is never a movement action or cloud authority.
+
+The local-only budget is 250ms. Opening never awaits HTTP. An async Phase 1
+read may refresh Observation for the NEXT open, but no late result updates or
+scrolls the current session, even if the user has not moved. First-device
+restore can happen on first open if startup already cached a compatible row;
+otherwise the first open stays local and the next explicit open can restore.
+Duplicate opens with the same trusted position are no-ops. Restore writes no
+desired/attempt/outbox, emits no saved-movement notification, and changes no
+furthest/lastReadAt (normal Article-open lastReadAt behavior remains unchanged).
+Subsequent genuine reading still uses Phase 2B. No production flags are enabled.

@@ -7,6 +7,7 @@
   const PROGRESS_FENCE_STORE = "progressFences";
   const PROGRESS_CONTROL_STORE = "progressControl";
   const WORKSPACE_TRANSITION_KEY = "workspace-transition";
+  const cloudResumeKey = articleId => `cloud-resume:${articleId}`;
   const SOURCE_TYPES = new Set(["paste", "txt", "library"]);
   let databasePromise = null;
   let accountSwitchWriteBlocked = false;
@@ -550,7 +551,7 @@
 
   // The workspace scope and Article lifecycle live in LibraryDB, so a stale tab
   // cannot validate an old movement against a new owner's identical Article.
-  async function getProgressContext(articleId, owner = null, { initialize = true } = {}) {
+  async function getProgressContext(articleId, owner = null, { initialize = true, includeCloudRestore = false } = {}) {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const tx = db.transaction([ARTICLE_STORE, PROGRESS_FENCE_STORE, PROGRESS_CONTROL_STORE], initialize ? "readwrite" : "readonly");
@@ -587,6 +588,10 @@
               const fence = fenceRequest.result || initialProgressFence(articleId);
               if (!fenceRequest.result) fences.put(fence);
               result = { status: "ready", article, fence, scope };
+              if (includeCloudRestore) {
+                const proof = controls.get(cloudResumeKey(articleId));
+                proof.onsuccess = () => { result.cloudRestore = proof.result || null; };
+              }
             };
           };
         };
@@ -605,6 +610,17 @@
     const normalize = window.LingoFlowReadingResume?.normalizeCheckpoint;
     const target = normalize?.(input?.target);
     const before = input?.beforeResume === null ? null : normalize?.(input?.beforeResume);
+    const restoration = input?.cloudRestore || null;
+    const currentScope = () => !restoration || restoration.guard?.() === true;
+    if (restoration && (input.action || input.furthest || typeof restoration.guard !== "function" ||
+        !window.LingoFlowProgressCausalState.normalizeObservation(restoration.observation) ||
+        restoration.observation.kind !== "revision" ||
+        restoration.observation.contentFingerprint !== target?.contentFingerprint ||
+        restoration.observation.checkpoint.progress !== target?.progress ||
+        restoration.observation.checkpoint.paragraphIndex !== target?.paragraphIndex)) {
+      throw new Error("Cloud Resume CAS 参数无效。");
+    }
+    if (!currentScope()) return { status: "scope-mismatch" };
     if (!input?.articleId || typeof input.expectedContent !== "string" || !target ||
         target.contentFingerprint !== input.contentFingerprint ||
         (input.beforeResume !== null && !before) ||
@@ -621,6 +637,10 @@
       const store = tx.objectStore(ARTICLE_STORE);
       const fences = tx.objectStore(PROGRESS_FENCE_STORE);
       const controls = tx.objectStore(PROGRESS_CONTROL_STORE);
+      const abort = () => { try { tx.abort(); } catch { /* already aborted/completed */ } };
+      const checkScope = () => { if (!currentScope()) abort(); };
+      if (restoration) tx.addEventListener("success", checkScope, true);
+      const unsubscribe = restoration?.guard.subscribe?.(checkScope);
       const request = store.get(input.articleId);
       let result;
       let workError;
@@ -652,6 +672,13 @@
             fenceRequest.onsuccess = () => {
               try {
                 const fence = fenceRequest.result;
+                const apply = proof => {
+                if (!currentScope() || restoration && (!valuesEqual(fence, input.expectedFence) ||
+                    !valuesEqual(current.reading, restoration.beforeReading) ||
+                    !valuesEqual(proof, restoration.beforeProof))) {
+                  result = { status: "scope-or-fence-changed", article: current };
+                  return;
+                }
                 if (!fence || fence.lifecycleToken !== input.expectedFence.lifecycleToken) {
                   result = { status: "lifecycle-mismatch", article: current };
                   return;
@@ -706,20 +733,30 @@
                     contentFingerprint: input.contentFingerprint, target } : null };
                 store.put(article);
                 fences.put(nextFence);
+                if (restoration) controls.put({ key: cloudResumeKey(input.articleId),
+                  ownerId: scope.ownerId, bindingId: scope.bindingId, scopeToken: scope.scopeToken,
+                  fence: nextFence, checkpoint: target, observation: restoration.observation });
                 result = { status: "committed", article, fence: nextFence };
-              } catch (error) { workError = error; tx.abort(); }
+                };
+                if (restoration) {
+                  const proof = controls.get(cloudResumeKey(input.articleId));
+                  proof.onsuccess = () => {
+                    try { apply(proof.result || null); } catch (error) { workError = error; abort(); }
+                  };
+                } else apply(null);
+              } catch (error) { workError = error; abort(); }
             };
             };
           };
         } catch (error) {
           workError = error;
-          tx.abort();
+          abort();
         }
       };
       request.onerror = () => { workError = request.error; };
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(workError || tx.error);
-      tx.onabort = () => reject(workError || tx.error);
+      tx.oncomplete = () => { unsubscribe?.(); resolve(result); };
+      tx.onerror = () => { unsubscribe?.(); reject(workError || tx.error); };
+      tx.onabort = () => { unsubscribe?.(); reject(workError || tx.error); };
     });
   }
 

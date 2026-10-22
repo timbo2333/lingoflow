@@ -3656,6 +3656,13 @@ let readingProgressUIFrame = null;
 let readingProgressWriteQueue = Promise.resolve(null);
 let readingProgressRetryDelay = 2000;
 let readingPositionRenderToken = 0;
+let readerOpenGeneration = 0;
+let readerMovementGeneration = 0;
+let pendingCloudResumeRestore = null;
+function cancelCloudResumeRestore() {
+  pendingCloudResumeRestore?.abort();
+  pendingCloudResumeRestore = null;
+}
 let suppressReadingProgressSave = false;
 let readingProgressSession = null;
 let readerHeaderLastScrollY = 0;
@@ -4502,6 +4509,8 @@ function captureResumeReadingSnapshot(candidate) {
       !session.contentFingerprint || !session.resumeBaseline) return false;
   const changed = window.LingoFlowReadingResume.positionChanged;
   if (!changed(candidate, session.resumeDesired)) return false;
+  readerMovementGeneration++;
+  cancelCloudResumeRestore();
   session.resumeDesired = { ...candidate };
   session.resumeDirty = changed(candidate, session.resumeEnqueuedPosition);
   return session.resumeDirty;
@@ -7241,6 +7250,7 @@ function queueAppNavigationRestore(navigation, options = {}) {
 }
 
 function handleAppNavigationPopState(event) {
+  cancelCloudResumeRestore();
   myArticlesHistoryNavigationPending = false;
   if (isReaderViewActive() && hasOpenTransientModal()) {
     closeTransientNavigationUI();
@@ -7855,6 +7865,11 @@ async function openMyArticles() {
 
 async function openSavedArticle(articleId, options = {}) {
   if (!options.fromHistory && !confirmReplacingUnsavedDraft()) return false;
+  const openGeneration = ++readerOpenGeneration;
+  const renderGeneration = readingPositionRenderToken;
+  const movementGeneration = readerMovementGeneration;
+  cancelCloudResumeRestore();
+  const openCurrent = () => openGeneration === readerOpenGeneration && renderGeneration === readingPositionRenderToken;
 
   try {
     await flushReadingProgress();
@@ -7864,10 +7879,24 @@ async function openSavedArticle(articleId, options = {}) {
 
     const article = await library.getArticle(articleId);
     if (!article || article.deletedAt) throw new Error("这篇文章已经不存在。");
+    if (!openCurrent()) return false;
+    const restore = new AbortController();
+    pendingCloudResumeRestore = restore;
+    try {
+      await window.LingoFlowProgressRestoreApp?.restoreForOpen(articleId, {
+        signal: restore.signal,
+        isCurrent: () => openCurrent() && movementGeneration === readerMovementGeneration
+      });
+    } finally {
+      if (pendingCloudResumeRestore === restore) pendingCloudResumeRestore = null;
+      restore.abort();
+    }
+    if (!openCurrent()) return false;
 
     const openedArticle = await library.updateArticleReading(article.id, {
       lastReadAt: new Date().toISOString()
     });
+    if (!openCurrent()) return false;
 
     speechSynthesis.cancel();
     hidePhraseSelectionToolbar(true);
@@ -8006,6 +8035,7 @@ async function persistArticleDraft(text) {
 }
 
 async function renderArticleText(text, options = {}) {
+  cancelCloudResumeRestore();
   const article = document.getElementById("article");
   const renderToken = ++readingPositionRenderToken;
   const fingerprintPromise = window.LingoFlowReadingResume.fingerprintContent(text)
@@ -8172,6 +8202,7 @@ function generateArticle() {
 }
 
 async function editArticle() {
+  cancelCloudResumeRestore();
   await flushReadingProgress();
   readingPositionRenderToken += 1;
   suppressReadingProgressSave = false;
@@ -8194,6 +8225,7 @@ async function editArticle() {
 }
 
 async function startNewArticleDraft(source = { sourceType: "paste" }, options = {}) {
+  cancelCloudResumeRestore();
   await flushReadingProgress();
   clearReadingProgressSession();
   readingPositionRenderToken += 1;
