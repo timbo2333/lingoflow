@@ -224,7 +224,20 @@
       }
     });
     inFlight.add(operation);
-    try { return await operation; }
+    try {
+      const result = await operation;
+      // Only the real-movement path publishes this notification, AFTER Resume
+      // and its durable provenance have both committed. Recovery/import/open
+      // never emits it; listeners must not delay or fail local persistence.
+      const record = result.status === "confirmed" && result.record;
+      if (record?.confirmed && generation === capturedGeneration) {
+        window.dispatchEvent(new CustomEvent("lingoflow:progress-movement-saved", { detail: {
+          articleId, ownerId: record.ownerId, bindingId: record.bindingId,
+          localSeq: record.localSeq, actionId: record.confirmed.fence.action.actionId
+        } }));
+      }
+      return result;
+    }
     finally { inFlight.delete(operation); }
   }
 
@@ -438,9 +451,10 @@
   }
 
   // Explicit injected-HTTP capability. Default dispatch stays inert; only the
-  // gated product CREATE entry opts in to HTTP. No arbitrary request API.
+  // gated product writer opts in to HTTP. No arbitrary request API.
   function createCloudDispatcher(options = {}) {
-    const service = window.LingoFlowProgressSyncCloudService.create({ fetchImpl: options.fetchImpl });
+    const service = window.LingoFlowProgressSyncCloudService.create({ fetchImpl: options.fetchImpl,
+      requireCurrentParent: options.requireCurrentParent === true });
     const deadlineMs = Number.isFinite(options.deadlineMs) && options.deadlineMs > 0
       ? options.deadlineMs : 10000;
     return async function dispatchProgressCloudAttempt(ownerId, bindingId, articleId, attemptId) {
@@ -584,6 +598,7 @@
     writeRealMovement, reconcile, evaluateConfirmed, evaluateCloudCandidate,
     prepareCloudAttempt,
     prepareFirstCloudCreate: (ownerId, bindingId, articleId) => prepareCloudAttempt(ownerId, bindingId, articleId, "create"),
+    prepareAutoCloudAttempt: (ownerId, bindingId, articleId) => prepareCloudAttempt(ownerId, bindingId, articleId, "auto"),
     resumeCloudAttemptPostflight,
     reserveCloudAttemptForDispatch, captureCloudResponseContext,
     dispatchProgressCloudAttempt, createCloudDispatcher,

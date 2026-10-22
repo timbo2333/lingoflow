@@ -99,6 +99,7 @@
       }
       if (!caughtUp) return setState({ status: "unknown", reason: "pull-page-limit" });
       let recorded = 0, skipped = 0;
+      const verifiedArticleIds = [];
       // Publish only a completed scan. Errors/partial pages cannot manufacture
       // absence. Each write revalidates the captured parent + binding in SyncDB.
       for (const { article, parent } of targets) {
@@ -116,9 +117,13 @@
         const result = await repo.recordProgressRemoteObservation(owner.ownerId, owner.bindingId,
           article.id, observation, guard, parent);
         if (!guard()) return { status: "discarded" };
-        if (["recorded", "unchanged"].includes(result.status)) recorded++; else skipped++;
+        if (["recorded", "unchanged"].includes(result.status)) {
+          recorded++; verifiedArticleIds.push(article.id);
+        } else skipped++;
       }
-      return setState({ status: "ready", recorded, skipped });
+      // A complete scan can still skip one unsafe target. Writers must not
+      // mistake an older cached observation for THIS read's verified evidence.
+      return setState({ status: "ready", recorded, skipped, verifiedArticleIds: Object.freeze(verifiedArticleIds) });
     }
 
     function readNow() {

@@ -173,3 +173,55 @@ server receipt. It never refreshes the request from newer desired. Incompatible
 parent/absence or settlement attention stops for review rather than resetting
 the attempt. CAS conflict is durably terminal with revision/cursor hints; no
 cloud overwrite, automatic UPDATE, automatic rebase or automatic retry follows.
+
+## V0.8 Auto Sync Phase 2B: movement-triggered uploads (test opt-in)
+
+`progress-sync-upload-coordinator.js` consumes only
+`lingoflow:progress-movement-saved`, emitted by `writeRealMovement` after both
+the conditional Resume write and durable desired promotion succeed. It does
+not listen to scroll directly or scan/drain desired on startup, restore,
+import, focus, online, or reload. Local-only/failed writes and crash recovery
+emit no upload notification. Local persistence never awaits the network.
+
+The independent `lingoflow_progress_upload_dev` flag defaults OFF and is
+restricted to the same dedicated owner as the reader/CREATE flags. Phase 1's
+read flag is also required; an automatic CREATE additionally requires Phase
+2A's CREATE flag. Flags are opt-in routing, never Auth/RLS authority. None is
+enabled by this implementation. `LingoFlowProgressCreateApp.uploadProgress`
+is the gated writer used by the scheduler, reusing the existing transport,
+reservation, immutable attempt, CAS and settlement protocol for both modes.
+
+Each Article has a 750ms debounce and one running job. New committed movements
+replace the queued intent (including backward positions, not max progress).
+An upload starts with a successful fresh inventory/catch-up read: trusted
+absence selects CREATE, a compatible revision selects UPDATE, unknown/errors
+pause. The reader reports the Article IDs actually verified by that scan;
+writers require their target to be included. A skipped incompatible row cannot
+authorize CREATE/UPDATE using an older cached observation. Unsent
+prepared/awaiting proposals can be safely superseded once to
+coalesce a newer confirmed movement; may-have-sent is never superseded.
+
+The transaction that freezes an automatic attempt may anchor an UNKNOWN real
+movement to its first compatible trusted observation. It may also advance a
+later movement's base through this binding/scope/lifecycle's OWN successful
+attempt results, only when that exact chain reaches the current observation.
+It cannot rebase onto another device's newer revision, a failed attempt,
+unanchored/imported Resume, another epoch, or an unresolved local movement.
+Anchoring and attempt creation are atomic in SyncDB, with LibraryDB preflight
+and postflight, not a claimed cross-database transaction. Neither settlement
+nor generic observations rewrite newer desired. Checkpoint/action/localSeq
+are preserved; no synthetic reading action is created.
+
+Automatic UPDATE additionally revalidates local active body/lifecycle/scope,
+Article parent/bootstrap/conflict/outbox and frozen observation before and
+after asynchronous Auth work. A successful earlier upload leaves later
+desired intact; confirmed success or a known pre-send local coalescing race can
+drain newly queued movements. Without a new committed movement neither schedules
+another job.
+UNKNOWN retains the same attempt/mutation/body and stops that Article; CAS
+retains terminal conflict evidence and also stops. No upload retry timer or
+forced UPDATE exists. Explicit recovery remains separate. Other Articles
+continue independently. Auth/pagehide/Article-runtime suspension cancels
+in-memory jobs without deleting durable state; after a pre-send deferral a
+new successful movement is needed to schedule again. There is no automatic
+Resume restore, offline startup drain, production rollout or schema change.

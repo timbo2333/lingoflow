@@ -5084,9 +5084,10 @@
   // The LibraryDB facts were checked before this transaction and must be
   // checked again afterwards; a future dispatcher must revalidate once more.
   async function prepareProgressCloudAttempt(ownerId, bindingId, articleId, local, mode = "update") {
+    const automatic = mode === "auto";
     if (!authenticatedProgressOwner(ownerId)) return { status: "not-ready", reason: "scope-mismatch" };
     if (![ownerId, bindingId, articleId].every(isOpaqueString) ||
-        !["create", "update"].includes(mode) ||
+        !["create", "update", "auto"].includes(mode) ||
         !isPlainObject(local) || !isPlainObject(local.scope) || !isPlainObject(local.fence)) {
       return { status: "not-ready", reason: "invalid-local-preflight" };
     }
@@ -5104,24 +5105,58 @@
       const unresolved = previous.find(item =>
         ["awaiting_postflight", "prepared", "may_have_sent", "settlement_attention"].includes(item.status));
       if (unresolved) return { status: "existing-attempt", attempt: unresolved };
+      if (automatic && previous.some(item => item.status === "terminal")) {
+        return { status: "not-ready", reason: "progress-conflict-requires-review" };
+      }
       const refresh = progressAttemptRefreshGate(previous, snapshot.observation, snapshot.sidecar);
       if (refresh) return refresh;
-      if (mode === "create" && snapshot.observation.kind !== "absent") {
+      const operation = automatic ? (snapshot.observation.kind === "absent" ? "create" : "update") : mode;
+      const autoParent = automatic && progressCausal().trustedParent(snapshot.sidecar);
+      if (automatic && snapshot.observation.kind === "revision" &&
+          (snapshot.observation.parentReadingEpoch !== autoParent?.readingEpoch ||
+            snapshot.observation.contentFingerprint !== autoParent?.contentFingerprint)) {
+        return { status: "not-ready", reason: "progress-parent-incompatible" };
+      }
+      if (operation === "create" && snapshot.observation.kind !== "absent") {
         return { status: "not-ready", reason: snapshot.observation.kind === "revision" ? "progress-already-exists" : "absence-required" };
       }
       let anchored = false;
-      if (mode === "create" && confirmed?.causalBase?.kind === "unknown") {
+      if ((operation === "create" || automatic) && confirmed?.causalBase) {
         const frozen = progressCausal().normalizeParent(confirmed.causalBase.parent);
         const parent = progressCausal().trustedParent(snapshot.sidecar);
-        // CREATE-only, UNKNOWN -> proven absence. Never rebase a known revision,
-        // unanchored legacy record, or an action made against another epoch.
-        // The exact real-movement fence is validated below before ANY write.
+        // Only first trusted observation or this binding's OWN acknowledged
+        // revision chain may advance a real movement's base. Never adopt an
+        // unrelated remote revision or manufacture provenance from Resume.
         if (frozen?.lifecycle === "active" && parent?.lifecycle === "active" &&
             frozen.readingEpoch === parent.readingEpoch && frozen.contentFingerprint === parent.contentFingerprint &&
             progressCausal().ordinal(frozen.articleRevision) <= progressCausal().ordinal(parent.articleRevision)) {
-          confirmed = { ...confirmed, causalBase: { ...snapshot.observation, parent: frozen } };
-          snapshot = { ...snapshot, record: { ...snapshot.record, confirmed } };
-          anchored = true;
+          const { parent: _parent, ...original } = confirmed.causalBase;
+          let reached = original;
+          const firstObservation = original.kind === "unknown" &&
+            (operation === "create" || automatic && previous.every(item =>
+              ["superseded", "blocked_before_dispatch"].includes(item.status)));
+          if (automatic && original.kind !== "unanchored" && original.kind !== "unknown") {
+            const successes = previous.filter(item => item.status === "succeeded")
+              .sort((a, b) => a.sourceLocalSeq - b.sourceLocalSeq);
+            for (const item of successes) {
+              const { parent: sourceParent, ...sourceFact } = item.sourceCausalBase;
+              if (item.sourceLocalSeq >= snapshot.record.localSeq ||
+                  !sameProgressFact(item.sourceScope, local.scope) ||
+                  item.sourceFence.lifecycleToken !== local.fence.lifecycleToken ||
+                  sourceParent?.readingEpoch !== frozen.readingEpoch ||
+                  sourceParent?.contentFingerprint !== frozen.contentFingerprint ||
+                  !sameProgressFact(sourceFact, reached)) continue;
+              const parsed = window.LingoFlowProgressCloudResult.parse(item.settlement.result, item.request);
+              if (parsed.status === "success") reached = canonicalProgressObservation(parsed.result);
+            }
+          }
+          if (["absent", "revision"].includes(snapshot.observation.kind) &&
+              (firstObservation || sameProgressFact(reached, snapshot.observation)) &&
+              !sameProgressFact(original, snapshot.observation)) {
+            confirmed = { ...confirmed, causalBase: { ...snapshot.observation, parent: frozen } };
+            snapshot = { ...snapshot, record: { ...snapshot.record, confirmed } };
+            anchored = true;
+          }
         }
       }
       const fenceValid = Boolean(confirmed &&
@@ -5141,8 +5176,8 @@
         localFingerprint: local.fingerprint
       });
       if (decision.status !== "ready") return decision;
-      if (decision.mode !== mode || (mode === "create" && snapshot.record.quarantined)) {
-        return { status: "not-ready", reason: mode === "create" ? "create-causal-state-not-ready" : "create-path-disabled" };
+      if (decision.mode !== operation || ((automatic || operation === "create") && snapshot.record.quarantined)) {
+        return { status: "not-ready", reason: operation === "create" ? "create-causal-state-not-ready" : "create-path-disabled" };
       }
       const checkpoint = confirmed.checkpoint;
       if (!Number.isInteger(checkpoint.paragraphIndex) || checkpoint.paragraphIndex > 2147483647 ||
@@ -5163,8 +5198,8 @@
         sourceScope: local.scope,
         request: {
           mutationId: cloudMutationId, articleId,
-          expectedState: mode === "create" ? "absent" : "revision",
-          expectedProgressRevision: mode === "create" ? null : snapshot.observation.revision,
+          expectedState: operation === "create" ? "absent" : "revision",
+          expectedProgressRevision: operation === "create" ? null : snapshot.observation.revision,
           parentReadingEpoch: confirmed.causalBase.parent.readingEpoch,
           contentFingerprint: checkpoint.contentFingerprint,
           progress: checkpoint.progress === 0 ? 0 : checkpoint.progress,
@@ -5546,17 +5581,20 @@
 
   // Read-only dispatch permission, never reserve/rebase or derive from today's
   // Resume. may_have_sent and eligible attention keep their original identity.
-  async function prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, guard) {
+  async function prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, guard, requireCurrentParent = false) {
     const current = () => evidenceScopeCurrent(ownerId, guard);
     if (!current() || !await evidenceWorkspaceStable()) return { status: "blocked", reason: "scope-mismatch" };
     const initial = await getProgressCloudAttempt(ownerId, bindingId, articleId, attemptId);
     if (initial.status !== "ready") return initial;
-    if (initial.attempt.request.expectedState === "absent") {
+    const checkParent = requireCurrentParent || initial.attempt.request.expectedState === "absent";
+    if (checkParent) {
       const local = await readProgressLocalCoverage(ownerId, bindingId, articleId);
       if (!current() || local?.status !== "ready" || !local.active ||
           local.fingerprint !== initial.attempt.request.contentFingerprint ||
-          local.scope?.ownerId !== ownerId || local.scope?.bindingId !== bindingId) {
-        return { status: "blocked", reason: "create-local-context-changed" };
+          local.scope?.ownerId !== ownerId || local.scope?.bindingId !== bindingId ||
+          requireCurrentParent && (!sameProgressFact(local.scope, initial.attempt.sourceScope) ||
+            local.fence.lifecycleToken !== initial.attempt.sourceFence.lifecycleToken)) {
+        return { status: "blocked", reason: "progress-local-context-changed" };
       }
     }
     if (initial.attempt.status === "settlement_attention") {
@@ -5565,7 +5603,7 @@
     }
     if (!current()) return { status: "blocked", reason: "scope-mismatch" };
     const stores = [CONTROL_STORE, PROGRESS_ATTEMPTS_STORE, PROGRESS_OBSERVATIONS_STORE];
-    if (initial.attempt.request.expectedState === "absent") {
+    if (checkParent) {
       stores.push(PROGRESS_DESIRED_STORE, ARTICLE_SIDECAR_STORE, ARTICLE_OUTBOX_STORE);
     }
     return runTransaction(stores,
@@ -5580,17 +5618,21 @@
             !sameProgressFact(attempt.request, initial.attempt.request)) {
           return { status: "blocked", reason: "attempt-identity-changed" };
         }
-        if (attempt.request.expectedState === "absent") {
+        if (checkParent) {
           const snapshot = await readProgressCausalSnapshot(tx, ownerId, bindingId, articleId);
           const parent = progressCausal().trustedParent(snapshot.sidecar);
           const base = attempt.sourceCausalBase;
+          const { parent: _parent, ...baseFact } = base;
+          const observationMatches = attempt.request.expectedState === "absent"
+            ? snapshot.observation?.kind === "absent" &&
+              progressCausal().ordinal(snapshot.observation.evidence.highWaterCursor) >= progressCausal().ordinal(base.evidence.highWaterCursor) &&
+              progressCausal().ordinal(snapshot.observation.evidence.throughCursor) >= progressCausal().ordinal(base.evidence.throughCursor)
+            : sameProgressFact(snapshot.observation, baseFact);
           if (snapshot.status !== "ready" || !snapshot.bootstrapSafe || snapshot.hasConflict || snapshot.hasMutation ||
-              snapshot.observationDiagnostic || snapshot.observation.kind !== "absent" ||
-              progressCausal().ordinal(snapshot.observation.evidence.highWaterCursor) < progressCausal().ordinal(base.evidence.highWaterCursor) ||
-              progressCausal().ordinal(snapshot.observation.evidence.throughCursor) < progressCausal().ordinal(base.evidence.throughCursor) ||
+              snapshot.observationDiagnostic || !observationMatches ||
               parent?.lifecycle !== "active" || parent.readingEpoch !== attempt.request.parentReadingEpoch ||
               parent.contentFingerprint !== attempt.request.contentFingerprint) {
-            return { status: "blocked", reason: "create-causal-state-changed" };
+            return { status: "blocked", reason: "progress-causal-state-changed" };
           }
         }
         if (attempt.status === "settlement_attention") {

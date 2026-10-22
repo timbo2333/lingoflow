@@ -155,7 +155,8 @@
       try {
         // Capture the durable mutation identity before asynchronous auth work;
         // never reacquire a new attempt/generation after a session boundary.
-        const first = await repository.prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, current);
+        const first = await repository.prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, current,
+          options.requireCurrentParent === true);
         if (!current()) return dropped();
         if (first.status !== "sendable") return first;
         const cloudMutationId = first.cloudMutationId;
@@ -177,7 +178,8 @@
         if (paired?.error || session?.user?.id !== verified.user.id || !opaque(session?.access_token)) {
           return { status: "auth-paused", reason: "session-unavailable" };
         }
-        const final = await repository.prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, current);
+        const final = await repository.prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, current,
+          options.requireCurrentParent === true);
         if (!current()) return dropped();
         if (final.status !== "sendable") return final;
         if (final.cloudMutationId !== cloudMutationId || serialize(ownerId, final.immutableRequest) !== body) {
