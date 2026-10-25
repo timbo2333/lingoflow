@@ -4401,7 +4401,7 @@ function getParagraphIndexAtReadingAnchor(article, anchorOffset) {
 }
 
 function calculateArticleReadingSnapshot(options = {}) {
-  const metrics = getArticleReadingMetrics();
+  const metrics = options.metrics || getArticleReadingMetrics();
   if (!metrics || !activeArticleId ||
       (suppressReadingProgressSave && !options.allowSuppressed)) return null;
 
@@ -4470,6 +4470,10 @@ function initializeReadingProgressSession(article) {
     contentFingerprint: null,
     resumeBaseline: null,
     resumeDesired: null,
+    resumeMovementReference: null,
+    resumeLayoutKey: null,
+    resumeLayoutGeneration: 0,
+    resumeLayoutPending: false,
     resumeEnqueuedPosition: null,
     resumeCommittedPosition: null,
     resumeDirty: false
@@ -4478,14 +4482,72 @@ function initializeReadingProgressSession(article) {
 
 function establishReadingSessionBaseline(contentFingerprint) {
   const session = readingProgressSession;
-  const baseline = calculateArticleReadingSnapshot({ allowSuppressed: true });
+  const metrics = getArticleReadingMetrics();
+  const baseline = calculateArticleReadingSnapshot({ allowSuppressed: true, metrics });
   if (!session || !baseline || session.articleId !== baseline.articleId) return;
   session.contentFingerprint = contentFingerprint;
   session.resumeBaseline = { ...baseline };
   session.resumeDesired = { ...baseline };
+  session.resumeMovementReference = { ...baseline };
+  session.resumeLayoutKey = getReadingLayoutKey(metrics);
+  session.resumeLayoutGeneration++;
+  session.resumeLayoutPending = false;
   session.resumeEnqueuedPosition = { ...baseline };
   session.resumeCommittedPosition = { ...baseline };
   session.resumeDirty = false;
+}
+
+function getReadingLayoutKey(metrics) {
+  if (!metrics) return null;
+  // Rounding avoids treating fractional scroll-coordinate noise as reflow.
+  return [innerWidth, innerHeight, Math.round(metrics.articleTop),
+    Math.round(metrics.articleBottom - metrics.articleTop), metrics.article.clientWidth].join(":");
+}
+
+function observeReadingLayout(metrics, preserveMovementReference = false) {
+  const session = readingProgressSession;
+  if (!metrics || !session?.resumeBaseline || suppressReadingProgressSave) return;
+  const key = getReadingLayoutKey(metrics);
+  if (key === session.resumeLayoutKey) return;
+  session.resumeLayoutKey = key;
+  session.resumeLayoutPending = true;
+  const generation = ++session.resumeLayoutGeneration;
+  // Layout may scroll/clamp/anchor without any reading intent. Rebase only
+  // the visual comparison point, NEVER an already dirty/enqueued checkpoint.
+  if (!preserveMovementReference) {
+    session.resumeMovementReference = calculateArticleReadingSnapshot({ metrics });
+  }
+  void waitForReadingLayout().then(() => {
+    if (session !== readingProgressSession || generation !== session.resumeLayoutGeneration ||
+        suppressReadingProgressSave) return;
+    const settled = getArticleReadingMetrics();
+    if (!settled) return;
+    if (getReadingLayoutKey(settled) !== session.resumeLayoutKey) {
+      observeReadingLayout(settled);
+      return;
+    }
+    session.resumeMovementReference = calculateArticleReadingSnapshot({ metrics: settled });
+    session.resumeLayoutPending = false;
+  });
+}
+
+function allowReadingInputAfterLayout(event) {
+  if (event.type === "pointerdown" && !(event.button === 1 ||
+      (event.button === 0 && event.clientX >= document.documentElement.clientWidth))) return;
+  if (event.type === "keydown" &&
+      (!["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key) ||
+       event.target?.closest?.("input, textarea, select, [contenteditable]"))) return;
+  const session = readingProgressSession;
+  if (!session?.resumeBaseline || suppressReadingProgressSave) return;
+  const metrics = getArticleReadingMetrics();
+  observeReadingLayout(metrics, true);
+  if (!metrics || !session.resumeLayoutPending) return;
+  // Passive wheel/touch may arrive AFTER compositor scrolling. Keep the last
+  // layout comparison point instead of sampling an allegedly pre-input one.
+  // Genuine input immediately ends the short layout wait; it creates no write
+  // itself, and the resulting scroll still has to pass positionChanged().
+  session.resumeLayoutPending = false;
+  session.resumeLayoutGeneration++; // Invalidate the outstanding layout callback.
 }
 
 function clearReadingProgressSession() {
@@ -4508,10 +4570,11 @@ function captureResumeReadingSnapshot(candidate) {
   if (!candidate || !session || candidate.articleId !== session.articleId ||
       !session.contentFingerprint || !session.resumeBaseline) return false;
   const changed = window.LingoFlowReadingResume.positionChanged;
-  if (!changed(candidate, session.resumeDesired)) return false;
+  if (!changed(candidate, session.resumeMovementReference || session.resumeDesired)) return false;
   readerMovementGeneration++;
   cancelCloudResumeRestore();
   session.resumeDesired = { ...candidate };
+  session.resumeMovementReference = { ...candidate };
   session.resumeDirty = changed(candidate, session.resumeEnqueuedPosition);
   return session.resumeDirty;
 }
@@ -4628,7 +4691,14 @@ function scheduleReadingProgressSave() {
 function handleReadingScroll() {
   handleReaderHeaderScroll();
   requestReadingProgressUIUpdate();
-  const candidate = calculateArticleReadingSnapshot();
+  const metrics = getArticleReadingMetrics();
+  const candidate = calculateArticleReadingSnapshot({ metrics });
+  if (!candidate) return;
+  observeReadingLayout(metrics); // Also catches a scroll delivered before resize.
+  if (readingProgressSession?.resumeLayoutPending) {
+    readingProgressSession.resumeMovementReference = { ...candidate };
+    return;
+  }
   captureFarthestReadingSnapshot(candidate);
   captureResumeReadingSnapshot(candidate);
   scheduleReadingProgressSave();
@@ -4685,6 +4755,10 @@ document.addEventListener("keydown", event => {
 });
 
 window.addEventListener("scroll", handleReadingScroll, { passive: true });
+window.addEventListener("resize", () => observeReadingLayout(getArticleReadingMetrics()));
+for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) {
+  window.addEventListener(type, allowReadingInputAfterLayout, { passive: true, capture: true });
+}
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void flushReadingProgress();

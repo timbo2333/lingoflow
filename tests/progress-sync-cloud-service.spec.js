@@ -1721,6 +1721,70 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     expect(await page.evaluate(() => h.pushCalls[0].args.p_mutation.expectedState)).toBe("revision");
   });
 
+  test("Progress restore: natural clamp and dock-like viewport changes have no movement or upload echo", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(async () => {
+      await h.seedObservation(); h.enableWrite(); h.enableAuto(); h.startAuto();
+      await openSavedArticle(h.article.id);
+    });
+    await expect.poll(() => page.evaluate(() => Boolean(readingProgressSession?.resumeBaseline))).toBe(true);
+    const before = await page.evaluate(async () => ({ scrollY,
+      local: await h.lib.getProgressContext(h.article.id, h.owner, { initialize: false, includeCloudRestore: true }) }));
+    expect(before.scrollY).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 1280,
+      height: await page.evaluate(() => document.documentElement.scrollHeight + 200) });
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(before.scrollY);
+    // Dock/undock changes the page viewport; no simulated scroll/input event.
+    for (const viewport of [{ width: 800, height: 480 }, { width: 1280, height: 900 },
+      { width: 1000, height: 560 }, { width: 1280, height: 720 }]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => waitForReadingLayout());
+    }
+    await page.waitForTimeout(1000);
+    const after = await page.evaluate(async () => ({
+      local: await h.lib.getProgressContext(h.article.id, h.owner, { initialize: false, includeCloudRestore: true }),
+      desired: await h.repo.getProgressDesired(...h.args), attempts: await h.attempts(), calls: h.pushCalls
+    }));
+    expect(after.local.article.reading.resume).toEqual(before.local.article.reading.resume);
+    expect(after.local.fence).toEqual(before.local.fence);
+    expect(after.local.cloudRestore).toEqual(before.local.cloudRestore);
+    expect(after.desired.record).toBeNull(); expect(after.attempts).toEqual([]); expect(after.calls).toEqual([]);
+    await page.reload();
+    await page.waitForTimeout(900);
+    expect(await page.evaluate(() => LingoFlowProgressUploadApp.getState("unused").status)).toBe("inactive");
+  });
+
+  test("Progress restore: immediate wheel and keyboard after resize still UPDATE and backward rereading wins", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(async () => {
+      await h.seedObservation(); h.enableAuto(); h.startAuto(); await openSavedArticle(h.article.id);
+    });
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await page.mouse.move(500, 400);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => page.evaluate(() => h.auto.getState(h.article.id).status)).toBe("succeeded");
+    const first = await page.evaluate(() => ({ writes: h.serverWrites, progress: h.serverProgress.progress }));
+    expect(first.writes).toBe(1);
+    await page.setViewportSize({ width: 1000, height: 640 });
+    await page.locator("body").press("PageDown");
+    await expect.poll(() => page.evaluate(() => h.serverWrites)).toBe(2);
+    await expect.poll(() => page.evaluate(() => h.auto.getState(h.article.id).status)).toBe("succeeded");
+    const forward = await page.evaluate(async () => ({ progress: h.serverProgress.progress,
+      furthest: (await h.lib.getArticle(h.article.id)).reading.progress }));
+    expect(forward.progress).toBeGreaterThan(first.progress);
+    await page.mouse.wheel(0, -500);
+    await expect.poll(() => page.evaluate(() => h.serverWrites)).toBe(3);
+    await expect.poll(() => page.evaluate(() => h.auto.getState(h.article.id).status)).toBe("succeeded");
+    const back = await page.evaluate(async () => ({ progress: h.serverProgress.progress,
+      article: await h.lib.getArticle(h.article.id), calls: h.pushCalls,
+      desired: await h.repo.getProgressDesired(...h.args) }));
+    expect(back.progress).toBeLessThan(forward.progress);
+    expect(back.article.reading.resume.progress).toBe(back.progress);
+    expect(back.article.reading.progress).toBeGreaterThanOrEqual(forward.furthest);
+    expect(back.desired.record.confirmed).toBeNull();
+    expect(back.calls.every(call => call.args.p_mutation.expectedState === "revision")).toBe(true);
+  });
+
   for (const outcome of ["late", "offline"]) test(`Progress restore: ${outcome} read never blocks local Reader or causes a late jump`, async ({ page }) => {
     await page.evaluate(async outcome => {
       h.enable(); localStorage.setItem(LingoFlowProgressRestoreApp.constants.RESTORE_FLAG, "1");

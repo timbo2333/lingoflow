@@ -90,6 +90,100 @@ test("ordinary B1/backup-style Resume writes never manufacture desired", async (
   expect(result).toEqual({ before: null, after: null });
 });
 
+async function openLayoutReader(page) {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const articleId = await page.evaluate(async binding => {
+    const lib = LingoFlowArticleLibrary, resume = LingoFlowReadingResume;
+    const article = await lib.createArticle({ title: "Layout-only restore", content:
+      Array.from({ length: 36 }, (_, i) => `Paragraph ${i}: ` +
+        "A quiet reader follows the English text across several lines without changing the saved position. ".repeat(4)).join("\n\n") });
+    await lib.updateArticleReading(article.id, { resume: resume.createCheckpoint(
+      { progress: 0.45, paragraphIndex: 16 }, await resume.fingerprintContent(article.content)) });
+    await lib.getProgressContext(article.id, binding);
+    await openSavedArticle(article.id);
+    return article.id;
+  }, owner);
+  await expect.poll(() => page.evaluate(() => Boolean(readingProgressSession?.resumeBaseline))).toBe(true);
+  return articleId;
+}
+
+function readLayoutReader(page, articleId) {
+  return page.evaluate(async ({ binding, articleId }) => ({
+    scrollY, viewport: [innerWidth, innerHeight],
+    baselineReady: Boolean(readingProgressSession?.resumeBaseline),
+    local: await LingoFlowArticleLibrary.getProgressContext(articleId, binding, { initialize: false }),
+    desired: await LingoFlowSyncStateRepository.getProgressDesired(binding.ownerId, binding.bindingId, articleId)
+  }), { binding: owner, articleId });
+}
+
+test("Reader layout: natural viewport clamp after restore is not a movement", async ({ page }, testInfo) => {
+  const articleId = await openLayoutReader(page);
+  const read = () => readLayoutReader(page, articleId);
+  await page.waitForTimeout(850);
+  const before = await read();
+  expect(before.scrollY).toBeGreaterThan(0);
+  expect(before.desired.record).toBeNull();
+  const height = await page.evaluate(() => document.documentElement.scrollHeight + 200);
+  await page.setViewportSize({ width: 1280, height });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(before.scrollY);
+  await page.waitForTimeout(1000);
+  const after = await read();
+  await testInfo.attach("natural-viewport-clamp", { contentType: "application/json", body: Buffer.from(JSON.stringify({
+    before: { scrollY: before.scrollY, viewport: before.viewport, resume: before.local.article.reading.resume,
+      fence: before.local.fence, desired: before.desired.record },
+    after: { scrollY: after.scrollY, viewport: after.viewport, resume: after.local.article.reading.resume,
+      fence: after.local.fence, desired: after.desired.record }
+  }, null, 2)) });
+  expect(after.desired.record).toBeNull();
+  expect(after.local.article.reading.resume).toEqual(before.local.article.reading.resume);
+  expect(after.local.fence).toEqual(before.local.fence);
+});
+
+test("Reader layout: resize does not discard a genuine movement waiting for debounce", async ({ page }) => {
+  const articleId = await openLayoutReader(page);
+  await page.mouse.move(600, 420);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => readingProgressSession.resumeDirty)).toBe(true);
+  const expected = await page.evaluate(() => ({ ...readingProgressSession.resumeDesired }));
+  await page.setViewportSize({ width: 1280,
+    height: await page.evaluate(() => document.documentElement.scrollHeight + 200) });
+  await expect.poll(async () => (await readLayoutReader(page, articleId)).desired.record?.confirmed?.checkpoint)
+    .toMatchObject({ progress: expected.progress, paragraphIndex: expected.paragraphIndex });
+  await page.waitForTimeout(900);
+  const after = await readLayoutReader(page, articleId);
+  expect(after.desired.record.localSeq).toBe(1);
+  expect(after.local.article.reading.resume).toMatchObject({ progress: expected.progress, paragraphIndex: expected.paragraphIndex });
+});
+
+test("Reader layout: genuine wheel interrupts pending layout frames without losing its checkpoint", async ({ page }) => {
+  const articleId = await openLayoutReader(page);
+  await page.mouse.move(600, 420);
+  // Hold only the existing layout-wait dependency in this isolated page.
+  // The resize and wheel are still real browser input, not dispatchEvent.
+  await page.evaluate(() => {
+    window.originalLayoutWait = waitForReadingLayout;
+    window.releaseLayout = [];
+    waitForReadingLayout = () => new Promise(resolve => releaseLayout.push(resolve));
+  });
+  await page.setViewportSize({ width: 1250, height: 680 });
+  await expect.poll(() => page.evaluate(() => readingProgressSession.resumeLayoutPending)).toBe(true);
+  expect((await readLayoutReader(page, articleId)).desired.record).toBeNull();
+  await page.mouse.wheel(0, 250);
+  await expect.poll(async () => (await readLayoutReader(page, articleId)).desired.record?.confirmed != null).toBe(true);
+  const saved = await readLayoutReader(page, articleId);
+  await page.evaluate(() => {
+    waitForReadingLayout = originalLayoutWait;
+    releaseLayout.forEach(resolve => resolve());
+  });
+  await page.evaluate(() => waitForReadingLayout());
+  const after = await readLayoutReader(page, articleId);
+  expect(after.desired.record).toEqual(saved.desired.record);
+  expect(after.local.article.reading.resume).toEqual(saved.local.article.reading.resume);
+  expect(await page.evaluate(() => readingProgressSession.resumeMovementReference))
+    .toMatchObject({ progress: saved.local.article.reading.resume.progress,
+      paragraphIndex: saved.local.article.reading.resume.paragraphIndex });
+});
+
 test("crash reconciliation promotes applied pending, replays safe before, and is idempotent", async ({ page }) => {
   const result = await page.evaluate(async binding => {
     const library = window.LingoFlowArticleLibrary;
