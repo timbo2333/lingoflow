@@ -321,3 +321,29 @@ matching is ONLY for human identification here; production gating compares IDs:
 
 Review the exact returned ID before any separately authorized configuration or
 LIVE action. Merely obtaining/configuring an ID never drains existing desired.
+
+## Internal personal-trial settings (local display and pause only)
+
+Settings → Account and Sync contains a small Progress trial section, visible
+only to the existing dedicated test owner on HTTP localhost/127.0.0.1/[::1]
+port 4173. This visibility rule is not server authorization. Opening it or
+choosing “查看本地状态” uses only readonly repository/LibraryDB APIs (no scope
+initialization), never Auth session APIs, HTTP, restore, or upload. It displays
+the existing exact-ID allowlist, four flags, compatible cached Observation and
+pending/confirmed/quarantined/attempt diagnostics. A retained empty desired
+record or succeeded covered attempt is not itself an unsynced action. The
+cache is not a real-time server statement; UNKNOWN is never absence.
+
+“开始试用” remains disabled with no activation handler. These advisory reads
+span two databases and do not include the Reader's unflushed movement; they
+cannot serve as a startup authority. No flag/allowlist is automatically enabled
+or configured, and existing sync protocols are unchanged.
+
+An explicit “暂停同步” sets Upload, CREATE, Restore, Read to `"0"`, verifies
+them, stops the existing scheduler and cancels in-flight Progress reading.
+Pause affects the current browser profile, not other profiles. Storage denial
+is reported rather than claiming success. Same-origin current
+tabs observe the configuration through the storage event and normal send gates.
+Already-invoked HTTP cannot be recalled: its durable attempted/UNKNOWN state
+must remain for later review. No Resume, desired, attempt, fence, Article,
+allowlist, fixture journal, backup, or cloud data is deleted or rewritten.

@@ -696,6 +696,197 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     }, testInfo.title.startsWith("Progress create:") ? "create" : /^(Progress auto:|Progress restore:)/.test(testInfo.title) ? "auto" : null);
   });
 
+  test("Progress auto: trial settings are local-owner-only and never enable flags or send", async ({ page }) => {
+    const before = await page.evaluate(async () => ({ snapshot: await h.snapshot(), reads: h.readCalls.length }));
+    await page.click("#homeSettingsButton");
+    await expect(page.locator("#progressTrialSection")).toBeVisible();
+    await expect(page.locator("#progressTrialStart")).toBeDisabled();
+    await expect(page.locator("#progressTrialArticleId")).toHaveText(await page.evaluate(() => h.article.id));
+    await page.click("#progressTrialRefresh");
+    const after = await page.evaluate(async () => ({ snapshot: await h.snapshot(), reads: h.readCalls.length,
+      pushes: h.pushCalls, flags: ["read", "create", "upload", "restore"].map(name =>
+        localStorage.getItem(`lingoflow_progress_${name}_dev`)) }));
+    expect(after.snapshot).toEqual(before.snapshot); expect(after.reads).toBe(before.reads);
+    expect(after.pushes).toEqual([]); expect(after.flags).toEqual([null, null, null, null]);
+    await page.evaluate(async () => {
+      h.authState.ownerId = "another-owner";
+      await LingoFlowProgressTrialUI.refresh();
+    });
+    await expect(page.locator("#progressTrialSection")).toBeHidden();
+    await expect(page.locator("#progressTrialArticleId")).toHaveText("");
+  });
+
+  test("Progress auto: trial stays hidden on non-local or non-development origins", async () => {
+    const vm = require("node:vm"), fs = require("node:fs");
+    const source = fs.readFileSync(require("node:path").join(__dirname, "../js/progress-sync-trial-ui.js"), "utf8");
+    for (const location of [{ protocol: "https:", hostname: "lingoflow.example", port: "" },
+      { protocol: "http:", hostname: "localhost.example", port: "4173" },
+      { protocol: "http:", hostname: "127.0.0.1", port: "8080" }]) {
+      const nodes = new Map();
+      const document = { getElementById: id => {
+        if (!nodes.has(id)) nodes.set(id, { hidden: true, textContent: "", addEventListener() {} });
+        return nodes.get(id);
+      } };
+      const window = { addEventListener() {},
+        LingoFlowSupabaseAuth: { getState: () => ({ status: "authenticated", user: { id: "test-owner" } }) },
+        LingoFlowProgressReadApp: { constants: { TEST_OWNER: "test-owner" } } };
+      vm.runInNewContext(source, { document, window, location });
+      await window.LingoFlowProgressTrialUI.refresh();
+      expect(nodes.get("progressTrialSection").hidden).toBe(true);
+    }
+  });
+
+  test("Progress auto: trial displays compatible cached checkpoint and covered history is not unsynced", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      await h.repo.recordProgressRemoteObservation(...h.args, { kind: "revision", revision: "revision:10",
+        cursor: "cursor:10", parentReadingEpoch: h.epoch, contentFingerprint: h.fp,
+        checkpoint: { progress: 0.2, paragraphIndex: 2 } });
+      const attempt = await h.sent(0.3, 3);
+      await h.repo.settleProgressCloudResult(...h.args, attempt.attemptId, h.success(attempt));
+      const before = await h.snapshot();
+      await LingoFlowProgressTrialUI.refresh();
+      return { before, after: await h.snapshot(),
+        safety: document.getElementById("progressTrialSafety").textContent,
+        cloud: document.getElementById("progressTrialCloud").textContent };
+    });
+    expect(result.after).toEqual(result.before);
+    expect(result.safety).toContain("未发现已落盘");
+    expect(result.cloud).toContain("30% · 第 4 段 · 版本 11");
+    expect(result.cloud).not.toContain("当前不可用");
+  });
+
+  test("Progress auto: trial cannot configure or bypass a missing write allowlist", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const key = LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY;
+      localStorage.removeItem(key);
+      const before = await h.snapshot();
+      await LingoFlowProgressTrialUI.refresh();
+      return { before, after: await h.snapshot(), key: localStorage.getItem(key),
+        safety: document.getElementById("progressTrialSafety").textContent, calls: h.pushCalls };
+    });
+    expect(result.after).toEqual(result.before); expect(result.key).toBeNull();
+    expect(result.safety).toContain("所有阅读进度上传均被禁止"); expect(result.calls).toEqual([]);
+  });
+
+  for (const kind of ["unknown", "absence", "movement", "UNKNOWN attempt", "conflict", "parent mismatch"]) {
+    test(`Progress auto: trial safely reports ${kind} without allowing startup`, async ({ page }) => {
+      const result = await page.evaluate(async kind => {
+        await h.lib.getProgressContext(h.article.id, h.owner);
+        if (kind === "absence") await h.repo.recordProgressRemoteObservation(...h.args, { kind: "absent",
+          evidence: { kind: "completed-inventory-catchup", highWaterCursor: "cursor:0", throughCursor: "cursor:0" } });
+        else if (kind !== "unknown") {
+          await h.repo.recordProgressRemoteObservation(...h.args, { kind: "revision", revision: "revision:5",
+            cursor: "cursor:10", parentReadingEpoch: kind === "parent mismatch"
+              ? "99999999-2222-4333-8444-555555555555" : h.epoch,
+            contentFingerprint: h.fp, checkpoint: { progress: 0.284313, paragraphIndex: 6 } });
+          if (kind === "movement") await h.movement(0.4);
+          if (kind === "UNKNOWN attempt") await h.sent(0.4);
+          if (kind === "conflict") await h.repo.captureArticleRuntimeIssue({ ...h.owner, articleId: h.article.id,
+            reason: "revision-conflict", remoteCursor: "cursor:1", remoteRevision: "revision:1", localProjection: null, remoteProjection: null });
+        }
+        const before = await h.snapshot();
+        await LingoFlowProgressTrialUI.refresh();
+        return { before, after: await h.snapshot(),
+          cloud: document.getElementById("progressTrialCloud").textContent,
+          safety: document.getElementById("progressTrialSafety").textContent,
+          disabled: document.getElementById("progressTrialStart").disabled, pushes: h.pushCalls, reads: h.readCalls };
+      }, kind);
+      expect(result.after).toEqual(result.before); expect(result.disabled).toBe(true);
+      expect(result.pushes).toEqual([]); expect(result.reads).toEqual([]);
+      if (kind === "absence") expect(result.cloud).toContain("已验证云端尚无进度");
+      if (kind === "unknown") expect(result.cloud).toContain("尚无可信");
+      if (kind === "movement") expect(result.safety).toContain("本地阅读进度待同步");
+      if (kind === "UNKNOWN attempt") expect(result.safety).toContain("UNKNOWN");
+      if (kind === "conflict") expect(result.safety).toContain("冲突");
+      if (kind === "parent mismatch") {
+        expect(result.cloud).toContain("当前不可用"); expect(result.safety).toContain("兼容性尚未确认");
+      }
+    });
+  }
+
+  test("Progress auto: trial discards delayed state on account switch", async ({ page }) => {
+    await page.evaluate(async () => {
+      await h.lib.getProgressContext(h.article.id, h.owner);
+      const repo = LingoFlowSyncStateRepository;
+      window.releaseTrialRead = null;
+      window.LingoFlowSyncStateRepository = { ...repo, getProgressCausalSnapshot: async (...args) => {
+        await new Promise(resolve => { window.releaseTrialRead = resolve; });
+        return repo.getProgressCausalSnapshot(...args);
+      } };
+      window.trialRead = LingoFlowProgressTrialUI.refresh();
+    });
+    await expect.poll(() => page.evaluate(() => typeof releaseTrialRead)).toBe("function");
+    await page.evaluate(async () => {
+      h.authEvent("authenticated", "another-owner");
+      releaseTrialRead(); await trialRead;
+    });
+    await expect(page.locator("#progressTrialSection")).toBeHidden();
+    await expect(page.locator("#progressTrialArticleId")).toHaveText("");
+    await expect(page.locator("#progressTrialCloud")).toHaveText("");
+  });
+
+  test("Progress auto: trial pause cancels queued upload and preserves all durable data and allowlist", async ({ page }) => {
+    await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); h.enableAuto();
+      localStorage.setItem(LingoFlowProgressRestoreApp.constants.RESTORE_FLAG, "1");
+      await h.movement(0.35);
+    });
+    await expect.poll(() => page.evaluate(() => LingoFlowProgressUploadApp.getState(h.article.id).queued)).toBe(true);
+    const before = await page.evaluate(() => h.snapshot());
+    await page.click("#homeSettingsButton");
+    await page.click("#progressTrialPause");
+    await expect(page.locator("#progressTrialFeedback")).toContainText("四项实验功能已关闭");
+    await page.waitForTimeout(850);
+    const after = await page.evaluate(async () => ({ snapshot: await h.snapshot(), pushes: h.pushCalls,
+      flags: ["read", "create", "upload", "restore"].map(name => localStorage.getItem(`lingoflow_progress_${name}_dev`)),
+      id: localStorage.getItem(LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY),
+      expectedId: h.article.id, status: LingoFlowProgressUploadApp.getState(h.article.id) }));
+    expect(after.snapshot).toEqual(before); expect(after.pushes).toEqual([]);
+    expect(after.flags).toEqual(["0", "0", "0", "0"]);
+    expect(after.id).toBe(after.expectedId); expect(after.status.status).toBe("inactive");
+  });
+
+  test("Progress auto: trial pause reports storage failure rather than falsely claiming OFF", async ({ page }) => {
+    await page.evaluate(() => {
+      h.enableAuto();
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === LingoFlowProgressCreateApp.constants.AUTO_FLAG) throw new Error("mock denied, must not display raw error");
+        return original.call(this, key, value);
+      };
+    });
+    await page.click("#homeSettingsButton");
+    await page.click("#progressTrialPause");
+    await expect(page.locator("#progressTrialFeedback")).toContainText("未能确认所有开关已关闭");
+    expect(await page.evaluate(() => localStorage.getItem(LingoFlowProgressCreateApp.constants.AUTO_FLAG))).toBe("1");
+    await expect(page.locator("#progressTrialFeedback")).not.toContainText("mock denied");
+  });
+
+  test("Progress auto: trial pause preserves an already sent UNKNOWN attempt without retry", async ({ page }) => {
+    await page.evaluate(async () => {
+      h.enable(); h.enableWrite(); h.enableAuto();
+      h.pushReply = args => new Promise(resolve => {
+        window.releasePausedPush = () => resolve(h.response(h.serverPush(args)));
+      });
+      await h.movement(0.35);
+    });
+    await expect.poll(() => page.evaluate(() => typeof window.releasePausedPush)).toBe("function");
+    const before = await page.evaluate(() => h.snapshot());
+    await page.click("#homeSettingsButton");
+    await page.click("#progressTrialPause");
+    await expect(page.locator("#progressTrialFeedback")).toContainText("已发出的请求无法撤回");
+    await page.evaluate(() => releasePausedPush());
+    await page.waitForTimeout(850);
+    const result = await page.evaluate(async () => ({ snapshot: await h.snapshot(),
+      attempts: await h.attempts(), calls: h.pushCalls.length, writes: h.serverWrites }));
+    expect(result.snapshot).toEqual(before);
+    expect(result.attempts).toHaveLength(1); expect(result.attempts[0].status).toBe("may_have_sent");
+    expect(result.calls).toBe(1); expect(result.writes).toBe(1);
+    await page.click("#progressTrialRefresh");
+    await expect(page.locator("#progressTrialSafety")).toContainText("UNKNOWN");
+    await expect(page.locator("#progressTrialStart")).toBeDisabled();
+  });
+
   test("Progress read: default OFF and non-test owners make zero Progress requests", async ({ page }) => {
     const result = await page.evaluate(async () => {
       const before = await h.snapshot();

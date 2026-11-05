@@ -5776,6 +5776,7 @@ async function openSettings(section = "") {
       : "#readerFontSize"
   });
   updateSettingsAccountSummary();
+  void window.LingoFlowProgressTrialUI?.refresh();
   updateLegacyImportModePresentation();
 
   const ready = await getECDICTMeta("ready");

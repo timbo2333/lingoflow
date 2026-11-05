@@ -894,6 +894,28 @@
           <button id="settingsAccountButton" class="secondary" type="button"
                   onclick="openAccountFromSettings()">登录 / 管理账号</button>
         </div>
+        <section id="progressTrialSection" class="settingsNestedSection" aria-labelledby="progressTrialTitle" hidden>
+          <h3 id="progressTrialTitle">阅读进度云同步 · 内部试用</h3>
+          <p>仅本地开发版与专用测试账号可见。只查看本机记录，不主动联网查询；其他浏览器需分别暂停。</p>
+          <div class="settingsInlineStatus" role="status" aria-live="polite">
+            <strong id="progressTrialStatus">尚未检查</strong>
+            <p id="progressTrialFlags"></p>
+            <div class="settingsAccountCopy">
+              <span class="settingLabel">允许上传的测试文章</span>
+              <strong id="progressTrialArticle"></strong>
+              <strong id="progressTrialArticleId" class="settingSubValue"></strong>
+            </div>
+            <p id="progressTrialCloud"></p>
+            <p id="progressTrialSafety"></p>
+          </div>
+          <div class="settingsButtons">
+            <button id="progressTrialRefresh" class="secondary" type="button">查看本地状态</button>
+            <button id="progressTrialPause" class="secondary" type="button">暂停同步</button>
+            <button id="progressTrialStart" type="button" disabled aria-describedby="progressTrialStartReason">开始试用（暂不可用）</button>
+          </div>
+          <p id="progressTrialStartReason">启动前还需核验两个本地数据库及当前尚未保存的阅读动作；本界面暂不提供启动。请勿手动开启上传开关。</p>
+          <p id="progressTrialFeedback" role="status" aria-live="polite"></p>
+        </section>
       </section>
 
       <section class="settingsSection" aria-labelledby="settingsBackupTitle">
@@ -1374,6 +1396,7 @@
 <script src="js/progress-sync-create-coordinator.js"></script>
 <script src="js/progress-sync-upload-coordinator.js"></script>
 <script src="js/progress-sync-restore-coordinator.js"></script>
+<script src="js/progress-sync-trial-ui.js"></script>
 <script src="js/article-sync-conflict-service.js?v=article-runtime-a5-1"></script>
 <script src="js/article-sync-write-service.js?v=article-runtime-a4-2"></script>
 <script src="js/sync-favorite-service.js"></script>
