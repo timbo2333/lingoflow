@@ -602,6 +602,40 @@
     });
   }
 
+  // Short readonly barrier used ONLY for explicit trial activation. It compares
+  // the original full local evidence; the callback must be synchronous, no IO.
+  async function withProgressTrialState(expected, guard, activate) {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([ARTICLE_STORE, PROGRESS_FENCE_STORE, PROGRESS_CONTROL_STORE], "readonly");
+      let result = { status: "blocked", reason: "local-state-changed" }, error;
+      const reads = [
+        [PROGRESS_CONTROL_STORE, "workspace"], [PROGRESS_CONTROL_STORE, WORKSPACE_TRANSITION_KEY],
+        [ARTICLE_STORE, expected.article.id], [PROGRESS_FENCE_STORE, expected.article.id],
+        [PROGRESS_CONTROL_STORE, cloudResumeKey(expected.article.id)]
+      ];
+      const values = [];
+      let remaining = reads.length;
+      for (const [index, [store, key]] of reads.entries()) {
+        const request = tx.objectStore(store).get(key);
+        request.onsuccess = () => {
+          values[index] = request.result;
+          if (--remaining) return;
+          try {
+            const local = { status: "ready", scope: values[0] || null, article: values[2] || null,
+              fence: values[3] || null, cloudRestore: values[4] || null };
+            if (!values[1] && !accountSwitchWriteBlocked && guard() === true && valuesEqual(local, expected)) {
+              result = activate();
+              if (!result || typeof result.then === "function") throw new Error("Trial activation must be synchronous");
+            }
+          } catch (caught) { error = caught; tx.abort(); }
+        };
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = tx.onabort = () => reject(error || tx.error || new Error("Trial local barrier unavailable"));
+    });
+  }
+
   // Compare-and-set inside the Article transaction. The caller hashes expectedContent
   // before opening this transaction; byte-for-byte content equality makes that hash
   // a safe precondition without awaiting crypto while an IDB transaction is active.
@@ -1059,6 +1093,7 @@
     updateArticle,
     updateArticleReading,
     getProgressContext,
+    withProgressTrialState,
     commitReadingResumeIfCurrent,
     commitArticleSyncProjection,
     listArticles,

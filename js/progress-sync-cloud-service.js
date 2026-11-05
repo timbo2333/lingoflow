@@ -8,12 +8,69 @@
   const opaque = value => typeof value === "string" && Boolean(value.trim()) && value === value.trim();
 
   const WRITE_ARTICLE_KEY = "lingoflow_progress_write_article_id_dev";
+  const TRIAL_START_KEY = "lingoflow_progress_trial_start_pending";
+  let authGeneration = 0, trialPermit = null;
+  const configuredArticle = articleId => {
+    try {
+      const configured = localStorage.getItem(WRITE_ARTICLE_KEY);
+      return opaque(articleId) && opaque(configured) && configured === articleId;
+    } catch { return false; }
+  };
+  function revokeTrialStart() {
+    if (trialPermit) trialPermit.revoked = true;
+    // No storage dependency: the current Document's permit is already dead.
+    // If this write fails, pending/active markers still deny every other Document.
+    try {
+      const marker = localStorage.getItem(TRIAL_START_KEY);
+      if (trialPermit && [trialPermit.token, `active:${trialPermit.token}`, `blocked:${trialPermit.token}`].includes(marker)) {
+        localStorage.setItem(TRIAL_START_KEY, `blocked:${trialPermit.token}`);
+      }
+    } catch { /* fail closed through the non-transferable permit */ }
+  }
+  window.addEventListener("lingoflow:auth-state", () => { authGeneration++; revokeTrialStart(); });
+  window.addEventListener("pagehide", revokeTrialStart);
+
+  // Configuration admission only; never exposes HTTP or a replay capability.
+  // A persistent marker identifies managed trial state. ONLY this Document's
+  // live permit can use an active marker; a reload must be explicitly rechecked.
+  function beginTrialStart({ token, ownerId, articleId, guard }) {
+    if (!uuid(token) || typeof guard !== "function" || !configuredArticle(articleId) ||
+        location.protocol !== "http:" || location.port !== "4173" ||
+        !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) ||
+        ownerId !== window.LingoFlowProgressReadApp?.constants.TEST_OWNER ||
+        localStorage.getItem(TRIAL_START_KEY) !== token) return null;
+    const permit = { token, ownerId, articleId, generation: authGeneration, guard, active: false, revoked: false };
+    const current = () => trialPermit === permit && !permit.revoked && permit.generation === authGeneration &&
+      window.LingoFlowSupabaseAuth?.getState()?.status === "authenticated" &&
+      window.LingoFlowSupabaseAuth.getState().user?.id === ownerId && configuredArticle(articleId) && guard() === true;
+    trialPermit = permit;
+    return Object.freeze({
+      finalize() {
+        try {
+          const keys = [window.LingoFlowProgressReadApp.constants.DEV_FLAG,
+            window.LingoFlowProgressCreateApp.constants.WRITE_FLAG, window.LingoFlowProgressCreateApp.constants.AUTO_FLAG,
+            window.LingoFlowProgressRestoreApp.constants.RESTORE_FLAG];
+          if (!current() || localStorage.getItem(TRIAL_START_KEY) !== token ||
+              !keys.every(key => localStorage.getItem(key) === "1")) return false;
+          localStorage.setItem(TRIAL_START_KEY, `active:${token}`);
+          if (!current() || localStorage.getItem(TRIAL_START_KEY) !== `active:${token}`) return false;
+          permit.active = true;
+          return true;
+        } catch { permit.revoked = true; return false; }
+      }
+    });
+  }
   // A single exact ID, never a title/list/prefix. Missing or inaccessible
   // configuration denies every Progress HTTP write, including direct dispatch.
   function isArticleWriteAllowed(articleId) {
     try {
-      const configured = localStorage.getItem(WRITE_ARTICLE_KEY);
-      return opaque(articleId) && opaque(configured) && configured === articleId;
+      if (!configuredArticle(articleId)) return false;
+      const marker = localStorage.getItem(TRIAL_START_KEY);
+      if (!trialPermit) return marker === null; // Existing non-trial developer path unchanged.
+      return trialPermit.active && !trialPermit.revoked && trialPermit.generation === authGeneration &&
+        marker === `active:${trialPermit.token}` && trialPermit.articleId === articleId &&
+        window.LingoFlowSupabaseAuth?.getState()?.status === "authenticated" &&
+        window.LingoFlowSupabaseAuth.getState().user?.id === trialPermit.ownerId && trialPermit.guard() === true;
     } catch { return false; }
   }
 
@@ -225,5 +282,6 @@
 
   window.LingoFlowProgressSyncCloudService = Object.freeze({ create, createReader,
     validateInventoryResult, validatePullResult, isArticleWriteAllowed,
-    constants: Object.freeze({ WRITE_ARTICLE_KEY }) });
+    configuredArticle, beginTrialStart, revokeTrialStart,
+    constants: Object.freeze({ WRITE_ARTICLE_KEY, TRIAL_START_KEY }) });
 })();

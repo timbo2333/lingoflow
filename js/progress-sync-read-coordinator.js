@@ -17,6 +17,12 @@
     const getState = () => ({ ...state });
     const setState = next => { state = next; return getState(); };
     function stop() { generation++; foregroundQueued = false; controller?.abort(); }
+    // Explicit settings-button read while all four experiment flags stay OFF.
+    // Still uses real Auth/RLS and the same response/parent validation.
+    const allowed = ownerId => typeof options.trialReadGuard !== "function" ? enabled(ownerId) : (ownerId === TEST_OWNER &&
+      location.protocol === "http:" && location.port === "4173" &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) &&
+      options.trialReadGuard() === true);
 
     async function run() {
       const epoch = generation;
@@ -26,7 +32,7 @@
       const articleApp = options.articleApp || window.LingoFlowArticleSyncApp;
       const causal = window.LingoFlowProgressCausalState;
       const user = auth?.getState();
-      if (user?.status !== "authenticated" || !enabled(user.user?.id)) {
+      if (user?.status !== "authenticated" || !allowed(user.user?.id)) {
         return setState({ status: "inactive", reason: "feature-disabled" });
       }
       const binding = await repo.getWorkspaceBinding();
@@ -39,7 +45,7 @@
           !same(articleContext.owner, owner)) return setState({ status: "deferred", reason: "article-not-ready" });
       const aborter = new AbortController();
       controller = aborter;
-      const guard = () => generation === epoch && !aborter.signal.aborted && enabled(owner.ownerId) &&
+      const guard = () => generation === epoch && !aborter.signal.aborted && allowed(owner.ownerId) &&
         auth.getState()?.status === "authenticated" && auth.getState()?.user?.id === owner.ownerId &&
         articleApp.isResolutionContextCurrent(articleContext);
       guard.subscribe = invalidate => {

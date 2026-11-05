@@ -14,10 +14,57 @@
       auth?.status === "authenticated" &&
       auth.user?.id === window.LingoFlowProgressReadApp?.constants.TEST_OWNER;
   };
-  let generation = 0;
+  let generation = 0, startGeneration = 0, pausedGeneration = -1, starting = null, trialReader = null;
+  const startKey = () => window.LingoFlowProgressSyncCloudService.constants.TRIAL_START_KEY;
+  const off = () => flags().every(key => localStorage.getItem(key) !== "1");
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const messages = {
+    "scope-changed": "账号、文章或阅读位置已经变化，请暂停后重新检查。",
+    "state-changed": "检查期间阅读状态发生变化，本次没有启动，请稍后再试。",
+    "local-state-changed": "检查期间本地阅读位置发生变化，本次没有启动。",
+    "reader-busy": "有阅读位置尚未保存，请等待保存完成后再试。",
+    "pause-required": "请先点击暂停同步，确认所有实验功能已关闭，再开始试用。",
+    "white-list": "请先选择一篇允许同步的测试文章。",
+    "parent-not-ready": "文章同步或内容核验尚未完成，请等待文章同步完成后再试。",
+    "state-unavailable": "本地数据空间尚未就绪，请先正常打开测试文章，等待准备完成后再试。",
+    "conflict": "有同步冲突或被拒绝的请求，请先核查；不会强制覆盖。",
+    "attempt-unresolved": "有上传结果尚未确认，请保持暂停，不能直接重新发送。",
+    "local-action-unresolved": "有尚未完成的本地阅读保存，请保持暂停并先核查。",
+    "unsynced-local-movement": "检测到一条尚未上传的阅读位置。它不一定是故障，但需要另行确认是否同步；本次不会重发或清除。",
+    "unproven-local-action": "现有阅读动作的来源或状态尚未确认，请保持暂停，不会覆盖或清除。",
+    "unproven-local-resume": "现有阅读位置尚无法确认来源，请保持暂停，不会覆盖它。",
+    "cloud-unconfirmed": "暂时无法确认云端进度或内容是否一致，请检查网络后再试；不会把读取失败当作没有进度。",
+    "browser-unavailable": "当前浏览器暂不支持安全启动，请继续保持暂停。",
+    "storage-unavailable": "无法安全保存试用设置，请保持暂停并检查浏览器存储权限。"
+  };
   function clear() {
     for (const id of ["progressTrialFlags", "progressTrialArticle", "progressTrialArticleId",
       "progressTrialCloud", "progressTrialSafety", "progressTrialFeedback"]) text(id, "");
+  }
+
+  async function loadChoices(epoch) {
+    const select = element("progressTrialArticleSelect");
+    element("progressTrialChoose").disabled = Boolean(starting) || !off();
+    const repo = window.LingoFlowSyncStateRepository, lib = window.LingoFlowArticleLibrary;
+    const ownerId = window.LingoFlowSupabaseAuth.getState().user.id;
+    const binding = await repo.getWorkspaceBinding();
+    if (binding.status !== "ready" || binding.binding.ownerId !== ownerId) return;
+    const owner = { ownerId, bindingId: binding.binding.bindingId };
+    const choices = [];
+    for (const article of await lib.listArticles()) {
+      const local = await lib.getProgressContext(article.id, owner, { initialize: false });
+      if (local.status === "ready" && !local.article.deletedAt &&
+          window.LingoFlowArticleSyncSize.validateArticleCloudSyncSize(local.article).status === "valid") {
+        choices.push(new Option(`${local.article.title || "未命名文章"} · ${article.id.slice(-8)}`, article.id));
+      }
+    }
+    const final = await repo.getWorkspaceBinding();
+    if (epoch !== generation || !visible() || final.status !== "ready" ||
+        final.binding.ownerId !== ownerId || final.binding.bindingId !== owner.bindingId) return;
+    const selected = select.value;
+    select.replaceChildren(new Option("请选择测试文章", ""), ...choices);
+    select.value = choices.some(option => option.value === selected) ? selected
+      : localStorage.getItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY) || "";
   }
 
   // Advisory local reads only. These separate DB snapshots are NOT a send lease
@@ -27,16 +74,28 @@
     const epoch = ++generation, panel = element("progressTrialSection");
     panel.hidden = !visible();
     clear();
-    if (panel.hidden) return;
+    element("progressTrialStart").disabled = panel.hidden || Boolean(starting) || !navigator.locks?.request;
+    if (panel.hidden) { element("progressTrialArticleSelect").replaceChildren?.(); return; }
+    void loadChoices(epoch).catch(() => {});
     text("progressTrialStatus", "正在查看本地状态…");
     try {
       const values = flags().map(key => localStorage.getItem(key) === "1");
+      element("progressTrialStart").disabled ||= values.some(Boolean);
+      text("progressTrialStartReason", values.some(Boolean)
+        ? "重新开始前请先暂停。已发出的请求无法撤回；这里只查看本机缓存。"
+        : !navigator.locks?.request ? messages["browser-unavailable"]
+          : "点击后先核验本地状态和云端进度。只允许指定文章，不会重发尚未确认的旧请求。");
       const labels = ["云端读取", "首次上传", "自动上传", "云端恢复"];
       text("progressTrialFlags", labels.map((label, i) => `${label}：${values[i] ? "开启" : "关闭"}`).join(" · "));
       text("progressTrialStatus", values.some(Boolean) ? "实验功能已部分开启" : "已暂停");
       const cloud = window.LingoFlowProgressSyncCloudService, repo = window.LingoFlowSyncStateRepository;
       const articleId = localStorage.getItem(cloud.constants.WRITE_ARTICLE_KEY);
-      if (!cloud.isArticleWriteAllowed(articleId)) {
+      if (localStorage.getItem(startKey()) !== null && !cloud.isArticleWriteAllowed(articleId)) {
+        text("progressTrialStatus", starting ? "正在检查启动条件…" : "需处理：上次启动未完成");
+        text("progressTrialSafety", "本次页面的试用许可未确认或已失效，上传被禁止。请先暂停，再重新开始。");
+        return;
+      }
+      if (!cloud.configuredArticle(articleId)) {
         text("progressTrialArticle", "未指定允许上传的测试文章");
         text("progressTrialSafety", "没有有效的精确文章白名单，所有阅读进度上传均被禁止。");
         text("progressTrialCloud", "尚无法确认云端进度");
@@ -96,7 +155,7 @@
       if (snapshot.status !== "ready" || listed.status !== "ready") warning = "同步记录无法确认，请先保持暂停。";
       else if (snapshot.hasConflict || listed.attempts.some(item => item.status === "terminal")) warning = "有同步冲突或被拒绝的请求，请先核查；不会强制覆盖。";
       else if (listed.attempts.some(item => ["may_have_sent", "settlement_attention"].includes(item.status) ||
-        (item.status === "succeeded" && item.settlement.localCoverageAtSettlement === "unknown"))) warning = "有请求结果或结算范围尚未确认（UNKNOWN），不能直接启动上传。";
+        (item.status === "succeeded" && item.settlement.localCoverageAtSettlement === "unknown"))) warning = "有上传结果或本地进度的同步范围尚未确认，不能直接启动上传。";
       else if (listed.attempts.some(item => ["awaiting_postflight", "prepared"].includes(item.status))) warning = "有尚未完成的上传准备，不能直接启动上传。";
       else if (snapshot.record?.pending || snapshot.record?.confirmed || snapshot.record?.quarantined) warning = "有本地阅读进度待同步或待核查；不会清除或覆盖，请先保持暂停。";
       else if (!parentReady) warning = "文章云端身份或内容尚未就绪，请等待文章同步完成。";
@@ -105,7 +164,7 @@
       text("progressTrialSafety", warning);
       const upload = window.LingoFlowProgressUploadApp.getState(articleId);
       text("progressTrialStatus", upload.running ? "上传正在处理；可暂停后续同步"
-        : values[2] ? "自动上传开关已开启；仅限白名单文章"
+        : values.every(Boolean) ? "试用已开启；仅限指定文章" : values[2] ? "需处理：请先暂停不完整的试用设置"
           : values.some(Boolean) ? "自动上传关闭；仍有实验功能开启" : "已暂停");
     } catch {
       if (epoch === generation && visible()) {
@@ -115,19 +174,149 @@
     }
   }
 
-  function pause() {
-    if (!visible()) return;
-    // Disable sends first. A previously invoked HTTP request cannot be recalled.
-    // Never delete attempts: UNKNOWN and already-sent results retain provenance.
-    const keys = flags();
+  // Roll back flags only, never reading data. Keep the crash marker if storage
+  // rollback fails: the shared Cloud Service then denies ALL Progress writes.
+  function closeFlags() {
+    window.LingoFlowProgressSyncCloudService.revokeTrialStart();
     let stopped = true;
+    const keys = flags();
     for (const key of [keys[2], keys[1], keys[3], keys[0]]) {
       try { localStorage.setItem(key, "0"); } catch { stopped = false; }
     }
-    window.LingoFlowProgressUploadApp.stop();
-    window.LingoFlowProgressReadApp.stop();
-    try { stopped = stopped && keys.every(key => localStorage.getItem(key) === "0"); }
-    catch { stopped = false; }
+    window.LingoFlowProgressUploadApp.stop(); window.LingoFlowProgressReadApp.stop();
+    trialReader?.stop();
+    try {
+      if (keys.every(key => localStorage.getItem(key) === "0")) localStorage.removeItem(startKey());
+      else stopped = false;
+    } catch { stopped = false; }
+    return stopped;
+  }
+
+  async function runStart(epoch) {
+    const no = reason => ({ status: "blocked", reason });
+    if (!visible()) return no("scope-changed");
+    if (!navigator.locks?.request) return no("browser-unavailable");
+    return navigator.locks.request("lingoflow:progress-trial-start", { ifAvailable: true }, async lock => {
+      if (!lock || epoch !== startGeneration || !visible()) return no("scope-changed");
+      if (!off() || localStorage.getItem(startKey()) !== null) return no("pause-required");
+      const cloud = window.LingoFlowProgressSyncCloudService, repo = window.LingoFlowSyncStateRepository;
+      const articleId = localStorage.getItem(cloud.constants.WRITE_ARTICLE_KEY);
+      if (!cloud.configuredArticle(articleId)) return no("white-list");
+      const reader = window.LingoFlowProgressReaderState?.capture();
+      if (reader?.status !== "ready") return no("reader-busy");
+      const app = window.LingoFlowArticleSyncApp, context = app?.getResolutionContext();
+      const ownerId = window.LingoFlowSupabaseAuth.getState().user.id;
+      const token = crypto.randomUUID(), initialFlags = flags().map(key => localStorage.getItem(key));
+      let armed = false, completed = false;
+      const stableScope = () => epoch === startGeneration && visible() &&
+        window.LingoFlowSupabaseAuth.getState().user.id === ownerId &&
+        localStorage.getItem(cloud.constants.WRITE_ARTICLE_KEY) === articleId &&
+        app?.getState().status === "active" && app.isResolutionContextCurrent(context);
+      const current = () => stableScope() && reader.isCurrent() && localStorage.getItem(startKey()) === token &&
+        (armed ? flags().every(key => localStorage.getItem(key) === "1")
+          : same(initialFlags, flags().map(key => localStorage.getItem(key))));
+      try {
+        localStorage.setItem(startKey(), token);
+        window.LingoFlowProgressUploadApp.stop();
+        const binding = await repo.getWorkspaceBinding();
+        if (!current() || binding.status !== "ready" || binding.binding.ownerId !== ownerId ||
+            context?.status !== "ready" || context.owner?.ownerId !== ownerId ||
+            context.owner?.bindingId !== binding.binding.bindingId) return no("scope-changed");
+        const owner = { ownerId, bindingId: binding.binding.bindingId }, args = [ownerId, owner.bindingId, articleId];
+        const lifetime = await window.LingoFlowProgressLocalDesired.captureCloudResponseContext(ownerId, owner.bindingId, stableScope);
+        if (!current() || !lifetime?.guard?.()) return no("scope-changed");
+        const permit = cloud.beginTrialStart({ token, ownerId, articleId, guard: lifetime.guard });
+        if (!permit) return no("scope-changed");
+        const captured = await window.LingoFlowProgressLocalDesired.captureCloudResponseContext(...args.slice(0, 2), current);
+        if (!captured?.guard?.()) return no("scope-changed");
+        const [initial, listed, local] = await Promise.all([repo.getProgressCausalSnapshot(...args),
+          repo.listProgressCloudAttempts(...args), window.LingoFlowArticleLibrary.getProgressContext(articleId, owner,
+            { initialize: false, includeCloudRestore: true })]);
+        if (!captured.guard()) return no("scope-changed");
+        if (local.status !== "ready" || listed.status !== "ready") return no("state-unavailable");
+        const fingerprint = await window.LingoFlowReadingResume.fingerprintContent(local.article.content);
+        const preliminary = repo.inspectProgressTrialStart(initial, listed.attempts, local, fingerprint, false);
+        if (preliminary.status !== "ready") return preliminary;
+        trialReader = window.LingoFlowProgressReadApp.create({ trialReadGuard: captured.guard });
+        const read = await trialReader.readNow();
+        if (!captured.guard()) return no("scope-changed");
+        if (read.status !== "ready" || !read.verifiedArticleIds?.includes(articleId)) return no("cloud-unconfirmed");
+        const [snapshot, attempts] = await Promise.all([repo.getProgressCausalSnapshot(...args), repo.listProgressCloudAttempts(...args)]);
+        const withoutObservation = value => { const { observation, ...rest } = value; return rest; };
+        if (!captured.guard() || !same(withoutObservation(initial), withoutObservation(snapshot)) ||
+            attempts.status !== "ready" || !same(listed.attempts, attempts.attempts)) return no("state-changed");
+        const result = await repo.activateProgressTrial(...args, { snapshot, attempts: attempts.attempts, local, fingerprint }, captured.guard, () => {
+          if (!captured.guard()) return no("scope-changed");
+          // Provisional only. The pending marker AND inactive transport permit
+          // still forbid sends until both barriers finish and postflight passes.
+          const keys = flags();
+          for (const key of [keys[0], keys[3], keys[1], keys[2]]) localStorage.setItem(key, "1");
+          if (!keys.every(key => localStorage.getItem(key) === "1")) throw new Error("Trial flags unavailable");
+          armed = true;
+          return { status: "started" };
+        });
+        if (result.status !== "started") return result;
+        // Never accept a provisional "started" across an asynchronous boundary.
+        if (!captured.guard() || !lifetime.guard()) return no("scope-changed");
+        const [finalBinding, finalLocal, finalSnapshot, finalAttempts] = await Promise.all([
+          repo.getWorkspaceBinding(), window.LingoFlowArticleLibrary.getProgressContext(articleId, owner,
+            { initialize: false, includeCloudRestore: true }),
+          repo.getProgressCausalSnapshot(...args), repo.listProgressCloudAttempts(...args)
+        ]);
+        if (!captured.guard() || !lifetime.guard() || finalBinding.status !== "ready" ||
+            finalBinding.binding.ownerId !== ownerId || finalBinding.binding.bindingId !== owner.bindingId ||
+            !same(finalLocal, local) || !same(finalSnapshot, snapshot) || finalAttempts.status !== "ready" ||
+            !same(finalAttempts.attempts, attempts.attempts)) return no("state-changed");
+        // No await from this final check to the non-transferable write grant.
+        // Later reading is allowed, but generation/Auth/parent invalidation is not.
+        if (!permit.finalize() || !lifetime.guard() || !stableScope() || !reader.isCurrent()) return no("scope-changed");
+        completed = true;
+        return { status: "started" };
+      } catch { return no("storage-unavailable"); }
+      finally {
+        trialReader?.stop(); trialReader = null;
+        if (!completed && !closeFlags()) return no("storage-unavailable");
+      }
+    });
+  }
+
+  function start() {
+    if (starting || !visible()) return;
+    const epoch = ++startGeneration;
+    element("progressTrialStart").disabled = true;
+    text("progressTrialStatus", "正在检查启动条件…");
+    starting = runStart(epoch).catch(() => ({ status: "blocked", reason: "state-unavailable" })).then(async result => {
+      starting = null;
+      element("progressTrialStart").disabled = !visible() || !off() || !navigator.locks?.request;
+      if (!visible()) return;
+      if (epoch !== startGeneration) {
+        // Preserve the user's pause result, but don't leave a same-owner Auth
+        // cancellation looking like an endless environment check.
+        if (pausedGeneration !== startGeneration) {
+          const canceledAt = startGeneration;
+          await refresh();
+          if (canceledAt !== startGeneration || !visible()) return;
+          text("progressTrialStatus", "需处理：尚未启动");
+          text("progressTrialFeedback", messages["scope-changed"]);
+        }
+        return;
+      }
+      await refresh();
+      if (epoch !== startGeneration || !visible()) return;
+      text("progressTrialFeedback", result.status === "started"
+        ? "试用已开启。仅同步指定文章之后真实保存的新阅读位置；旧记录未被重发或清除。"
+        : messages[result.reason] || "暂时无法安全启动，请保持暂停并重新检查。");
+      if (result.status !== "started") text("progressTrialStatus", "需处理：尚未启动");
+    });
+  }
+
+  function pause() {
+    if (!visible()) return;
+    startGeneration++;
+    pausedGeneration = startGeneration;
+    // Disable sends first. A previously invoked HTTP request cannot be recalled.
+    // Never delete attempts: UNKNOWN and already-sent results retain provenance.
+    const stopped = closeFlags();
     void refresh();
     text("progressTrialFeedback", stopped
       ? "四项实验功能已关闭，后续同步已暂停。本地进度保留；已发出的请求无法撤回，未确认结果不会重试或清除。"
@@ -135,19 +324,41 @@
   }
 
   element("progressTrialPause").addEventListener("click", pause);
+  element("progressTrialStart").addEventListener("click", start);
+  element("progressTrialChoose").addEventListener("click", async () => {
+    if (!visible() || starting) return;
+    if (!off() || localStorage.getItem(startKey()) !== null) {
+      text("progressTrialFeedback", messages["pause-required"]); return;
+    }
+    const select = element("progressTrialArticleSelect"), id = select.value;
+    if (!id || ![...select.options].some(option => option.value === id)) return;
+    try {
+      // This explicit choice changes ONE exact ID, never a title or pattern.
+      localStorage.setItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY, id);
+      window.LingoFlowProgressUploadApp.stop();
+      await refresh();
+    } catch { text("progressTrialFeedback", messages["storage-unavailable"]); }
+  });
   element("progressTrialRefresh").addEventListener("click", () => { void refresh(); });
   const update = () => {
     if (!visible() || element("settingsModal").classList.contains("show")) void refresh();
   };
-  window.addEventListener("lingoflow:auth-state", update);
+  window.addEventListener("lingoflow:auth-state", () => {
+    startGeneration++; trialReader?.stop();
+    let managed = Boolean(starting);
+    try { managed ||= localStorage.getItem(startKey()) !== null; } catch { managed = true; }
+    if (managed) closeFlags();
+    update();
+  });
   window.addEventListener("lingoflow:article-sync-status", update);
   window.addEventListener("lingoflow:progress-movement-saved", update);
   window.addEventListener("storage", event => {
     if (event.storageArea !== localStorage || (event.key !== null &&
-        ![...flags(), window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY].includes(event.key))) return;
+        ![...flags(), startKey(), window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY].includes(event.key))) return;
     if (localStorage.getItem(flags()[2]) !== "1") window.LingoFlowProgressUploadApp.stop();
     update();
   });
-  // Deliberately no start handler, flag activation, readNow, restore, or writer.
+  window.addEventListener("pagehide", () => { startGeneration++; if (starting) closeFlags(); });
+  // Only refresh is public. No writer, retry, forced Resume, or replay API.
   window.LingoFlowProgressTrialUI = Object.freeze({ refresh });
 })();

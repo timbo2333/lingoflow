@@ -5393,6 +5393,101 @@
       checkpoint: { progress: result.progress, paragraphIndex: result.paragraphIndex } };
   }
 
+  // Pure trial-admission classification, NOT a permanent send permission.
+  function inspectProgressTrialStart(snapshot, attempts, local, fingerprint, requireObservation = true) {
+    const no = reason => ({ status: "blocked", reason });
+    const causal = progressCausal(), parent = causal.trustedParent(snapshot?.sidecar);
+    if (snapshot?.status !== "ready" || !Array.isArray(attempts) || local?.status !== "ready") return no("state-unavailable");
+    if (!parent || parent.lifecycle !== "active" || local.article.deletedAt ||
+        parent.contentFingerprint !== fingerprint || !snapshot.bootstrapSafe || snapshot.hasMutation ||
+        window.LingoFlowArticleSyncSize.validateArticleCloudSyncSize(local.article).status !== "valid") return no("parent-not-ready");
+    if (snapshot.hasConflict || attempts.some(item => item.status === "terminal")) return no("conflict");
+    if (attempts.some(item => !["succeeded", "superseded", "blocked_before_dispatch"].includes(item.status) ||
+        (item.status === "succeeded" && item.settlement.localCoverageAtSettlement === "unknown"))) return no("attempt-unresolved");
+    if (snapshot.record?.pending || snapshot.record?.quarantined) return no("local-action-unresolved");
+    const observation = causal.normalizeObservation(snapshot.observation);
+    if (snapshot.observationDiagnostic || (requireObservation && (!observation || observation.kind === "unknown" ||
+        (observation.kind === "revision" && (observation.parentReadingEpoch !== parent.readingEpoch ||
+          observation.contentFingerprint !== fingerprint))))) return no("cloud-unconfirmed");
+    const checkpoint = window.LingoFlowReadingResume.normalizeCheckpoint(local.article.reading?.resume);
+    const coverage = { status: "ready", articleId: local.article.id, scope: local.scope, fence: local.fence,
+      checkpoint, fingerprint, active: true };
+    const covered = attempts.some(item => item.status === "succeeded" &&
+      window.LingoFlowProgressCloudResult.evaluateCoverage({ attempt: { ...item, result: item.settlement.result },
+        desired: snapshot.record, observation, parent, local: coverage }) === "covered");
+    if (snapshot.record?.confirmed && !covered) {
+      const confirmed = snapshot.record.confirmed;
+      const candidate = causal.evaluate({ ...snapshot, scopeValid: true, transitionInactive: true,
+        fenceValid: sameProgressFact(local.fence, confirmed.fence), localFingerprint: fingerprint,
+        articleActive: true, cloudEligible: true });
+      return no(checkpoint && sameProgressFact(checkpoint, confirmed.checkpoint) &&
+        candidate.status === "ready" && fingerprint === confirmed.checkpoint.contentFingerprint
+        ? "unsynced-local-movement" : "unproven-local-action");
+    }
+    const pristine = local.article.reading?.resume == null && local.fence.action === null &&
+      local.fence.resumeRevision === 0 && local.article.reading.progress === 0 &&
+      local.article.reading.paragraphIndex === 0 && local.article.reading.updatedAt === null;
+    const proof = local.cloudRestore, prior = causal.normalizeObservation(proof?.observation);
+    const restored = checkpoint && proof?.ownerId === local.scope.ownerId && proof.bindingId === local.scope.bindingId &&
+      proof.scopeToken === local.scope.scopeToken && sameProgressFact(proof.fence, local.fence) &&
+      sameProgressFact(proof.checkpoint, checkpoint) && prior?.kind === "revision" && local.fence.action === null &&
+      prior.parentReadingEpoch === parent.readingEpoch && prior.contentFingerprint === fingerprint;
+    if (!pristine && !restored && !covered) return no("unproven-local-resume");
+    return { status: "ready" };
+  }
+
+  // SyncDB -> LibraryDB, matching the existing restore lock order. Both are
+  // short READONLY barriers. Activation is synchronous, writes only flags,
+  // and sends nothing. No cross-DB atomic write claim or reusable lease.
+  async function activateProgressTrial(ownerId, bindingId, articleId, expected, guard, activate) {
+    const no = reason => ({ status: "blocked", reason });
+    if (typeof guard !== "function" || typeof activate !== "function" || !evidenceScopeCurrent(ownerId, guard)) return no("scope-changed");
+    if (expected?.local?.article?.id !== articleId || expected.local.scope?.ownerId !== ownerId ||
+        expected.local.scope.bindingId !== bindingId || !isOpaqueString(expected.local.scope.scopeToken) ||
+        expected.local.fence?.articleId !== articleId || !isOpaqueString(expected.local.fence.lifecycleToken) ||
+        !Number.isSafeInteger(expected.local.fence.resumeRevision) || expected.local.fence.resumeRevision < 0) return no("scope-changed");
+    let holding = true, lost = false, timer;
+    const lease = () => holding && !lost && evidenceScopeCurrent(ownerId, guard);
+    try {
+      const result = await runTransaction([CONTROL_STORE, PROGRESS_DESIRED_STORE, PROGRESS_OBSERVATIONS_STORE,
+        PROGRESS_ATTEMPTS_STORE, ARTICLE_SIDECAR_STORE, ARTICLE_OUTBOX_STORE], "readonly", async tx => {
+        const control = tx.objectStore(CONTROL_STORE);
+        tx.addEventListener("abort", () => { lost = true; });
+        tx.addEventListener("error", () => { lost = true; });
+        tx.addEventListener("complete", () => { if (holding) lost = true; });
+        timer = setTimeout(() => { lost = true; try { tx.abort(); } catch { /* already complete */ } }, 250);
+        const keep = () => {
+          if (!holding || lost) return;
+          const request = control.get(BINDING_KEY);
+          request.onsuccess = () => {
+            if (!holding) return;
+            if (!lease() || request.result?.ownerId !== ownerId || request.result.bindingId !== bindingId) {
+              lost = true; try { tx.abort(); } catch { /* already complete */ } return;
+            }
+            keep();
+          };
+        };
+        keep();
+        try {
+          const snapshot = await readProgressCausalSnapshot(tx, ownerId, bindingId, articleId);
+          const attempts = await requestResult(tx.objectStore(PROGRESS_ATTEMPTS_STORE).index("byScope")
+            .getAll(progressAttemptScope(ownerId, bindingId, articleId)));
+          if (!lease() || attempts.some(item => !validProgressCloudAttempt(item, ownerId, bindingId, articleId)) ||
+              !sameProgressFact(snapshot, expected.snapshot) || !sameProgressFact(attempts, expected.attempts)) return no("state-changed");
+          const check = inspectProgressTrialStart(snapshot, attempts, expected.local, expected.fingerprint);
+          if (check.status !== "ready") return check;
+          const armed = await window.LingoFlowArticleLibrary.withProgressTrialState(expected.local, lease, () => {
+            if (!lease()) return no("scope-changed");
+            return activate();
+          });
+          return lease() ? armed : no("scope-changed");
+        } finally { holding = false; clearTimeout(timer); }
+      }, guard);
+      return evidenceScopeCurrent(ownerId, guard) ? result : no("scope-changed");
+    } catch { return no("state-changed"); }
+    finally { holding = false; clearTimeout(timer); }
+  }
+
   // Restore is a LOCAL write, never a movement. Serialize SyncDB authorities
   // behind a short readonly barrier until LibraryDB's guarded CAS commits.
   // No network, nested SyncDB transaction, or cross-DB atomicity is assumed.
@@ -5826,6 +5921,8 @@
     recordArticleServerContextConfirmation,
     discardArticleServerContextObservation,
     getProgressCausalSnapshot,
+    inspectProgressTrialStart,
+    activateProgressTrial,
     restoreProgressResume,
     prepareProgressMovement,
     getProgressDesired,

@@ -3654,6 +3654,7 @@ const myArticleOperations = new Set();
 let readingProgressSaveTimer = null;
 let readingProgressUIFrame = null;
 let readingProgressWriteQueue = Promise.resolve(null);
+let readingProgressWritesPending = 0;
 let readingProgressRetryDelay = 2000;
 let readingPositionRenderToken = 0;
 let readerOpenGeneration = 0;
@@ -4593,6 +4594,7 @@ function queueReadingProgressWrite(articleId, furthestSnapshot, resumeSnapshot, 
     );
   }
 
+  readingProgressWritesPending++;
   readingProgressWriteQueue = readingProgressWriteQueue
     .then(async () => {
       const library = window.LingoFlowArticleLibrary;
@@ -4651,10 +4653,26 @@ function queueReadingProgressWrite(articleId, furthestSnapshot, resumeSnapshot, 
         readingProgressRetryDelay = Math.min(readingProgressRetryDelay * 2, 30000);
       }
       return null;
-    });
+    }).finally(() => { readingProgressWritesPending--; });
 
   return readingProgressWriteQueue;
 }
+
+// Read-only cancellation token for trial activation, never a save/send API.
+// Include queued writes whose dirty flag was already cleared by flush().
+window.LingoFlowProgressReaderState = Object.freeze({ capture() {
+  const session = readingProgressSession, movement = readerMovementGeneration;
+  const render = readingPositionRenderToken, open = readerOpenGeneration;
+  const layout = session?.resumeLayoutGeneration;
+  const clean = () => readingProgressWritesPending === 0 &&
+    !readingProgressSession?.dirty && !readingProgressSession?.resumeDirty &&
+    !readingProgressSession?.resumeLayoutPending && !suppressReadingProgressSave &&
+    (!readingProgressSession || Boolean(readingProgressSession.resumeBaseline));
+  return Object.freeze({ status: clean() ? "ready" : "blocked",
+    isCurrent: () => clean() && session === readingProgressSession &&
+      movement === readerMovementGeneration && render === readingPositionRenderToken &&
+      open === readerOpenGeneration && layout === readingProgressSession?.resumeLayoutGeneration });
+} });
 
 function flushReadingProgress() {
   cancelScheduledReadingSave();

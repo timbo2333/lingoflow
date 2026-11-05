@@ -896,7 +896,7 @@
         </div>
         <section id="progressTrialSection" class="settingsNestedSection" aria-labelledby="progressTrialTitle" hidden>
           <h3 id="progressTrialTitle">阅读进度云同步 · 内部试用</h3>
-          <p>仅本地开发版与专用测试账号可见。只查看本机记录，不主动联网查询；其他浏览器需分别暂停。</p>
+          <p>仅本地开发版与专用测试账号可见。查看状态使用本机缓存；开始试用时会核验云端进度。其他浏览器需分别暂停。</p>
           <div class="settingsInlineStatus" role="status" aria-live="polite">
             <strong id="progressTrialStatus">尚未检查</strong>
             <p id="progressTrialFlags"></p>
@@ -909,11 +909,14 @@
             <p id="progressTrialSafety"></p>
           </div>
           <div class="settingsButtons">
+            <label for="progressTrialArticleSelect" class="settingLabel">测试文章</label>
+            <select id="progressTrialArticleSelect" class="settingsSelect" aria-label="选择允许同步的测试文章"></select>
+            <button id="progressTrialChoose" class="secondary" type="button">使用这篇测试文章</button>
             <button id="progressTrialRefresh" class="secondary" type="button">查看本地状态</button>
             <button id="progressTrialPause" class="secondary" type="button">暂停同步</button>
-            <button id="progressTrialStart" type="button" disabled aria-describedby="progressTrialStartReason">开始试用（暂不可用）</button>
+            <button id="progressTrialStart" type="button" disabled aria-describedby="progressTrialStartReason">开始试用</button>
           </div>
-          <p id="progressTrialStartReason">启动前还需核验两个本地数据库及当前尚未保存的阅读动作；本界面暂不提供启动。请勿手动开启上传开关。</p>
+          <p id="progressTrialStartReason">开始前会核验当前账号、文章和阅读记录。不会强制覆盖已有位置或重发尚未确认的请求。</p>
           <p id="progressTrialFeedback" role="status" aria-live="polite"></p>
         </section>
       </section>

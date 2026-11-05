@@ -322,7 +322,7 @@ matching is ONLY for human identification here; production gating compares IDs:
 Review the exact returned ID before any separately authorized configuration or
 LIVE action. Merely obtaining/configuring an ID never drains existing desired.
 
-## Internal personal-trial settings (local display and pause only)
+## Internal personal-trial settings and explicit safe start
 
 Settings → Account and Sync contains a small Progress trial section, visible
 only to the existing dedicated test owner on HTTP localhost/127.0.0.1/[::1]
@@ -334,10 +334,61 @@ pending/confirmed/quarantined/attempt diagnostics. A retained empty desired
 record or succeeded covered attempt is not itself an unsynced action. The
 cache is not a real-time server statement; UNKNOWN is never absence.
 
-“开始试用” remains disabled with no activation handler. These advisory reads
-span two databases and do not include the Reader's unflushed movement; they
-cannot serve as a startup authority. No flag/allowlist is automatically enabled
-or configured, and existing sync protocols are unchanged.
+The status view remains advisory. “开始试用” is now an explicit, coalesced
+button operation, available only with local Web Locks support. Web Locks
+serialize concurrent trial starts; they do NOT replace DB or sending fences.
+The user may choose ONE exact Article ID from the current workspace's local
+articles while all flags are off. Selection never starts synchronization.
+
+Startup requires all flags off, a ready Auth/Article context, trusted parent,
+LibraryDB scope/fence, and a read-only Reader cancellation token that includes
+dirty and queued-but-uncommitted saves. It captures initial local evidence,
+then performs a fresh normal Inventory/Pull through a dedicated instance of
+the existing read coordinator. This explicit guarded read works with all four
+flags still OFF; errors/UNKNOWN are not absence. No lifecycle is installed on
+that instance. Auth generation, binding, whitelist, parent, Reader action or
+local-state changes during the read invalidate startup.
+
+Provisional arming uses the existing restore ordering: a bounded (250ms)
+readonly SyncDB barrier, then a readonly LibraryDB transaction comparing the
+original Article/Resume/fence/scope/restore proof. Both remain held through the
+synchronous flag writes, but those writes do NOT grant transport access. The
+repository retains its generation guard through both transaction completions.
+The caller rejects even a provisional `started` result if its captured scope
+was invalidated, then re-reads binding, local context, SyncDB facts and attempts
+before the final synchronous permission grant. A lost/aborted barrier refuses activation. This
+is a narrow local configuration cut, NOT a cross-database atomic write or
+permission to send later without the existing full dispatch checks.
+
+Pending/quarantined/UNKNOWN/conflicted records block. Confirmed is not assumed
+successful: exact local/causal evidence distinguishes an unsynced movement
+(requires a separate future confirmation flow) from unknown provenance. Both
+remain blocked and untouched. A proven covered, retained confirmed record is
+allowed but NOT replayed or cleared. Pristine, proven cloud-restored, or exactly
+acknowledged local Resume can start; legacy/imported/unproven Resume cannot.
+
+`lingoflow_progress_trial_start_pending` is a durable managed-trial guard.
+A raw token means pending; `active:<token>` still requires THIS Document's
+private, non-transferable transport permit. `blocked:<token>` denies writes.
+Both the entry and final HTTP boundary use this check. All flags are written
+and read back (Upload last) while the token is pending and the permit inactive.
+Only after repository completion and caller postflight succeed is the token
+marked active and its permit granted, without another await. The permit is
+bound to exact Article/owner and captured Auth/workspace/parent generation;
+genuine subsequent reading is allowed, not generation changes.
+
+Auth changes and pause revoke the private permit BEFORE attempting any flag
+rollback. Revocation cannot be reversed by a stale success result or four ON
+flags. If storage rollback fails, a surviving pending/active/blocked token
+requires a live matching permit that no other/new Document possesses. The
+failed current Document is denied independently of storage success. Pause
+removes the token only after confirming all flags are zero. A reload/new
+Document must explicitly recheck/start again; it cannot inherit write access
+from persisted flags. This is an intentional fail-closed trial restriction,
+not automatic resumption. Startup emits no movement
+event and sends no Progress CREATE/UPDATE: only subsequent genuinely saved
+reading movements reach the unchanged scheduler, CAS, and settlement gates.
+No experiments are enabled on load, and no old attempt is retried by startup.
 
 An explicit “暂停同步” sets Upload, CREATE, Restore, Read to `"0"`, verifies
 them, stops the existing scheduler and cancels in-flight Progress reading.
