@@ -327,8 +327,19 @@ LIVE action. Merely obtaining/configuring an ID never drains existing desired.
 Settings → Account and Sync contains a small Progress trial section, visible
 only to the existing dedicated test owner on HTTP localhost/127.0.0.1/[::1]
 port 4173. This visibility rule is not server authorization. Opening it or
-choosing “查看本地状态” uses only readonly repository/LibraryDB APIs (no scope
-initialization), never Auth session APIs, HTTP, restore, or upload. It displays
+choosing “查看本地状态” never calls Auth session APIs, HTTP, restore, or upload.
+With all four flags OFF, a current authenticated owner, matching active Article
+runtime/binding/generations can initialize a missing LibraryDB `workspace` row.
+The existing SyncDB → LibraryDB barrier order holds binding/desired/attempt
+authorities readonly until the metadata transaction completes (250 ms bound).
+Existing valid scopes are unchanged; mismatched/malformed scopes and workspace
+transitions fail closed. A missing scope with retained desired/attempt records
+or fence actions also fails closed rather than inventing new provenance.
+This initialization never changes Articles, Resume, Fence, Desired, Attempt,
+flags or allowlist, and is not a start/send permission. The selector retains
+its owner/scope/fence/active/size checks. Local-only target diagnostics report
+whitelisted statuses and error classes without content, tokens or raw errors.
+The view displays
 the existing exact-ID allowlist, four flags, compatible cached Observation and
 pending/confirmed/quarantined/attempt diagnostics. A retained empty desired
 record or succeeded covered attempt is not itself an unsynced action. The

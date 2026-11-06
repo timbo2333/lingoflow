@@ -602,6 +602,66 @@
     });
   }
 
+  // The same workspace record used by real movements, initialized independently
+  // of any Article/Resume/Fence. The caller holds the SyncDB binding barrier.
+  async function initializeProgressWorkspace(owner, guard, { allowCreate = false } = {}) {
+    const no = reason => ({ status: "blocked", reason });
+    const opaque = value => typeof value === "string" && value.trim() === value && Boolean(value);
+    const current = () => !accountSwitchWriteBlocked &&
+      window.LingoFlowSupabaseAuth?.getState()?.status === "authenticated" &&
+      window.LingoFlowSupabaseAuth.getState().user?.id === owner?.ownerId && typeof guard === "function" && guard() === true;
+    if (!opaque(owner?.ownerId) || !opaque(owner?.bindingId) || !current()) return no("scope-changed");
+    const db = await openDatabase();
+    if (!current()) return no("scope-changed");
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([PROGRESS_CONTROL_STORE, PROGRESS_FENCE_STORE], "readwrite");
+      const control = tx.objectStore(PROGRESS_CONTROL_STORE);
+      let result = no("scope-changed"), workError;
+      const abort = () => { try { tx.abort(); } catch { /* already complete */ } };
+      const check = () => { try { if (!current()) abort(); } catch { abort(); } };
+      tx.addEventListener("success", check, true);
+      const unsubscribe = guard.subscribe?.(check);
+      const transition = control.get(WORKSPACE_TRANSITION_KEY);
+      transition.onsuccess = () => {
+        if (!current()) { abort(); return; }
+        if (transition.result !== undefined) { result = no("workspace-transition"); return; }
+        const request = control.get("workspace");
+        request.onsuccess = () => {
+          try {
+            if (!current()) { abort(); return; }
+            const scope = request.result;
+            if (scope !== undefined) {
+              if (!isPlainObject(scope) || Object.keys(scope).length !== 4 || scope.key !== "workspace" ||
+                  ![scope.ownerId, scope.bindingId, scope.scopeToken].every(opaque)) {
+                result = no("scope-invalid"); return;
+              }
+              result = scope.ownerId === owner.ownerId && scope.bindingId === owner.bindingId
+                ? { status: "ready", initialized: false } : no("scope-mismatch");
+              return;
+            }
+            if (!allowCreate) { result = no("local-action-unresolved"); return; }
+            const fences = tx.objectStore(PROGRESS_FENCE_STORE).getAll();
+            fences.onsuccess = () => {
+              try {
+                if (!current()) { abort(); return; }
+                if (fences.result.some(fence => !isPlainObject(fence) || fence.action !== null)) {
+                  result = no("unproven-local-action"); return;
+                }
+                control.add({ key: "workspace", ownerId: owner.ownerId, bindingId: owner.bindingId,
+                  scopeToken: newFenceToken() });
+                result = { status: "ready", initialized: true };
+              } catch (error) { workError = error; abort(); }
+            };
+          } catch (error) { workError = error; abort(); }
+        };
+      };
+      tx.oncomplete = () => { unsubscribe?.(); resolve(current() ? result : no("scope-changed")); };
+      tx.onerror = tx.onabort = () => {
+        unsubscribe?.(); reject(workError || tx.error || new Error("Progress workspace initialization aborted"));
+      };
+    });
+  }
+
   // Short readonly barrier used ONLY for explicit trial activation. It compares
   // the original full local evidence; the callback must be synchronous, no IO.
   async function withProgressTrialState(expected, guard, activate) {
@@ -1093,6 +1153,7 @@
     updateArticle,
     updateArticleReading,
     getProgressContext,
+    initializeProgressWorkspace,
     withProgressTrialState,
     commitReadingResumeIfCurrent,
     commitArticleSyncProjection,

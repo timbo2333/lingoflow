@@ -5436,6 +5436,58 @@
     return { status: "ready" };
   }
 
+  // Match the existing SyncDB -> LibraryDB lock order. Hold the actual binding
+  // readonly until the LibraryDB metadata-only transaction completes. This is
+  // a short initialization barrier, never a reusable upload/start permission.
+  async function initializeProgressWorkspace(ownerId, bindingId, guard) {
+    const no = reason => ({ status: "blocked", reason });
+    if (![ownerId, bindingId].every(isOpaqueString) || typeof guard !== "function" ||
+        !evidenceScopeCurrent(ownerId, guard)) return no("scope-changed");
+    let holding = true, lost = false, timer;
+    const subscribers = new Set();
+    const invalidate = () => { lost = true; for (const notify of [...subscribers]) notify(); };
+    const lease = () => holding && !lost && evidenceScopeCurrent(ownerId, guard);
+    lease.subscribe = notify => {
+      subscribers.add(notify);
+      const unsubscribe = guard.subscribe?.(notify);
+      return () => { subscribers.delete(notify); unsubscribe?.(); };
+    };
+    try {
+      const result = await runTransaction([CONTROL_STORE, PROGRESS_DESIRED_STORE, PROGRESS_ATTEMPTS_STORE], "readonly", async tx => {
+        const control = tx.objectStore(CONTROL_STORE);
+        const abort = () => { invalidate(); try { tx.abort(); } catch { /* already complete */ } };
+        tx.addEventListener("abort", invalidate);
+        tx.addEventListener("error", invalidate);
+        tx.addEventListener("complete", () => { if (holding) invalidate(); });
+        timer = setTimeout(abort, 250);
+        const keep = () => {
+          if (!holding || lost) return;
+          const request = control.get(BINDING_KEY);
+          request.onsuccess = () => {
+            if (!holding) return;
+            if (!lease() || request.result?.ownerId !== ownerId || request.result.bindingId !== bindingId) { abort(); return; }
+            keep();
+          };
+        };
+        keep();
+        try {
+          const binding = await requireBinding(control, ownerId, bindingId);
+          if (!lease() || binding.status !== "ready") return no("scope-changed");
+          const range = IDBKeyRange.bound([ownerId, bindingId, ""], [ownerId, bindingId, "\uffff"]);
+          const [desired, attempts] = await Promise.all([
+            requestResult(tx.objectStore(PROGRESS_DESIRED_STORE).count(range)),
+            requestResult(tx.objectStore(PROGRESS_ATTEMPTS_STORE).index("byOwnerBinding").count([ownerId, bindingId]))
+          ]);
+          const local = await window.LingoFlowArticleLibrary.initializeProgressWorkspace({ ownerId, bindingId }, lease,
+            { allowCreate: desired === 0 && attempts === 0 });
+          return lease() ? local : no("scope-changed");
+        } finally { holding = false; clearTimeout(timer); }
+      }, guard);
+      return evidenceScopeCurrent(ownerId, guard) ? result : no("scope-changed");
+    } catch { return no("workspace-unavailable"); }
+    finally { holding = false; clearTimeout(timer); }
+  }
+
   // SyncDB -> LibraryDB, matching the existing restore lock order. Both are
   // short READONLY barriers. Activation is synchronous, writes only flags,
   // and sends nothing. No cross-DB atomic write claim or reusable lease.
@@ -5922,6 +5974,7 @@
     discardArticleServerContextObservation,
     getProgressCausalSnapshot,
     inspectProgressTrialStart,
+    initializeProgressWorkspace,
     activateProgressTrial,
     restoreProgressResume,
     prepareProgressMovement,

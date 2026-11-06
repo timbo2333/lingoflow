@@ -716,6 +716,208 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     await expect(page.locator("#progressTrialArticleId")).toHaveText("");
   });
 
+  test("Progress auto: workspace initialization makes a fresh Article selectable with only metadata added", async ({ page }) => {
+    const before = await page.evaluate(async () => {
+      localStorage.removeItem(LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY);
+      return { data: await h.snapshot(), progress: await h.lib.snapshotProgressState(), storage: { ...localStorage },
+        context: (await h.lib.getProgressContext(h.article.id, h.owner, { initialize: false })).status };
+    });
+    expect(before.context).toBe("scope-missing"); expect(before.progress.scope).toBeNull();
+    await page.click("#homeSettingsButton");
+    await expect(page.locator("#progressTrialChoiceDiagnostic")).toContainText('"workspaceInitialization":"created"');
+    const after = await page.evaluate(async () => ({ data: await h.snapshot(), progress: await h.lib.snapshotProgressState(),
+      storage: { ...localStorage }, context: (await h.lib.getProgressContext(h.article.id, h.owner, { initialize: false })).status,
+      chosen: [...document.getElementById("progressTrialArticleSelect").options].some(option => option.value === h.article.id),
+      pushes: h.pushCalls, reads: h.readCalls }));
+    expect(after.data).toEqual(before.data); expect(after.storage).toEqual(before.storage);
+    expect(after.progress.fences).toEqual(before.progress.fences);
+    expect(after.progress.scope).toMatchObject({ key: "workspace", ownerId: await page.evaluate(() => h.owner.ownerId),
+      bindingId: "product-read-binding" });
+    expect(after.context).toBe("ready"); expect(after.chosen).toBe(true);
+    expect(after.pushes).toEqual([]); expect(after.reads).toEqual([]);
+  });
+
+  test("Progress auto: workspace initialization is idempotent and preserves existing real movement", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      await h.movement(0.35);
+      const before = { data: await h.snapshot(), progress: await h.lib.snapshotProgressState() };
+      const captured = await h.flow.captureCloudResponseContext(h.owner.ownerId, h.owner.bindingId, () => true);
+      const results = await Promise.all([1, 2].map(() => h.repo.initializeProgressWorkspace(h.owner.ownerId, h.owner.bindingId, captured.guard)));
+      return { before, after: { data: await h.snapshot(), progress: await h.lib.snapshotProgressState() }, results,
+        pushes: h.pushCalls, reads: h.readCalls };
+    });
+    expect(result.results).toEqual([{ status: "ready", initialized: false }, { status: "ready", initialized: false }]);
+    expect(result.after).toEqual(result.before); expect(result.pushes).toEqual([]); expect(result.reads).toEqual([]);
+  });
+
+  for (const change of ["owner", "binding", "generation", "same owner reauth", "switching", "transition", "different scope", "malformed scope", "orphan desired", "orphan attempt", "orphan fence"]) {
+    test(`Progress auto: workspace initialization rejects ${change} and preserves all records`, async ({ page }) => {
+      const result = await page.evaluate(async change => {
+        const context = LingoFlowArticleSyncApp.getResolutionContext();
+        const captured = await h.flow.captureCloudResponseContext(h.owner.ownerId, h.owner.bindingId,
+          () => LingoFlowArticleSyncApp.isResolutionContextCurrent(context));
+        if (change === "owner") h.authState.ownerId = "another-owner";
+        if (change === "binding") await h.raw("control", tx => tx.objectStore("control").put({ key: "workspace-binding", ...h.owner, bindingId: "changed" }));
+        if (change === "generation") h.articleGeneration++;
+        if (change === "same owner reauth") h.authEvent();
+        if (change === "switching") h.lib.setAccountSwitchWriteBlocked(true);
+        if (change === "orphan desired") await h.raw("progressDesired", tx => tx.objectStore("progressDesired").put({ ...h.owner, articleId: h.article.id }));
+        if (change === "orphan attempt") await h.raw("progressCloudAttempts", tx => tx.objectStore("progressCloudAttempts").put({ ...h.owner, articleId: h.article.id, attemptId: "preserve" }));
+        if (change === "orphan fence") {
+          const db = await h.lib.openDatabase();
+          await new Promise(resolve => {
+            const tx = db.transaction("progressFences", "readwrite"), store = tx.objectStore("progressFences");
+            const request = store.get(h.article.id);
+            request.onsuccess = () => store.put({ ...request.result, action: { actionId: "preserve" } });
+            tx.oncomplete = resolve;
+          });
+        }
+        if (["transition", "different scope", "malformed scope"].includes(change)) {
+          const db = await h.lib.openDatabase();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction("progressControl", "readwrite");
+            tx.objectStore("progressControl").put(change === "transition" ? { key: "workspace-transition" }
+              : change === "malformed scope" ? { key: "workspace", ...h.owner }
+                : { key: "workspace", ownerId: "another-owner", bindingId: "other", scopeToken: "preserve" });
+            tx.oncomplete = resolve; tx.onabort = () => reject(tx.error);
+          });
+        }
+        const before = { data: await h.snapshot(), progress: await h.lib.snapshotProgressState() };
+        const initialized = await h.repo.initializeProgressWorkspace(h.owner.ownerId, h.owner.bindingId, captured.guard);
+        return { before, after: { data: await h.snapshot(), progress: await h.lib.snapshotProgressState() }, initialized, pushes: h.pushCalls };
+      }, change);
+      expect(result.initialized.status).toBe("blocked"); expect(result.after).toEqual(result.before);
+      expect(result.pushes).toEqual([]);
+    });
+  }
+
+  for (const change of ["generation", "same owner reauth", "account", "lost binding barrier"]) {
+    test(`Progress auto: workspace initialization rolls back a queued metadata add on ${change}`, async ({ page }) => {
+      const result = await page.evaluate(async change => {
+        const context = LingoFlowArticleSyncApp.getResolutionContext();
+        const captured = await h.flow.captureCloudResponseContext(h.owner.ownerId, h.owner.bindingId,
+          () => LingoFlowArticleSyncApp.isResolutionContextCurrent(context));
+        const db = await h.repo.openDatabase(), transaction = db.transaction.bind(db);
+        let barrier, injected = 0;
+        db.transaction = (stores, mode, ...args) => {
+          const tx = transaction(stores, mode, ...args);
+          if (mode === "readonly" && stores.length === 3 && stores.includes("progressDesired")) barrier = tx;
+          return tx;
+        };
+        const add = IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add = function(value, ...args) {
+          const request = add.call(this, value, ...args);
+          if (this.name === "progressControl" && value.key === "workspace") {
+            injected++;
+            if (change === "generation") h.articleGeneration++;
+            if (change === "same owner reauth") h.authEvent();
+            if (change === "account") h.authEvent("authenticated", "another-owner");
+            if (change === "lost binding barrier") barrier.abort();
+          }
+          return request;
+        };
+        const before = { data: await h.snapshot(), progress: await h.lib.snapshotProgressState() };
+        const initialized = await h.repo.initializeProgressWorkspace(h.owner.ownerId, h.owner.bindingId, captured.guard);
+        return { before, after: { data: await h.snapshot(), progress: await h.lib.snapshotProgressState() }, initialized, injected, pushes: h.pushCalls };
+      }, change);
+      expect(result.injected).toBe(1); expect(result.initialized.status).toBe("blocked");
+      expect(result.after).toEqual(result.before); expect(result.pushes).toEqual([]);
+    });
+  }
+
+  for (const dependency of ["repository", "library"]) {
+    test(`Progress auto: workspace initialization refuses a mixed runtime missing ${dependency} API`, async ({ page }) => {
+      const before = await page.evaluate(async dependency => {
+        if (dependency === "repository") window.LingoFlowSyncStateRepository = { ...h.repo, initializeProgressWorkspace: undefined };
+        else window.LingoFlowArticleLibrary = { ...h.lib, initializeProgressWorkspace: undefined };
+        return { data: await h.snapshot(), progress: await h.lib.snapshotProgressState(), storage: { ...localStorage } };
+      }, dependency);
+      await page.click("#homeSettingsButton");
+      await expect(page.locator("#progressTrialChoiceDiagnostic")).toContainText('"workspaceInitialization":"runtime-api-missing"');
+      expect(await page.evaluate(async () => ({ data: await h.snapshot(), progress: await h.lib.snapshotProgressState(), storage: { ...localStorage } })))
+        .toEqual(before);
+      expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+    });
+  }
+
+  test("Progress auto: workspace initialization failure and original size/fence filters remain blocking", async ({ page }) => {
+    await page.evaluate(() => {
+      window.LingoFlowArticleLibrary = { ...h.lib, initializeProgressWorkspace: async () => { throw new Error("mock unavailable"); } };
+    });
+    await page.click("#homeSettingsButton");
+    await expect(page.locator("#progressTrialChoiceDiagnostic")).toContainText('"workspaceInitialization":"workspace-unavailable"');
+    expect(await page.evaluate(() => h.lib.snapshotProgressState())).toMatchObject({ scope: null });
+    await page.evaluate(async () => {
+      window.LingoFlowArticleLibrary = h.lib;
+      const oversized = await h.lib.createArticle({ content: "a".repeat(1048577) });
+      const deleted = await h.lib.createArticle({ content: "Deleted Article" });
+      await h.lib.updateArticle(deleted.id, { deletedAt: new Date().toISOString() });
+      const db = await h.lib.openDatabase();
+      await new Promise(resolve => {
+        const tx = db.transaction("progressFences", "readwrite");
+        tx.objectStore("progressFences").delete(h.article.id); tx.oncomplete = resolve;
+      });
+      window.excludedArticles = [oversized.id, deleted.id, h.article.id];
+      await LingoFlowProgressTrialUI.refresh();
+    });
+    await expect(page.locator("#progressTrialChoiceDiagnostic")).toContainText('"stage":"complete"');
+    expect(await page.evaluate(() => ({ candidates: [...document.getElementById("progressTrialArticleSelect").options].filter(option => option.value).length,
+      pushes: h.pushCalls, reads: h.readCalls, storageFlags: ["read", "create", "upload", "restore"].map(name => localStorage.getItem(`lingoflow_progress_${name}_dev`)) })))
+      .toEqual({ candidates: 0, pushes: [], reads: [], storageFlags: [null, null, null, null] });
+  });
+
+  for (const status of ["ready", "scope-missing", "scope-mismatch", "fence-missing"]) {
+    test(`Progress auto: trial choice diagnostics report ${status} without changing selection or data`, async ({ page }) => {
+      const before = await page.evaluate(async status => {
+        await h.lib.getProgressContext(h.article.id, h.owner);
+        const target = { ...h.article, id: "article:1f7ee709-a520-4ff5-9391-89e3c3d4436a" };
+        if (status !== "ready") Object.defineProperty(target, "content", { get() { throw new Error("diagnostics must not inspect content"); } });
+        window.choiceReads = [];
+        window.LingoFlowArticleLibrary = { ...h.lib, listArticles: async () => [target],
+          getProgressContext: async (id, owner, options) => {
+            if (id !== target.id) return h.lib.getProgressContext(id, owner, options);
+            choiceReads.push({ id, ownerMatched: owner.ownerId === h.owner.ownerId, options });
+            return status === "ready" ? { status, article: target } : { status };
+          } };
+        return { snapshot: await h.snapshot(), storage: { ...localStorage } };
+      }, status);
+      await page.click("#homeSettingsButton");
+      await expect(page.locator("#progressTrialChoiceDiagnostic")).toContainText('"stage":"complete"');
+      const after = await page.evaluate(async () => ({ snapshot: await h.snapshot(), storage: { ...localStorage },
+        diagnostic: JSON.parse(document.getElementById("progressTrialChoiceDiagnostic").textContent.split("：")[1]),
+        count: [...document.getElementById("progressTrialArticleSelect").options].filter(option => option.value).length,
+        reads: choiceReads, pushes: h.pushCalls, cloudReads: h.readCalls }));
+      expect(after.snapshot).toEqual(before.snapshot); expect(after.storage).toEqual(before.storage);
+      expect(after.diagnostic).toMatchObject({ localRecord: "present", ownerMatched: true, context: status,
+        included: status === "ready", listUpdated: true, finalScopeMatched: true, exception: "none",
+        size: status === "ready" ? "valid" : "not-checked" });
+      expect(after.count).toBe(status === "ready" ? 1 : 0);
+      expect(after.reads).toEqual([{ id: "article:1f7ee709-a520-4ff5-9391-89e3c3d4436a", ownerMatched: true,
+        options: { initialize: false } }]);
+      expect(after.pushes).toEqual([]); expect(after.cloudReads).toEqual([]);
+    });
+  }
+
+  test("Progress auto: trial choice diagnostics redact exceptions and keep loading failures fail-closed", async ({ page }) => {
+    const before = await page.evaluate(async () => {
+      window.LingoFlowArticleLibrary = { ...h.lib,
+        listArticles: async () => [{ id: "article:1f7ee709-a520-4ff5-9391-89e3c3d4436a" }],
+        getProgressContext: async () => { throw new TypeError("secret-marker raw response and stack must stay private"); } };
+      return { snapshot: await h.snapshot(), storage: { ...localStorage } };
+    });
+    await page.click("#homeSettingsButton");
+    await expect(page.locator("#progressTrialChoiceDiagnostic")).toContainText('"exception":"TypeError"');
+    const after = await page.evaluate(async () => ({ snapshot: await h.snapshot(), storage: { ...localStorage },
+      diagnostic: document.getElementById("progressTrialChoiceDiagnostic").textContent,
+      count: [...document.getElementById("progressTrialArticleSelect").options].filter(option => option.value).length,
+      pushes: h.pushCalls, cloudReads: h.readCalls }));
+    expect(after.snapshot).toEqual(before.snapshot); expect(after.storage).toEqual(before.storage);
+    expect(after.diagnostic).toContain('"stage":"progress-context-read"');
+    expect(after.diagnostic).toContain('"listUpdated":false');
+    expect(after.diagnostic).not.toContain("secret-marker"); expect(after.diagnostic).not.toContain("stack");
+    expect(after.count).toBe(0); expect(after.pushes).toEqual([]); expect(after.cloudReads).toEqual([]);
+  });
+
   test("Progress auto: trial stays hidden on non-local or non-development origins", async () => {
     const vm = require("node:vm"), fs = require("node:fs");
     const source = fs.readFileSync(require("node:path").join(__dirname, "../js/progress-sync-trial-ui.js"), "utf8");

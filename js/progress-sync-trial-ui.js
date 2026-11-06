@@ -42,37 +42,125 @@
       "progressTrialCloud", "progressTrialSafety", "progressTrialFeedback"]) text(id, "");
   }
 
-  async function loadChoices(epoch) {
-    const select = element("progressTrialArticleSelect");
-    element("progressTrialChoose").disabled = Boolean(starting) || !off();
-    const repo = window.LingoFlowSyncStateRepository, lib = window.LingoFlowArticleLibrary;
-    const ownerId = window.LingoFlowSupabaseAuth.getState().user.id;
-    const binding = await repo.getWorkspaceBinding();
-    if (binding.status !== "ready" || binding.binding.ownerId !== ownerId) return;
-    const owner = { ownerId, bindingId: binding.binding.bindingId };
-    const choices = [];
-    for (const article of await lib.listArticles()) {
-      const local = await lib.getProgressContext(article.id, owner, { initialize: false });
-      if (local.status === "ready" && !local.article.deletedAt &&
-          window.LingoFlowArticleSyncSize.validateArticleCloudSyncSize(local.article).status === "valid") {
-        choices.push(new Option(`${local.article.title || "未命名文章"} · ${article.id.slice(-8)}`, article.id));
+  // Temporary local-owner diagnostics only. Reuse the selector's existing reads;
+  // never inspect content, credentials, scope tokens, or raw exception messages.
+  const diagnosticArticleId = "article:1f7ee709-a520-4ff5-9391-89e3c3d4436a";
+  function reportChoices(epoch, detail) {
+    try {
+      if (epoch !== generation || !visible()) return;
+      let output = element("progressTrialChoiceDiagnostic");
+      if (!output) {
+        output = document.createElement("p");
+        output.id = "progressTrialChoiceDiagnostic";
+        element("progressTrialArticleSelect").insertAdjacentElement("afterend", output);
       }
-    }
-    const final = await repo.getWorkspaceBinding();
-    if (epoch !== generation || !visible() || final.status !== "ready" ||
-        final.binding.ownerId !== ownerId || final.binding.bindingId !== owner.bindingId) return;
-    const selected = select.value;
-    select.replaceChildren(new Option("请选择测试文章", ""), ...choices);
-    select.value = choices.some(option => option.value === selected) ? selected
-      : localStorage.getItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY) || "";
+      output.textContent = `本地文章筛选诊断：${JSON.stringify(detail)}`;
+    } catch { /* Diagnostics must not affect selection or safety checks. */ }
   }
 
-  // Advisory local reads only. These separate DB snapshots are NOT a send lease
-  // or permission to enable upload. In particular, no Reader dirty state is lost
-  // or inferred away merely because durable pending/confirmed are absent.
+  async function loadChoices(epoch) {
+    const diagnostic = { stage: "binding-read", binding: "not-checked", ownerMatched: null,
+      localRecord: "not-checked", context: "not-checked", workspace: "not-checked",
+      fence: "not-checked", active: null, size: "not-checked", included: false,
+      candidateCount: null, listUpdated: false, finalScopeMatched: null, workspaceInitialization: "not-requested",
+      operationOnTarget: null, exception: "none" };
+    try {
+      const select = element("progressTrialArticleSelect");
+      element("progressTrialChoose").disabled = Boolean(starting) || !off();
+      const repo = window.LingoFlowSyncStateRepository, lib = window.LingoFlowArticleLibrary;
+      const ownerId = window.LingoFlowSupabaseAuth.getState().user.id;
+      const binding = await repo.getWorkspaceBinding();
+      diagnostic.binding = ["ready", "missing", "failed"].includes(binding.status) ? binding.status : "unavailable";
+      diagnostic.ownerMatched = binding.status === "ready" ? binding.binding.ownerId === ownerId : null;
+      if (binding.status !== "ready" || binding.binding.ownerId !== ownerId) return;
+      const owner = { ownerId, bindingId: binding.binding.bindingId };
+      // Opening settings can prepare missing LOCAL metadata, never a movement
+      // or a start permit. The same runtime generations and binding barrier
+      // used by Progress reject account switches and stale asynchronous work.
+      const app = window.LingoFlowArticleSyncApp, context = app?.getResolutionContext();
+      const current = () => epoch === generation && visible() && off() && !starting &&
+        app?.getState().status === "active" && context?.status === "ready" &&
+        Number.isSafeInteger(context.generation) && context.owner?.ownerId === ownerId &&
+        context.owner?.bindingId === owner.bindingId && app.isResolutionContextCurrent(context);
+      if (current()) {
+        diagnostic.stage = "initialization-api-check";
+        diagnostic.initializationAPIs = {
+          capture: typeof window.LingoFlowProgressLocalDesired?.captureCloudResponseContext === "function",
+          repository: typeof repo.initializeProgressWorkspace === "function",
+          library: typeof lib.initializeProgressWorkspace === "function"
+        };
+        if (!Object.values(diagnostic.initializationAPIs).every(Boolean)) {
+          diagnostic.workspaceInitialization = "runtime-api-missing"; return;
+        }
+        diagnostic.stage = "runtime-context-capture";
+        const captured = await window.LingoFlowProgressLocalDesired.captureCloudResponseContext(ownerId, owner.bindingId, current);
+        if (!captured?.guard?.()) { diagnostic.workspaceInitialization = "scope-changed"; return; }
+        diagnostic.stage = "workspace-initialization";
+        const initialized = await repo.initializeProgressWorkspace(ownerId, owner.bindingId, captured.guard);
+        diagnostic.workspaceInitialization = initialized.status === "ready" ? initialized.initialized ? "created" : "existing"
+          : ["scope-changed", "workspace-transition", "scope-invalid", "scope-mismatch", "workspace-unavailable",
+            "local-action-unresolved", "unproven-local-action"].includes(initialized.reason)
+            ? initialized.reason : "blocked";
+        if (!captured.guard() || initialized.status !== "ready") return;
+      }
+      const choices = [];
+      diagnostic.stage = "articles-read";
+      const articles = await lib.listArticles();
+      diagnostic.localRecord = articles.some(article => article.id === diagnosticArticleId) ? "present" : "absent";
+      for (const article of articles) {
+        diagnostic.stage = "progress-context-read";
+        const target = article.id === diagnosticArticleId;
+        diagnostic.operationOnTarget = target;
+        const local = await lib.getProgressContext(article.id, owner, { initialize: false });
+        if (target) {
+          diagnostic.context = ["ready", "scope-missing", "scope-mismatch", "workspace-transition", "missing", "fence-missing"]
+            .includes(local.status) ? local.status : "unavailable";
+          diagnostic.workspace = ["ready", "missing", "fence-missing"].includes(local.status) ? "ready"
+            : local.status === "scope-missing" ? "missing" : local.status === "scope-mismatch" ? "mismatch"
+              : local.status === "workspace-transition" ? "transition" : "unknown";
+          diagnostic.fence = local.status === "ready" ? "ready" : local.status === "fence-missing" ? "missing" : "not-checked";
+          diagnostic.active = local.status === "ready" ? !local.article.deletedAt : null;
+        }
+        if (local.status === "ready" && !local.article.deletedAt) {
+          diagnostic.stage = "size-check";
+          const size = window.LingoFlowArticleSyncSize.validateArticleCloudSyncSize(local.article);
+          if (target) diagnostic.size = size.status === "valid" ? "valid" : "rejected";
+          if (size.status === "valid") {
+            choices.push(new Option(`${local.article.title || "未命名文章"} · ${article.id.slice(-8)}`, article.id));
+            if (target) diagnostic.included = true;
+          }
+        }
+      }
+      diagnostic.stage = "binding-recheck";
+      diagnostic.operationOnTarget = null;
+      diagnostic.candidateCount = choices.length;
+      const final = await repo.getWorkspaceBinding();
+      diagnostic.finalScopeMatched = epoch === generation && visible() && final.status === "ready" &&
+        final.binding.ownerId === ownerId && final.binding.bindingId === owner.bindingId;
+      if (epoch !== generation || !visible() || final.status !== "ready" ||
+          final.binding.ownerId !== ownerId || final.binding.bindingId !== owner.bindingId) return;
+      const selected = select.value;
+      diagnostic.stage = "list-update";
+      select.replaceChildren(new Option("请选择测试文章", ""), ...choices);
+      diagnostic.listUpdated = true;
+      diagnostic.stage = "selection-restore";
+      select.value = choices.some(option => option.value === selected) ? selected
+        : localStorage.getItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY) || "";
+      diagnostic.stage = "complete";
+    } catch (error) {
+      diagnostic.exception = ["Error", "TypeError", "ReferenceError", "SecurityError", "InvalidStateError", "AbortError", "NotFoundError"]
+        .includes(error?.name) ? error.name : "unexpected-error";
+      throw error; // Preserve the original failure behavior; report only safe metadata.
+    } finally { reportChoices(epoch, diagnostic); }
+  }
+
+  // Advisory state reads; the selector may initialize missing workspace metadata
+  // through its guarded local transaction. Neither grants a send/start lease or
+  // infers away Reader dirty state or durable pending/confirmed actions.
   async function refresh() {
     const epoch = ++generation, panel = element("progressTrialSection");
     panel.hidden = !visible();
+    element("progressTrialChoiceDiagnostic")?.remove?.();
     clear();
     element("progressTrialStart").disabled = panel.hidden || Boolean(starting) || !navigator.locks?.request;
     if (panel.hidden) { element("progressTrialArticleSelect").replaceChildren?.(); return; }
