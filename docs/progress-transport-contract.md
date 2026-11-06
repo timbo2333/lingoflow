@@ -345,6 +345,22 @@ pending/confirmed/quarantined/attempt diagnostics. A retained empty desired
 record or succeeded covered attempt is not itself an unsynced action. The
 cache is not a real-time server statement; UNKNOWN is never absence.
 
+“检查同步状态” is a separate, explicit read while all four flags remain OFF
+and no managed-start marker exists. It reuses the production Inventory/Pull
+reader, validators and completed scan, but never publishes Observation or any
+other persistent fact. Local Resume/Fence, desired, attempts, binding and Reader
+dirty/generation state are read before/after HTTP; changed or unprovable facts
+produce UNKNOWN. The result contains only in-memory position/action summaries
+and check time, not records, content or credentials. Completed settlement and
+retained covered confirmed records are distinct from unsynced real movements;
+UNKNOWN/conflict/pending actions remain untouched. Fresh absence requires the
+entire validated inventory and catch-up and cannot contradict known history.
+Failures never reuse a cached checkpoint as this query's result. Later settings
+refreshes label prior results as historical; scope changes cancel/discard them.
+This button does not initialize workspace metadata, restore Reader, prepare,
+settle/replay, enable flags, grant/revoke a permit, or change the exact allowlist.
+Start stays unavailable during a check and always performs its own revalidation.
+
 The status view remains advisory. “开始试用” is now an explicit, coalesced
 button operation, available only with local Web Locks support. Web Locks
 serialize concurrent trial starts; they do NOT replace DB or sending fences.

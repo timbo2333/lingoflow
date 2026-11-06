@@ -716,6 +716,203 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     await expect(page.locator("#progressTrialArticleId")).toHaveText("");
   });
 
+  async function openStatusCheck(page, setup = null) {
+    await page.evaluate(async () => {
+      await h.lib.getProgressContext(h.article.id, h.owner);
+      h.statusFacts = async () => ({ data: await h.snapshot(), progress: await h.lib.snapshotProgressState(),
+        storage: { ...localStorage }, readState: LingoFlowProgressReadApp.getState() });
+    });
+    if (setup) await page.evaluate(setup);
+    await page.click("#homeSettingsButton");
+    await expect(page.locator("#progressTrialChoiceDiagnostic")).toContainText('"stage":"complete"');
+    await page.evaluate(() => {
+      h.checkWrites = [];
+      for (const name of ["put", "add", "delete", "clear"]) {
+        const original = IDBObjectStore.prototype[name];
+        IDBObjectStore.prototype[name] = function(...args) { h.checkWrites.push(this.name); return original.apply(this, args); };
+      }
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) { h.checkWrites.push("storage"); return set.call(this, key, value); };
+    });
+    return page.evaluate(() => h.statusFacts());
+  }
+
+  for (const kind of ["cloud-only", "absent", "matching settled", "matching retained"]) {
+    test(`Progress auto: trial status check ${kind} is fresh and strictly read-only with all flags OFF`, async ({ page }) => {
+      await page.evaluate(async kind => {
+        if (kind.startsWith("matching")) {
+          await h.repo.recordProgressRemoteObservation(...h.args, { kind: "revision", revision: "revision:10", cursor: "cursor:10",
+            parentReadingEpoch: h.epoch, contentFingerprint: h.fp, checkpoint: { progress: 0.2, paragraphIndex: 2 } });
+          const attempt = await h.sent(0.3, 3);
+          const desired = (await h.repo.getProgressDesired(...h.args)).record;
+          await h.repo.settleProgressCloudResult(...h.args, attempt.attemptId, h.success(attempt));
+          if (kind === "matching retained") await h.raw("progressDesired", tx => tx.objectStore("progressDesired").put(desired));
+          h.serverProgress = h.readRow({ revision: "revision:11", cursor: "cursor:11", progress: 0.3, paragraphIndex: 3 });
+        } else h.serverProgress = kind === "absent" ? null : h.readRow({ revision: "revision:5", progress: 0.284313, paragraphIndex: 6 });
+      }, kind);
+      const before = await openStatusCheck(page);
+      await page.click("#progressTrialCheck");
+      await expect(page.locator("#progressTrialCheckSummary")).toHaveText(kind === "cloud-only" ? "云端已有位置，本机尚无恢复位置"
+        : kind === "absent" ? "本次查询确认云端暂无进度" : "本地与本次云端位置一致");
+      await expect(page.locator("#progressTrialCheckCloud")).toContainText(kind === "cloud-only" ? "28.43% · 第 7 段 · 版本 5"
+        : kind === "absent" ? "明确没有记录" : "30% · 第 4 段 · 版本 11");
+      if (kind === "matching retained") await expect(page.locator("#progressTrialCheckActions")).toContainText("已验证结算，不会重发");
+      expect(await page.evaluate(() => h.statusFacts())).toEqual(before);
+      expect(await page.evaluate(() => ({ writes: h.checkWrites, pushes: h.pushCalls, calls: h.readCalls.length })))
+        .toEqual({ writes: [], pushes: [], calls: 2 });
+      await expect(page.locator("#progressTrialCheckTime")).not.toContainText("尚未完成");
+      await expect(page.locator("#progressTrialStart")).toBeEnabled();
+      if (kind === "cloud-only") {
+        await page.click("#progressTrialRefresh");
+        await expect(page.locator("#progressTrialCheckCloud")).toContainText("历史查询，不代表当前");
+        expect(await page.evaluate(() => h.readCalls.length)).toBe(2);
+      }
+    });
+  }
+
+  for (const failure of ["http", "malformed", "partial", "contradictory absence"]) {
+    test(`Progress auto: trial status check ${failure} never uses cached progress or manufactures absence`, async ({ page }) => {
+      const before = await openStatusCheck(page, async () => {
+        await h.repo.recordProgressRemoteObservation(...h.args, { kind: "revision", revision: "revision:5", cursor: "cursor:10",
+          parentReadingEpoch: h.epoch, contentFingerprint: h.fp, checkpoint: { progress: 0.284313, paragraphIndex: 6 } });
+      });
+      await page.evaluate(failure => {
+        let count = 0;
+        h.reply = () => {
+          count++;
+          if (failure === "contradictory absence") return h.response(count === 1 ? h.inventory([]) : h.pull());
+          if (failure === "malformed") return h.response({ status: "ready", rows: [] });
+          if (failure === "partial" && count === 1) return h.response(h.inventory([h.readRow()], { hasMore: true }));
+          return h.response({}, 503);
+        };
+      }, failure);
+      await page.click("#progressTrialCheck");
+      await expect(page.locator("#progressTrialCheckSummary")).toHaveText("无法确认同步状态，请保持暂停");
+      await expect(page.locator("#progressTrialCheckCloud")).toContainText("无法确认；不使用历史缓存代替");
+      await expect(page.locator("#progressTrialCheckCloud")).not.toContainText("28.43%");
+      expect(await page.evaluate(() => h.statusFacts())).toEqual(before);
+      expect(await page.evaluate(() => h.checkWrites)).toEqual([]);
+      expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+      expect(await page.evaluate(() => h.readCalls.length)).toBe(["partial", "contradictory absence"].includes(failure) ? 2 : 1);
+    });
+  }
+
+  for (const kind of ["desired", "UNKNOWN", "conflict", "reader busy"]) {
+    test(`Progress auto: trial status check exposes ${kind} without resolving or clearing it`, async ({ page }) => {
+      const before = await openStatusCheck(page);
+      await page.evaluate(async kind => {
+        h.serverProgress = h.readRow({ progress: 0.2, paragraphIndex: 2 });
+        if (kind === "desired") await h.movement(0.35);
+        if (kind === "UNKNOWN") {
+          await h.repo.recordProgressRemoteObservation(...h.args, { kind: "revision", revision: "revision:10", cursor: "cursor:10",
+            parentReadingEpoch: h.epoch, contentFingerprint: h.fp, checkpoint: { progress: 0.2, paragraphIndex: 2 } });
+          await h.sent(0.4);
+        }
+        if (kind === "conflict") await h.repo.captureArticleRuntimeIssue({ ...h.owner, articleId: h.article.id,
+          reason: "revision-conflict", remoteCursor: "cursor:1", remoteRevision: "revision:1", localProjection: null, remoteProjection: null });
+        if (kind === "reader busy") window.LingoFlowProgressReaderState = { capture: () => ({ status: "blocked", isCurrent: () => false }) };
+        h.checkWrites = [];
+      }, kind);
+      const expected = await page.evaluate(() => h.statusFacts());
+      await page.click("#progressTrialCheck");
+      await expect(page.locator("#progressTrialCheckSummary")).not.toContainText("正在只读检查");
+      if (kind === "reader busy") {
+        await expect(page.locator("#progressTrialCheckActions")).toHaveText("未完成上传动作：无法确认");
+        await expect(page.locator("#progressTrialCheckReason")).toContainText("尚未保存的位置");
+      } else await expect(page.locator("#progressTrialCheckActions")).toContainText(kind === "desired" ? "尚未上传的本地阅读位置"
+        : kind === "UNKNOWN" ? "上传结果未知" : "同步冲突");
+      expect(await page.evaluate(() => h.statusFacts())).toEqual(expected);
+      expect(await page.evaluate(() => h.checkWrites)).toEqual([]);
+      expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+      expect(before.storage.lingoflow_progress_upload_dev).toBeUndefined();
+    });
+  }
+
+  for (const change of ["same owner reauth", "account", "binding", "generation", "unflushed movement"]) {
+    test(`Progress auto: trial status check discards delayed results after ${change}`, async ({ page }) => {
+      await openStatusCheck(page, () => { h.serverProgress = h.readRow({ progress: 0.284313, paragraphIndex: 6 }); });
+      await page.evaluate(() => {
+        window.statusReaderCurrent = true;
+        window.LingoFlowProgressReaderState = { capture: () => ({ status: "ready", isCurrent: () => statusReaderCurrent }) };
+        const reply = h.reply;
+        let delayed = false;
+        h.reply = (...args) => {
+          if (delayed) return reply(...args);
+          delayed = true;
+          return new Promise(resolve => { window.releaseStatusCheck = () => resolve(reply(...args)); });
+        };
+      });
+      await page.click("#progressTrialCheck");
+      await expect.poll(() => page.evaluate(() => typeof releaseStatusCheck)).toBe("function");
+      const expected = await page.evaluate(async change => {
+        if (change === "same owner reauth") h.authEvent();
+        if (change === "account") h.authEvent("authenticated", "another-owner");
+        if (change === "binding") await h.raw("control", tx => tx.objectStore("control").put({ key: "workspace-binding", ...h.owner, bindingId: "changed" }));
+        if (change === "generation") h.articleGeneration++;
+        if (change === "unflushed movement") statusReaderCurrent = false;
+        h.checkWrites = [];
+        releaseStatusCheck();
+        return h.statusFacts();
+      }, change);
+      await expect(page.locator("#progressTrialCheckCloud")).not.toContainText("28.43%");
+      if (change !== "account") await expect(page.locator("#progressTrialCheckSummary")).toHaveText("无法确认同步状态，请保持暂停");
+      else await expect(page.locator("#progressTrialSection")).toBeHidden();
+      expect(await page.evaluate(() => h.statusFacts())).toEqual(expected);
+      expect(await page.evaluate(() => h.checkWrites)).toEqual([]); expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+    });
+  }
+
+  test("Progress auto: trial status check rejects scope loss during local hashing before HTTP", async ({ page }) => {
+    const before = await openStatusCheck(page);
+    const result = await page.evaluate(async () => {
+      const resume = LingoFlowReadingResume;
+      window.LingoFlowReadingResume = { ...resume, fingerprintContent: async content => {
+        const fingerprint = await resume.fingerprintContent(content);
+        h.authEvent("authenticated", "another-owner");
+        return fingerprint;
+      } };
+      const checked = await LingoFlowProgressReadApp.inspectForTrial(h.article.id);
+      return { checked, after: await h.statusFacts(), reads: h.readCalls, pushes: h.pushCalls, writes: h.checkWrites };
+    });
+    expect(result.checked.reason).toBe("scope-changed"); expect(result.checked.local).toBeUndefined();
+    expect(result.after).toEqual(before); expect(result.reads).toEqual([]); expect(result.pushes).toEqual([]); expect(result.writes).toEqual([]);
+  });
+
+  test("Progress auto: trial status check coalesces clicks, cannot start, and pause cancels without Push", async ({ page }) => {
+    await openStatusCheck(page);
+    await page.evaluate(() => {
+      const reply = h.reply;
+      h.reply = (...args) => new Promise(resolve => { window.releaseStatusCheck = () => resolve(reply(...args)); });
+      document.getElementById("progressTrialCheck").click();
+      document.getElementById("progressTrialCheck").click();
+      document.getElementById("progressTrialStart").click();
+    });
+    await expect.poll(() => page.evaluate(() => h.readCalls.length)).toBe(1);
+    await expect(page.locator("#progressTrialStart")).toBeDisabled();
+    await page.click("#progressTrialPause");
+    await page.evaluate(() => releaseStatusCheck());
+    await expect(page.locator("#progressTrialFeedback")).toContainText("四项实验功能已关闭");
+    expect(await page.evaluate(() => ["read", "create", "upload", "restore"].map(name => localStorage.getItem(`lingoflow_progress_${name}_dev`))))
+      .toEqual(["0", "0", "0", "0"]);
+    expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+  });
+
+  for (const state of ["managed marker", "flags ON"]) {
+    test(`Progress auto: trial status check cannot alter ${state} or its write permission`, async ({ page }) => {
+      await openStatusCheck(page);
+      const result = await page.evaluate(async state => {
+        if (state === "managed marker") localStorage.setItem(LingoFlowProgressSyncCloudService.constants.TRIAL_START_KEY, "preserve-marker");
+        else for (const name of ["read", "create", "upload", "restore"]) localStorage.setItem(`lingoflow_progress_${name}_dev`, "1");
+        const before = await h.statusFacts(); h.checkWrites = [];
+        const checked = await LingoFlowProgressReadApp.inspectForTrial(h.article.id);
+        return { before, after: await h.statusFacts(), checked, writes: h.checkWrites, pushes: h.pushCalls, reads: h.readCalls };
+      }, state);
+      expect(result.checked.status).toBe("unknown"); expect(result.checked.reason).toBe("check-not-available");
+      expect(result.after).toEqual(result.before); expect(result.writes).toEqual([]);
+      expect(result.pushes).toEqual([]); expect(result.reads).toEqual([]);
+    });
+  }
+
   test("Progress auto: workspace initialization makes a fresh Article selectable with only metadata added", async ({ page }) => {
     const before = await page.evaluate(async () => {
       localStorage.removeItem(LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY);

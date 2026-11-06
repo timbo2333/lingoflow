@@ -15,6 +15,7 @@
       auth.user?.id === window.LingoFlowProgressReadApp?.constants.TEST_OWNER;
   };
   let generation = 0, startGeneration = 0, pausedGeneration = -1, starting = null, trialReader = null;
+  let checking = null, checkGeneration = 0, lastCheck = null;
   const startKey = () => window.LingoFlowProgressSyncCloudService.constants.TRIAL_START_KEY;
   const off = () => flags().every(key => localStorage.getItem(key) !== "1");
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -66,7 +67,7 @@
       operationOnTarget: null, exception: "none" };
     try {
       const select = element("progressTrialArticleSelect");
-      element("progressTrialChoose").disabled = Boolean(starting) || !off();
+      element("progressTrialChoose").disabled = Boolean(starting || checking) || !off();
       const repo = window.LingoFlowSyncStateRepository, lib = window.LingoFlowArticleLibrary;
       const ownerId = window.LingoFlowSupabaseAuth.getState().user.id;
       const binding = await repo.getWorkspaceBinding();
@@ -160,14 +161,17 @@
   async function refresh() {
     const epoch = ++generation, panel = element("progressTrialSection");
     panel.hidden = !visible();
+    if (!checking && lastCheck?.checkedAt && lastCheck.status !== "checking") renderCheck({ ...lastCheck, historical: true });
     element("progressTrialChoiceDiagnostic")?.remove?.();
     clear();
-    element("progressTrialStart").disabled = panel.hidden || Boolean(starting) || !navigator.locks?.request;
+    element("progressTrialStart").disabled = panel.hidden || Boolean(starting || checking) || !navigator.locks?.request;
+    if (element("progressTrialCheck")) element("progressTrialCheck").disabled = true;
     if (panel.hidden) { element("progressTrialArticleSelect").replaceChildren?.(); return; }
     void loadChoices(epoch).catch(() => {});
     text("progressTrialStatus", "正在查看本地状态…");
     try {
       const values = flags().map(key => localStorage.getItem(key) === "1");
+      if (element("progressTrialCheck")) element("progressTrialCheck").disabled = Boolean(starting || checking) || values.some(Boolean);
       element("progressTrialStart").disabled ||= values.some(Boolean);
       text("progressTrialStartReason", values.some(Boolean)
         ? "重新开始前请先暂停。已发出的请求无法撤回；这里只查看本机缓存。"
@@ -260,6 +264,80 @@
         text("progressTrialCloud", "尚无法确认云端进度");
       }
     }
+  }
+
+  function checkControls() {
+    let idle = false;
+    try { idle = visible() && off() && !starting && !checking; } catch { /* pause must remain usable when storage fails */ }
+    element("progressTrialStart").disabled = !idle || !navigator.locks?.request;
+    element("progressTrialChoose").disabled = !idle;
+    if (element("progressTrialCheck")) element("progressTrialCheck").disabled = !idle;
+  }
+
+  function renderCheck(result) {
+    lastCheck = result;
+    element("progressTrialCheckResult").hidden = false;
+    const summaries = { checking: "正在只读检查；不会启动同步…", matching: "本地与本次云端位置一致",
+      absent: "本次查询确认云端暂无进度", "cloud-only": "云端已有位置，本机尚无恢复位置",
+      different: "本地与云端位置不同；本次未作更改", blocked: "存在需要处理的状态，请保持暂停",
+      unknown: "无法确认同步状态，请保持暂停" };
+    const position = value => `${Number((value.progress * 100).toFixed(2))}% · 第 ${value.paragraphIndex + 1} 段`;
+    text("progressTrialCheckSummary", `${result.historical ? "历史检查结果：" : ""}${summaries[result.status] || summaries.unknown}`);
+    text("progressTrialCheckLocal", `本地进度：${result.local?.kind === "resume" ? position(result.local)
+      : result.local?.kind === "none" ? "尚无本地保存的恢复位置" : "无法确认（包括尚未保存的阅读移动）"}`);
+    text("progressTrialCheckCloud", `${result.historical ? "云端进度（历史查询，不代表当前）" : "云端进度（本次查询）"}：${result.cloud?.kind === "revision"
+      ? `${position(result.cloud)} · 版本 ${result.cloud.revision.slice(9)}` : result.cloud?.kind === "absent" ? "明确没有记录" : "无法确认；不使用历史缓存代替"}`);
+    const actions = result.actions, notes = [];
+    if (actions) {
+      if (actions.pending) notes.push("有本地阅读动作尚未保存完成");
+      if (actions.quarantined) notes.push("有本地阅读动作待核查");
+      if (actions.confirmed === "unsynced") notes.push("有尚未上传的本地阅读位置");
+      if (actions.confirmed === "unconfirmed") notes.push("已有阅读动作是否同步尚无法确认");
+      if (actions.unknown) notes.push(`${actions.unknown} 条上传结果未知`);
+      if (actions.unresolved > actions.unknown) notes.push(`${actions.unresolved - actions.unknown} 条上传准备尚未完成`);
+      if (actions.conflicts) notes.push(`${actions.conflicts} 条同步冲突或被拒绝的操作`);
+      if (!notes.length) notes.push(actions.confirmed === "covered" ? "保留的阅读记录已验证结算，不会重发" : "检查时未发现已落盘的未完成动作");
+    }
+    text("progressTrialCheckActions", `未完成上传动作：${actions ? notes.join("；") : "无法确认"}`);
+    text("progressTrialCheckTime", result.checkedAt ? `${result.historical ? "上次检查时间" : "检查时间"}：${new Date(result.checkedAt).toLocaleString("zh-CN")}` : "检查时间：尚未完成");
+    const reasons = { "check-not-available": "请先保持四项实验功能关闭，并确认测试文章和账号。",
+      "reader-unconfirmed": "阅读器可能有尚未保存的位置，暂时无法确认；本次不会保存或清理它。",
+      "scope-changed": "账号、文章或阅读状态已变化，请重新检查。", "state-changed": "检查期间本地数据发生变化，请重新检查。",
+      "workspace-not-ready": "账号的本地数据空间或文章同步尚未就绪。", "local-state-unconfirmed": "本地阅读或同步记录无法确认。",
+      "parent-not-ready": "文章同步或内容核验尚未完成。", "parent-mismatch": "云端进度与当前文章内容不兼容。",
+      "inconsistent-cloud-result": "本次云端结果与已验证的历史记录不一致，不能据此判断进度。",
+      "read-timeout": "读取云端进度超时，无法确认；没有自动重试。", "invalid-read-response": "云端响应未通过校验，无法确认。",
+      "unsynced-local-movement": "本地有尚未上传的位置；本次不会上传、删除或覆盖。",
+      "local-base-unconfirmed": "本地阅读位置已保存，但与云端的衔接尚未确认，不能直接上传。",
+      "unproven-local-action": "已有阅读动作的来源或状态尚未确认。", "unproven-local-resume": "已有本地位置的来源尚未确认，不会覆盖。",
+      "local-action-unresolved": "存在尚未完成或待核查的本地阅读保存。", "attempt-unresolved": "有上传结果或准备尚未完成，不能直接启动。",
+      conflict: "存在同步冲突或被拒绝的操作，本次不会处理或覆盖。" };
+    text("progressTrialCheckReason", result.historical ? "这是上次检查的内存结果，请重新检查；它不是启动许可。"
+      : result.reason ? reasons[result.reason] || "本次检查未能取得可信结果，请保持暂停；没有自动重试。"
+      : result.status === "checking" ? "仅读取目标文章的本地状态和云端进度。" : "本次查询结果仅供查看，不是启动许可。");
+  }
+
+  function invalidateCheck() {
+    checkGeneration++;
+    const hadResult = checking || lastCheck;
+    checking?.abort(); checking = null;
+    if (hadResult) renderCheck({ status: "unknown", reason: "scope-changed" });
+    checkControls();
+  }
+
+  async function checkStatus() {
+    if (!visible() || starting || checking) return;
+    try { if (!off()) return; } catch { renderCheck({ status: "unknown", reason: "check-unavailable" }); return; }
+    const epoch = ++checkGeneration, controller = new AbortController();
+    checking = controller;
+    renderCheck({ status: "checking" }); checkControls();
+    const current = () => epoch === checkGeneration && !controller.signal.aborted && visible() && !starting;
+    try {
+      const articleId = localStorage.getItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY);
+      const result = await window.LingoFlowProgressReadApp.inspectForTrial(articleId, { isCurrent: current, signal: controller.signal });
+      if (current()) renderCheck(result);
+    } catch { if (current()) renderCheck({ status: "unknown", reason: "check-unavailable", checkedAt: new Date().toISOString() }); }
+    finally { if (checking === controller) checking = null; checkControls(); }
   }
 
   // Roll back flags only, never reading data. Keep the crash marker if storage
@@ -369,7 +447,8 @@
   }
 
   function start() {
-    if (starting || !visible()) return;
+    if (starting || checking || !visible()) return;
+    invalidateCheck();
     const epoch = ++startGeneration;
     element("progressTrialStart").disabled = true;
     text("progressTrialStatus", "正在检查启动条件…");
@@ -399,6 +478,7 @@
   }
 
   function pause() {
+    invalidateCheck();
     if (!visible()) return;
     startGeneration++;
     pausedGeneration = startGeneration;
@@ -412,14 +492,16 @@
   }
 
   element("progressTrialPause").addEventListener("click", pause);
+  element("progressTrialCheck")?.addEventListener("click", () => { void checkStatus(); });
   element("progressTrialStart").addEventListener("click", start);
   element("progressTrialChoose").addEventListener("click", async () => {
-    if (!visible() || starting) return;
+    if (!visible() || starting || checking) return;
     if (!off() || localStorage.getItem(startKey()) !== null) {
       text("progressTrialFeedback", messages["pause-required"]); return;
     }
     const select = element("progressTrialArticleSelect"), id = select.value;
     if (!id || ![...select.options].some(option => option.value === id)) return;
+    invalidateCheck();
     try {
       // This explicit choice changes ONE exact ID, never a title or pattern.
       localStorage.setItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY, id);
@@ -432,21 +514,23 @@
     if (!visible() || element("settingsModal").classList.contains("show")) void refresh();
   };
   window.addEventListener("lingoflow:auth-state", () => {
+    invalidateCheck();
     startGeneration++; trialReader?.stop();
     let managed = Boolean(starting);
     try { managed ||= localStorage.getItem(startKey()) !== null; } catch { managed = true; }
     if (managed) closeFlags();
     update();
   });
-  window.addEventListener("lingoflow:article-sync-status", update);
-  window.addEventListener("lingoflow:progress-movement-saved", update);
+  window.addEventListener("lingoflow:article-sync-status", () => { invalidateCheck(); update(); });
+  window.addEventListener("lingoflow:progress-movement-saved", () => { invalidateCheck(); update(); });
   window.addEventListener("storage", event => {
     if (event.storageArea !== localStorage || (event.key !== null &&
         ![...flags(), startKey(), window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY].includes(event.key))) return;
+    invalidateCheck();
     if (localStorage.getItem(flags()[2]) !== "1") window.LingoFlowProgressUploadApp.stop();
     update();
   });
-  window.addEventListener("pagehide", () => { startGeneration++; if (starting) closeFlags(); });
+  window.addEventListener("pagehide", () => { invalidateCheck(); startGeneration++; if (starting) closeFlags(); });
   // Only refresh is public. No writer, retry, forced Resume, or replay API.
   window.LingoFlowProgressTrialUI = Object.freeze({ refresh });
 })();
