@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./progress-strict-test");
 
 const projectErrors = new WeakMap();
 
@@ -151,15 +151,14 @@ test("Browser Back 离开 Reader 前保存阅读进度，Forward 后恢复", asy
   await page.setViewportSize({ width: 1024, height: 820 });
   const articleId = await startReading(page, "Progress through history", 70);
 
-  const snapshot = await page.evaluate(() => {
+  const delta = await page.evaluate(() => {
     const metrics = getArticleReadingMetrics();
-    window.scrollTo({
-      top: metrics.startY + metrics.scrollRange * 0.5,
-      behavior: "auto"
-    });
-    window.dispatchEvent(new Event("scroll"));
-    return calculateArticleReadingSnapshot();
+    return metrics.startY + metrics.scrollRange * 0.5 - scrollY;
   });
+  await page.mouse.move(600, 400);
+  await page.mouse.wheel(0, delta);
+  await expect.poll(() => page.evaluate(() => calculateArticleReadingSnapshot().progress)).toBeGreaterThan(0.4);
+  const snapshot = await page.evaluate(() => calculateArticleReadingSnapshot());
   expect(snapshot.progress).toBeGreaterThan(0.4);
 
   await page.goBack();

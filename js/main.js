@@ -3652,6 +3652,7 @@ let appNavigationRestoreQueue = Promise.resolve(false);
 const appNavigationBackResolvers = [];
 const myArticleOperations = new Set();
 let readingProgressSaveTimer = null;
+let readingInputIdleTimer = null;
 let readingProgressUIFrame = null;
 let readingProgressWriteQueue = Promise.resolve(null);
 let readingProgressWritesPending = 0;
@@ -4069,6 +4070,7 @@ function syncQuickReadingSetting(type, value) {
 }
 
 function openReadingSettings() {
+  cancelReadingInput();
   keepReaderHeaderVisible();
   closeReaderPopovers();
   applyReadingPreferences();
@@ -4448,6 +4450,7 @@ function cancelScheduledReadingSave() {
 }
 
 function initializeReadingProgressSession(article) {
+  cancelReadingInput();
   cancelScheduledReadingSave();
 
   if (!article?.id) {
@@ -4477,7 +4480,8 @@ function initializeReadingProgressSession(article) {
     resumeLayoutPending: false,
     resumeEnqueuedPosition: null,
     resumeCommittedPosition: null,
-    resumeDirty: false
+    resumeDirty: false,
+    readingInput: null
   };
 }
 
@@ -4510,6 +4514,7 @@ function observeReadingLayout(metrics, preserveMovementReference = false) {
   if (!metrics || !session?.resumeBaseline || suppressReadingProgressSave) return;
   const key = getReadingLayoutKey(metrics);
   if (key === session.resumeLayoutKey) return;
+  cancelReadingInput();
   session.resumeLayoutKey = key;
   session.resumeLayoutPending = true;
   const generation = ++session.resumeLayoutGeneration;
@@ -4532,17 +4537,66 @@ function observeReadingLayout(metrics, preserveMovementReference = false) {
   });
 }
 
+function cancelReadingInput() {
+  clearTimeout(readingInputIdleTimer);
+  readingInputIdleTimer = null;
+  if (readingProgressSession) readingProgressSession.readingInput = null;
+}
+
+function expireReadingInput(session, input) {
+  clearTimeout(readingInputIdleTimer);
+  // Native scrollend normally ends the gesture. This idle fallback also
+  // handles a key/wheel at a boundary and browsers without scrollend. Every
+  // real input/scroll renews it; there is no delay suppressing new user input.
+  if (input.held) return;
+  readingInputIdleTimer = setTimeout(() => {
+    if (readingProgressSession === session && session.readingInput === input) cancelReadingInput();
+  }, READING_PROGRESS_DEBOUNCE_MS);
+}
+
+function finishReadingInput(event) {
+  const session = readingProgressSession, input = session?.readingInput;
+  if (!input) return;
+  if (event.type === "scrollend") {
+    if (!input.held && (event.target === document || event.target === window)) cancelReadingInput();
+    return;
+  }
+  if ((event.type === "keyup" && input.kind === "keydown" && event.key === input.key) ||
+      (event.type.startsWith("touch") && input.kind === "touchmove") ||
+      (event.type.startsWith("pointer") && input.kind === "scrollbar" && event.pointerId === input.pointerId)) {
+    input.held = false;
+    expireReadingInput(session, input);
+  }
+}
+
 function allowReadingInputAfterLayout(event) {
+  const session = readingProgressSession;
+  if (event.isTrusted && event.type === "keydown" && event.key === "Escape") { cancelReadingInput(); return; }
+  if (!event.isTrusted || event.defaultPrevented || !session?.resumeBaseline || suppressReadingProgressSave ||
+      document.querySelector(".modalOverlay.show") ||
+      event.target?.closest?.("input, textarea, select, [contenteditable], .readerPopover[open]")) return;
+  if (event.type === "wheel" && (!event.deltaY || event.ctrlKey)) return;
+  if (event.type === "touchmove" && event.touches.length !== 1) return;
+  if (event.type === "click" && !event.target?.closest?.("#backToTop")) return;
+  if (event.type === "pointerdown" && session.readingInput?.kind === "autoscroll") {
+    cancelReadingInput(); return;
+  }
   if (event.type === "pointerdown" && !(event.button === 1 ||
-      (event.button === 0 && event.clientX >= document.documentElement.clientWidth))) return;
+      (event.button === 0 && event.clientX >= document.documentElement.clientWidth))) {
+    cancelReadingInput(); return;
+  }
   if (event.type === "keydown" &&
       (!["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key) ||
-       event.target?.closest?.("input, textarea, select, [contenteditable]"))) return;
-  const session = readingProgressSession;
-  if (!session?.resumeBaseline || suppressReadingProgressSave) return;
+       (event.key === " " && event.target?.closest?.("button, summary, [role=button]")))) return;
   const metrics = getArticleReadingMetrics();
+  if (!metrics) return;
   observeReadingLayout(metrics, true);
-  if (!metrics || !session.resumeLayoutPending) return;
+  const input = { kind: event.type === "pointerdown" ? event.button === 1 ? "autoscroll" : "scrollbar" : event.type,
+    held: ["pointerdown", "keydown", "touchmove"].includes(event.type), key: event.key, pointerId: event.pointerId };
+  session.readingInput = input;
+  cancelCloudResumeRestore();
+  expireReadingInput(session, input);
+  if (!session.resumeLayoutPending) return;
   // Passive wheel/touch may arrive AFTER compositor scrolling. Keep the last
   // layout comparison point instead of sampling an allegedly pre-input one.
   // Genuine input immediately ends the short layout wait; it creates no write
@@ -4552,6 +4606,7 @@ function allowReadingInputAfterLayout(event) {
 }
 
 function clearReadingProgressSession() {
+  cancelReadingInput();
   cancelScheduledReadingSave();
   readingProgressSession = null;
 }
@@ -4666,6 +4721,7 @@ window.LingoFlowProgressReaderState = Object.freeze({ capture() {
   const layout = session?.resumeLayoutGeneration;
   const clean = () => readingProgressWritesPending === 0 &&
     !readingProgressSession?.dirty && !readingProgressSession?.resumeDirty &&
+    !readingProgressSession?.readingInput &&
     !readingProgressSession?.resumeLayoutPending && !suppressReadingProgressSave &&
     (!readingProgressSession || Boolean(readingProgressSession.resumeBaseline));
   return Object.freeze({ status: clean() ? "ready" : "blocked",
@@ -4717,6 +4773,16 @@ function handleReadingScroll() {
     readingProgressSession.resumeMovementReference = { ...candidate };
     return;
   }
+  const session = readingProgressSession;
+  if (!session?.readingInput || document.querySelector(".modalOverlay.show")) {
+    // A new visual location is not a local reading action. Preserve any
+    // already dirty/enqueued real movement, including its historical furthest.
+    if (session?.resumeBaseline) session.resumeMovementReference = { ...candidate };
+    return;
+  }
+  expireReadingInput(session, session.readingInput);
+  const reference = session.resumeMovementReference;
+  if (reference?.progress === candidate.progress && reference.paragraphIndex === candidate.paragraphIndex) return;
   captureFarthestReadingSnapshot(candidate);
   captureResumeReadingSnapshot(candidate);
   scheduleReadingProgressSave();
@@ -4774,19 +4840,24 @@ document.addEventListener("keydown", event => {
 
 window.addEventListener("scroll", handleReadingScroll, { passive: true });
 window.addEventListener("resize", () => observeReadingLayout(getArticleReadingMetrics()));
-for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) {
+for (const type of ["wheel", "touchmove", "pointerdown", "keydown", "click"]) {
   window.addEventListener(type, allowReadingInputAfterLayout, { passive: true, capture: true });
+}
+for (const type of ["scrollend", "keyup", "touchend", "touchcancel", "pointerup", "pointercancel"]) {
+  window.addEventListener(type, finishReadingInput, { passive: true });
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") void flushReadingProgress();
+  if (document.visibilityState === "hidden") { cancelReadingInput(); void flushReadingProgress(); }
 });
 
 window.addEventListener("blur", () => {
+  cancelReadingInput();
   void flushReadingProgress();
 });
 
 window.addEventListener("pagehide", () => {
+  cancelReadingInput();
   void flushReadingProgress();
 });
 
@@ -5437,6 +5508,7 @@ function updateArticleFind() {
 }
 
 function focusArticleMatch() {
+  cancelReadingInput();
   articleMatches.forEach(w => w.classList.remove("findCurrent"));
   if (!articleMatches.length || articleMatchIndex < 0) return;
 
@@ -5581,6 +5653,7 @@ function focusModal(modal, initialFocus = null) {
 }
 
 function openModal(id, options = {}) {
+  cancelReadingInput();
   const modal = document.getElementById(id);
   if (!modal) return false;
   prepareModalCard(modal);
@@ -5607,6 +5680,7 @@ function finishModalClose(id, options = {}) {
   const modal = document.getElementById(id);
   if (!modal) return false;
   const wasOpen = modal.classList.contains("show");
+  if (wasOpen) cancelReadingInput();
   const focusState = modalFocusState.get(id);
   modal.classList.remove("show");
   modal.setAttribute("aria-hidden", "true");
@@ -7343,6 +7417,7 @@ function queueAppNavigationRestore(navigation, options = {}) {
 }
 
 function handleAppNavigationPopState(event) {
+  cancelReadingInput();
   cancelCloudResumeRestore();
   myArticlesHistoryNavigationPending = false;
   if (isReaderViewActive() && hasOpenTransientModal()) {
@@ -7498,6 +7573,7 @@ function waitForReadingLayout() {
 }
 
 async function restoreArticleReadingPosition(reading, renderToken) {
+  cancelReadingInput();
   await waitForReadingLayout();
   if (renderToken !== readingPositionRenderToken) return;
 
@@ -7957,6 +8033,7 @@ async function openMyArticles() {
 }
 
 async function openSavedArticle(articleId, options = {}) {
+  cancelReadingInput();
   if (!options.fromHistory && !confirmReplacingUnsavedDraft()) return false;
   const openGeneration = ++readerOpenGeneration;
   const renderGeneration = readingPositionRenderToken;
@@ -8128,6 +8205,7 @@ async function persistArticleDraft(text) {
 }
 
 async function renderArticleText(text, options = {}) {
+  cancelReadingInput();
   cancelCloudResumeRestore();
   const article = document.getElementById("article");
   const renderToken = ++readingPositionRenderToken;
@@ -8295,6 +8373,7 @@ function generateArticle() {
 }
 
 async function editArticle() {
+  cancelReadingInput();
   cancelCloudResumeRestore();
   await flushReadingProgress();
   readingPositionRenderToken += 1;
@@ -8318,6 +8397,7 @@ async function editArticle() {
 }
 
 async function startNewArticleDraft(source = { sourceType: "paste" }, options = {}) {
+  cancelReadingInput();
   cancelCloudResumeRestore();
   await flushReadingProgress();
   clearReadingProgressSession();

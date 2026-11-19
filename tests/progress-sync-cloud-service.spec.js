@@ -2549,10 +2549,12 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     await expect(page.locator("#readerLayout")).toHaveClass(/show/);
     await page.waitForTimeout(1000);
     expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
-    await page.evaluate(() => {
+    const delta = await page.evaluate(() => {
       const metrics = getArticleReadingMetrics();
-      window.scrollTo({ top: metrics.startY + metrics.scrollRange * 0.35, behavior: "auto" });
+      return metrics.startY + metrics.scrollRange * 0.35 - scrollY;
     });
+    await page.mouse.move(600, 400);
+    await page.mouse.wheel(0, delta);
     await expect.poll(() => page.evaluate(() => h.serverWrites), { timeout: 5000 }).toBe(1);
     await page.reload();
     expect(await page.evaluate(() => localStorage.getItem(LingoFlowProgressCreateApp.constants.AUTO_FLAG))).toBe("1");
@@ -2791,10 +2793,53 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     expect(opened.article.reading.resume.paragraphIndex).toBe(4); expect(opened.paragraph).toBe(4);
     expect(opened.baseline.paragraphIndex).toBe(4); expect(opened.calls).toEqual([]);
     expect(opened.state.records.progressDesired).toEqual([]); expect(opened.state.records.progressCloudAttempts).toEqual([]);
-    await page.evaluate(() => { const metrics = getArticleReadingMetrics();
-      window.scrollTo({ top: metrics.startY + metrics.scrollRange * 0.55, behavior: "auto" }); });
+    const delta = await page.evaluate(() => { const metrics = getArticleReadingMetrics();
+      return metrics.startY + metrics.scrollRange * 0.55 - scrollY; });
+    await page.mouse.move(600, 400);
+    await page.mouse.wheel(0, delta);
     await expect.poll(() => page.evaluate(() => h.serverWrites), { timeout: 5000 }).toBe(1);
     expect(await page.evaluate(() => h.pushCalls[0].args.p_mutation.expectedState)).toBe("revision");
+  });
+
+  test("Progress restore: UI open, passive scrolls, display panel and return navigation create zero upload echo", async ({ page }) => {
+    await page.evaluate(async () => {
+      await h.seedObservation(); h.enableWrite(); h.enableAuto(); h.startAuto();
+      h.readerFacts = async () => {
+        const local = await h.lib.getProgressContext(h.article.id, h.owner, { initialize: false, includeCloudRestore: true });
+        return { reading: local.article.reading, fence: local.fence, proof: local.cloudRestore,
+          desired: (await h.repo.getProgressDesired(...h.args)).record, attempts: await h.attempts() };
+      };
+    });
+    const articleId = await page.evaluate(() => h.article.id);
+    await page.locator("#myArticlesInputButton").click();
+    await page.locator(`.myArticleItem[data-article-id="${articleId}"]`).getByRole("button", { name: /打开文章/ }).click();
+    await expect.poll(() => page.evaluate(() => Boolean(readingProgressSession?.resumeBaseline))).toBe(true);
+    const before = await page.evaluate(() => h.readerFacts());
+    expect(before.reading.resume.paragraphIndex).toBe(4);
+    expect(before.reading.progress).toBe(0);
+    expect(before.proof.observation.revision).toBe("revision:1");
+    await page.waitForTimeout(900);
+    expect(await page.evaluate(() => h.readerFacts())).toEqual(before);
+    const indexing = await page.evaluate(() => ({
+      stored: getArticleParagraphIndex("Title\n\nFirst\n\nSecond\n\nThird", "Title\n\nFirst\n\nSecond\n\n".length),
+      marker: document.querySelector('#article .word[data-paragraph-index="4"]').textContent
+    }));
+    expect(indexing).toEqual({ stored: 6, marker: "Paragraph" });
+    for (const progress of [0.65, 0.12]) {
+      await page.evaluate(value => { const m = getArticleReadingMetrics();
+        window.scrollTo({ top: m.startY + value * m.scrollRange, behavior: "auto" }); }, progress);
+      await page.waitForTimeout(900);
+      expect(await page.evaluate(() => h.readerFacts())).toEqual(before);
+    }
+    await page.getByRole("button", { name: "打开阅读显示设置", exact: true }).click();
+    await page.getByRole("button", { name: "关闭阅读显示设置", exact: true }).click();
+    await page.waitForTimeout(900);
+    expect(await page.evaluate(() => h.readerFacts())).toEqual(before);
+    await page.getByRole("button", { name: "返回上一页", exact: true }).click();
+    await expect(page.locator("#myArticlesModal")).toHaveClass(/show/);
+    await page.waitForTimeout(900);
+    expect(await page.evaluate(() => h.readerFacts())).toEqual(before);
+    expect(await page.evaluate(() => ({ calls: h.pushCalls.length, writes: h.serverWrites }))).toEqual({ calls: 0, writes: 0 });
   });
 
   test("Progress restore: natural clamp and dock-like viewport changes have no movement or upload echo", async ({ page }) => {
@@ -2874,8 +2919,10 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     await expect(page.locator("#readerLayout")).toHaveClass(/show/);
     const opened = await page.evaluate(() => ({ paragraph: readingProgressSession.resumeBaseline.paragraphIndex, scrollY }));
     expect(opened.paragraph).toBe(8);
-    await page.evaluate(() => { const metrics = getArticleReadingMetrics();
-      window.scrollTo({ top: metrics.startY + metrics.scrollRange * 0.65, behavior: "auto" }); });
+    const delta = await page.evaluate(() => { const metrics = getArticleReadingMetrics();
+      return metrics.startY + metrics.scrollRange * 0.65 - scrollY; });
+    await page.mouse.move(600, 400);
+    await page.mouse.wheel(0, delta);
     await expect.poll(() => page.evaluate(async () => (await h.repo.getProgressDesired(...h.args)).record?.confirmed?.checkpoint.progress || 0)).toBeGreaterThan(0.55);
     if (outcome === "late") {
       await page.evaluate(() => { const release = h.releaseRead; h.reply = (rpc, args) => h.response(rpc.endsWith("inventory")

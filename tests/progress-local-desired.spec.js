@@ -1,6 +1,8 @@
 const { test, expect } = require("./progress-strict-test");
 
 const owner = { ownerId: "progress-owner", bindingId: "progress-binding" };
+// Exercise the actual native scrollbar, which headless Chromium hides by default.
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1"));
@@ -58,10 +60,12 @@ test("Reader restore alone creates no desired; real scroll creates one without A
     window.LingoFlowSyncStateRepository.getProgressDesired(
       binding.ownerId, binding.bindingId, articleId), { binding: owner, articleId });
   expect(before.record).toBeNull();
-  await page.evaluate(() => {
+  await page.mouse.move(600, 400);
+  const delta = await page.evaluate(() => {
     const metrics = getArticleReadingMetrics();
-    window.scrollTo({ top: metrics.startY + metrics.scrollRange * 0.42, behavior: "auto" });
+    return metrics.startY + metrics.scrollRange * 0.42 - scrollY;
   });
+  await page.mouse.wheel(0, delta);
   await expect.poll(async () => page.evaluate(async ({ binding, articleId }) => {
     const row = await window.LingoFlowSyncStateRepository.getProgressDesired(
       binding.ownerId, binding.bindingId, articleId);
@@ -137,6 +141,101 @@ test("Reader layout: natural viewport clamp after restore is not a movement", as
   expect(after.desired.record).toBeNull();
   expect(after.local.article.reading.resume).toEqual(before.local.article.reading.resume);
   expect(after.local.fence).toEqual(before.local.fence);
+});
+
+test("Reader passive: geometry-stable automatic and delayed restore scrolls preserve Resume, fence and furthest", async ({ page }) => {
+  const articleId = await openLayoutReader(page);
+  await page.waitForTimeout(850);
+  const before = await readLayoutReader(page, articleId);
+  expect(before.local.article.reading.progress).toBe(0);
+  expect(before.desired.record).toBeNull();
+  for (const progress of [0.7, 0.15]) {
+    await page.evaluate(value => {
+      const metrics = getArticleReadingMetrics();
+      window.scrollTo({ top: metrics.startY + metrics.scrollRange * value, behavior: "auto" });
+    }, progress);
+    await page.waitForTimeout(850);
+    const after = await readLayoutReader(page, articleId);
+    expect(after.local.article.reading).toEqual(before.local.article.reading);
+    expect(after.local.fence).toEqual(before.local.fence);
+    expect(after.desired.record).toBeNull();
+  }
+});
+
+test("Reader passive: a completed real wheel cannot authorize a later automatic scroll", async ({ page }) => {
+  const articleId = await openLayoutReader(page);
+  await page.mouse.move(600, 400);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(async () => (await readLayoutReader(page, articleId)).desired.record?.confirmed != null).toBe(true);
+  await expect.poll(() => page.evaluate(() => readingProgressSession.readingInput)).toBeNull();
+  const before = await readLayoutReader(page, articleId);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "auto" }));
+  await page.waitForTimeout(850);
+  const after = await readLayoutReader(page, articleId);
+  expect(after.local.article.reading).toEqual(before.local.article.reading);
+  expect(after.local.fence).toEqual(before.local.fence);
+  expect(after.desired.record).toEqual(before.desired.record);
+});
+
+test("Reader input: trusted back-to-top keeps backward Resume and historical furthest", async ({ page }) => {
+  const articleId = await openLayoutReader(page);
+  await page.mouse.move(600, 400);
+  await page.mouse.wheel(0, 900);
+  await expect.poll(async () => (await readLayoutReader(page, articleId)).desired.record?.confirmed != null).toBe(true);
+  const before = await readLayoutReader(page, articleId);
+  await expect(page.locator("#backToTop")).toHaveClass(/show/);
+  await page.locator("#backToTop").click();
+  await expect.poll(async () => (await readLayoutReader(page, articleId)).local.article.reading.resume.progress).toBeLessThan(0.1);
+  const after = await readLayoutReader(page, articleId);
+  expect(after.local.article.reading.progress).toBeGreaterThanOrEqual(before.local.article.reading.progress);
+});
+
+test("Reader input: PageDown with toolbar focus and backward Home still save", async ({ page }) => {
+  const articleId = await openLayoutReader(page);
+  await page.getByRole("button", { name: "打开阅读显示设置", exact: true }).focus();
+  await page.keyboard.press("PageDown");
+  await expect.poll(async () => (await readLayoutReader(page, articleId)).desired.record?.confirmed != null).toBe(true);
+  const before = await readLayoutReader(page, articleId);
+  await page.keyboard.press("Home");
+  await expect.poll(async () => (await readLayoutReader(page, articleId)).local.article.reading.resume.progress).toBeLessThan(0.1);
+  const after = await readLayoutReader(page, articleId);
+  expect(after.local.article.reading.progress).toBeGreaterThanOrEqual(before.local.article.reading.progress);
+});
+
+test("Reader input: native scrollbar dragging still saves a movement", async ({ page }) => {
+  await page.addStyleTag({ content: "html { overflow-y: scroll; } ::-webkit-scrollbar { width: 16px; }" });
+  const articleId = await openLayoutReader(page);
+  const position = await page.evaluate(() => {
+    const root = document.documentElement;
+    return { x: (innerWidth + root.clientWidth) / 2, gutter: innerWidth - root.clientWidth,
+      y: (scrollY + innerHeight / 2) * innerHeight / root.scrollHeight };
+  });
+  expect(position.gutter).toBeGreaterThan(0);
+  await page.mouse.move(position.x, position.y);
+  await page.mouse.down();
+  await page.mouse.move(position.x, position.y + 120, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await readLayoutReader(page, articleId)).desired.record?.confirmed != null).toBe(true);
+  await expect.poll(() => page.evaluate(() => readingProgressSession.readingInput)).toBeNull();
+});
+
+test.describe("Reader touch input", () => {
+  test.use({ hasTouch: true });
+  test("native touch scrolling still saves a real movement", async ({ page, context }) => {
+    const articleId = await openLayoutReader(page);
+    const before = await page.evaluate(() => calculateArticleReadingSnapshot().progress);
+    const input = await context.newCDPSession(page);
+    await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 600, y: 560 }] });
+    for (const y of [500, 440, 380, 320, 260]) {
+      await input.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 600, y }] });
+      await page.waitForTimeout(30);
+    }
+    await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await input.detach();
+    await expect.poll(async () => (await readLayoutReader(page, articleId)).desired.record?.confirmed != null).toBe(true);
+    const after = await readLayoutReader(page, articleId);
+    expect(after.local.article.reading.resume.progress).toBeGreaterThan(before);
+  });
 });
 
 test("Reader layout: resize does not discard a genuine movement waiting for debounce", async ({ page }) => {

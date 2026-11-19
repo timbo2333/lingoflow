@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./progress-strict-test");
 
 const projectErrors = new WeakMap();
 
@@ -154,15 +154,14 @@ function makeLongArticle(title, paragraphCount = 48) {
 }
 
 async function scrollArticleToProgress(page, progress) {
-  await page.evaluate(value => {
+  const delta = await page.evaluate(value => {
     const metrics = getArticleReadingMetrics();
     if (!metrics) throw new Error("Article reading metrics are unavailable.");
-    window.scrollTo({
-      top: metrics.startY + metrics.scrollRange * value,
-      behavior: "auto"
-    });
+    return Math.max(0, metrics.startY + metrics.scrollRange * value) - scrollY;
   }, progress);
-  await page.waitForTimeout(50);
+  await page.mouse.move(600, 400);
+  await page.mouse.wheel(0, delta);
+  await expect.poll(() => page.evaluate(() => getArticleReadingMetrics().progress)).toBeCloseTo(progress, 1);
 }
 
 async function uploadTxt(page, filename, content) {
@@ -972,7 +971,7 @@ test("回到顶部超过 debounce 后保留最远进度，但重开恢复最近�
     return articles.find(article => article.id === created.id).reading.progress;
   }, { timeout: 2500 }).toBeGreaterThan(0.55);
 
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "auto" }));
+  await scrollArticleToProgress(page, 0);
   await page.waitForTimeout(850);
 
   const [afterTop] = await getArticles(page);
