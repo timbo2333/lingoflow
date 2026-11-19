@@ -928,6 +928,16 @@
           </div>
           <p id="progressTrialStartReason">开始前会核验当前账号、文章和阅读记录。不会强制覆盖已有位置或重发尚未确认的请求。</p>
           <p id="progressTrialFeedback" role="status" aria-live="polite"></p>
+          <details id="progressReaderDiagnostics">
+            <summary>本地阅读验收诊断（仅读）</summary>
+            <p id="progressReaderVersion">Reader 运行版本尚未确认；旧页面需要重新加载。</p>
+            <p>仅比较指定文章的本地记录，不读取云端或修改数据。四项实验功能须关闭。基线仅保存在当前页面内存，重载或账号、文章变化后须重新记录。</p>
+            <div class="settingsButtons">
+              <button id="progressReaderBefore" class="secondary" type="button">记录测试前状态</button>
+              <button id="progressReaderAfter" class="secondary" type="button">比较测试后状态</button>
+            </div>
+            <pre id="progressReaderResult" role="status" aria-live="polite">尚未记录当前页面的测试基线。</pre>
+          </details>
         </section>
       </section>
 
@@ -1409,6 +1419,7 @@
 <script src="js/progress-sync-create-coordinator.js"></script>
 <script src="js/progress-sync-upload-coordinator.js"></script>
 <script src="js/progress-sync-restore-coordinator.js"></script>
+<script src="js/progress-sync-diagnostics.js"></script>
 <script src="js/progress-sync-trial-ui.js"></script>
 <script src="js/article-sync-conflict-service.js?v=article-runtime-a5-1"></script>
 <script src="js/article-sync-write-service.js?v=article-runtime-a4-2"></script>
@@ -1437,7 +1448,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=reader-typography-v1"></script>
+<script src="js/main.js?v=reader-passive-input-v1"></script>
 
 </body>
 </html>

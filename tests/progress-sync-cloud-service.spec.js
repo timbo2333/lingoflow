@@ -737,6 +737,183 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     return page.evaluate(() => h.statusFacts());
   }
 
+  async function openReaderDiagnostics(page, setup = null) {
+    const facts = await openStatusCheck(page, setup);
+    await page.getByText("本地阅读验收诊断（仅读）", { exact: true }).click();
+    await expect(page.locator("#progressReaderVersion")).toContainText("reader-passive-input-v1");
+    return facts;
+  }
+
+  test("Progress auto: reader diagnostics compare absent records without writes or HTTP", async ({ page }) => {
+    const before = await openReaderDiagnostics(page);
+    await page.click("#progressReaderBefore");
+    await expect(page.locator("#progressReaderResult")).toContainText("已记录测试前基线");
+    await expect(page.locator("#progressReaderResult")).toContainText("Resume：不存在");
+    await page.click("#progressReaderAfter");
+    await expect(page.locator("#progressReaderResult")).toContainText("已比较测试后状态");
+    const result = await page.evaluate(() => LingoFlowProgressDiagnostics.getView());
+    expect(result.items.map(item => item.comparison)).toEqual(Array(5).fill("unchanged"));
+    expect(await page.evaluate(() => h.statusFacts())).toEqual(before);
+    expect(await page.evaluate(() => ({ writes: h.checkWrites, reads: h.readCalls, pushes: h.pushCalls })))
+      .toEqual({ writes: [], reads: [], pushes: [] });
+  });
+
+  for (const failure of ["read failure", "missing database", "wrong database version", "aborted transaction", "old document"]) {
+    test(`Progress auto: reader diagnostics ${failure} is UNKNOWN and never initializes storage`, async ({ page }) => {
+      const before = await openReaderDiagnostics(page);
+      const result = await page.evaluate(async failure => {
+        const original = IDBDatabase.prototype.transaction, databases = indexedDB.databases, runtime = LingoFlowReaderRuntime;
+        if (failure === "read failure") IDBDatabase.prototype.transaction = function() { throw new Error("sensitive-error-must-not-appear"); };
+        if (failure === "missing database") indexedDB.databases = async () => [];
+        if (failure === "wrong database version") indexedDB.databases = async () => (await databases.call(indexedDB)).map(db => ({ ...db, version: db.version + 1 }));
+        if (failure === "aborted transaction") IDBDatabase.prototype.transaction = function(...args) {
+          const tx = original.apply(this, args); queueMicrotask(() => { try { tx.abort(); } catch {} }); return tx;
+        };
+        if (failure === "old document") window.LingoFlowReaderRuntime = undefined;
+        try { return await LingoFlowProgressDiagnostics.recordBefore(h.article.id); }
+        finally { IDBDatabase.prototype.transaction = original; indexedDB.databases = databases; window.LingoFlowReaderRuntime = runtime; }
+      }, failure);
+      expect(result.status).toBe("unknown");
+      expect(result.hasBaseline).toBe(false);
+      expect(result.items.every(item => item.comparison === "unknown")).toBe(true);
+      expect(JSON.stringify(result)).not.toContain("sensitive-error");
+      expect(await page.evaluate(() => h.statusFacts())).toEqual(before);
+      expect(await page.evaluate(() => h.checkWrites)).toEqual([]);
+    });
+  }
+
+  test("Progress auto: reader diagnostics display old runtime warning and disable capture", async ({ page }) => {
+    await openReaderDiagnostics(page);
+    await page.evaluate(async () => {
+      window.LingoFlowReaderRuntime = undefined;
+      await LingoFlowProgressTrialUI.refresh();
+    });
+    await expect(page.locator("#progressReaderVersion")).toContainText("请重新加载");
+    await expect(page.locator("#progressReaderBefore")).toBeDisabled();
+  });
+
+  test("Progress auto: reader diagnostics classify time metadata separately from positions", async ({ page }) => {
+    await openReaderDiagnostics(page, async () => h.lib.updateArticleReading(h.article.id, { updatedAt: "2026-10-01T00:00:00Z" }));
+    await page.click("#progressReaderBefore");
+    await expect(page.locator("#progressReaderResult")).toContainText("已记录测试前基线");
+    await page.evaluate(async () => { await h.lib.updateArticleReading(h.article.id, { updatedAt: "2026-10-02T00:00:00Z" }); h.checkWrites = []; });
+    await page.click("#progressReaderAfter");
+    await expect(page.locator("#progressReaderResult")).toContainText("Furthest：仅时间元数据变化");
+    expect(await page.evaluate(() => h.checkWrites)).toEqual([]);
+  });
+
+  for (const change of ["account", "article", "document", "generation"]) {
+    test(`Progress auto: reader diagnostics invalidate baseline after ${change}`, async ({ page }) => {
+      await openReaderDiagnostics(page);
+      await page.click("#progressReaderBefore");
+      await expect(page.locator("#progressReaderResult")).toContainText("已记录测试前基线");
+      if (change === "document") {
+        await page.reload();
+        expect(await page.evaluate(() => LingoFlowProgressDiagnostics.getView().hasBaseline)).toBe(false);
+      } else if (change === "article") {
+        await page.locator("#progressTrialArticleSelect").selectOption(await page.evaluate(() => h.article.id));
+        await page.click("#progressTrialChoose"); // Explicit selection invalidates even the same ID.
+        expect(await page.evaluate(() => LingoFlowProgressDiagnostics.getView().hasBaseline)).toBe(false);
+      } else {
+        await page.evaluate(change => {
+          if (change === "account") { h.authEvent("authenticated", "another-owner"); h.authEvent(); }
+          else h.articleGeneration++;
+        }, change);
+        expect(await page.evaluate(() => LingoFlowProgressDiagnostics.getView().hasBaseline)).toBe(false);
+      }
+    });
+  }
+
+  test("Progress auto: reader diagnostics baseline survives passive UI navigation and sees real reading changes", async ({ page }) => {
+    await openReaderDiagnostics(page, async () => h.repo.recordProgressRemoteObservation(...h.args, {
+      kind: "revision", revision: "revision:10", cursor: "cursor:10", parentReadingEpoch: h.epoch,
+      contentFingerprint: h.fp, checkpoint: { progress: 0.2, paragraphIndex: 2 }
+    }));
+    await page.click("#progressReaderBefore");
+    await expect(page.locator("#progressReaderResult")).toContainText("已记录测试前基线");
+    const id = await page.evaluate(() => h.article.id);
+    await page.getByRole("button", { name: "关闭设置", exact: true }).click();
+    await page.click("#myArticlesInputButton");
+    await page.locator(`.myArticleItem[data-article-id="${id}"]`).getByRole("button", { name: /打开文章/ }).click();
+    await page.waitForTimeout(900);
+    const passive = await page.evaluate(() => LingoFlowProgressDiagnostics.compareAfter(h.article.id));
+    expect(passive.items.map(item => item.comparison)).toEqual(Array(5).fill("unchanged"));
+    await page.mouse.move(600, 400);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => page.evaluate(async () => (await h.repo.getProgressDesired(...h.args)).record?.confirmed != null)).toBe(true);
+    await page.getByRole("button", { name: "返回上一页", exact: true }).click();
+    await page.getByRole("button", { name: "关闭我的文章", exact: true }).click();
+    await page.click("#homeSettingsButton");
+    await page.evaluate(() => { h.checkWrites = []; });
+    await page.click("#progressReaderAfter");
+    await expect(page.locator("#progressReaderResult")).toContainText("已比较测试后状态");
+    const result = await page.evaluate(() => LingoFlowProgressDiagnostics.getView());
+    expect(result.items.map(item => item.comparison)).toEqual(["changed", "changed", "changed", "changed", "unchanged"]);
+    expect(await page.evaluate(() => ({ writes: h.checkWrites, pushes: h.pushCalls }))).toEqual({ writes: [], pushes: [] });
+  });
+
+  test("Progress auto: reader diagnostics use only readonly transactions and never call initializing APIs", async ({ page }) => {
+    await openReaderDiagnostics(page);
+    const result = await page.evaluate(async () => {
+      const transaction = IDBDatabase.prototype.transaction;
+      const modes = [];
+      IDBDatabase.prototype.transaction = function(stores, mode, ...rest) { modes.push(mode); return transaction.call(this, stores, mode, ...rest); };
+      const forbidden = () => { throw new Error("diagnostic called an initializer"); };
+      window.LingoFlowArticleLibrary = { ...h.lib, getProgressContext: forbidden, openDatabase: forbidden };
+      window.LingoFlowSyncStateRepository = { ...h.repo, openDatabase: forbidden };
+      try { return { state: await LingoFlowProgressDiagnostics.recordBefore(h.article.id), modes }; }
+      finally {
+        IDBDatabase.prototype.transaction = transaction;
+        window.LingoFlowArticleLibrary = h.lib; window.LingoFlowSyncStateRepository = h.repo;
+      }
+    });
+    expect(result.state.status).toBe("recorded");
+    expect(result.modes.length).toBeGreaterThan(0);
+    expect(result.modes.every(mode => mode === "readonly")).toBe(true);
+    expect(JSON.stringify(result.state)).not.toContain("Reading stays local first");
+    expect(await page.evaluate(() => h.checkWrites)).toEqual([]);
+  });
+
+  for (const change of ["generation", "reader state", "account"]) {
+    test(`Progress auto: reader diagnostics reject ${change} changing during a delayed read`, async ({ page }) => {
+      await openReaderDiagnostics(page);
+      const result = await page.evaluate(async change => {
+        const databases = indexedDB.databases, reader = LingoFlowProgressReaderState;
+        let release;
+        indexedDB.databases = async () => { await new Promise(resolve => { release = resolve; }); return databases.call(indexedDB); };
+        const pending = LingoFlowProgressDiagnostics.recordBefore(h.article.id);
+        indexedDB.databases = databases;
+        if (change === "generation") h.articleGeneration++;
+        if (change === "account") h.authState.ownerId = "another-owner";
+        if (change === "reader state") window.LingoFlowProgressReaderState = { capture: () => ({ status: "blocked" }) };
+        // The captured Reader token observes its actual generation; simulate
+        // a queued movement without writing any reading state in this test.
+        if (change === "reader state") readerMovementGeneration++;
+        release();
+        try { return await pending; } finally { window.LingoFlowProgressReaderState = reader; }
+      }, change);
+      expect(result.status).toBe("unknown");
+      expect(result.hasBaseline).toBe(false);
+      expect(await page.evaluate(() => h.checkWrites)).toEqual([]);
+      expect(await page.evaluate(() => h.pushCalls)).toEqual([]);
+    });
+  }
+
+  test("Progress auto: reader diagnostics report existing desired and UNKNOWN attempt without resolving them", async ({ page }) => {
+    await openReaderDiagnostics(page, async () => {
+      await h.repo.recordProgressRemoteObservation(...h.args, { kind: "revision", revision: "revision:10", cursor: "cursor:10",
+        parentReadingEpoch: h.epoch, contentFingerprint: h.fp, checkpoint: { progress: 0.2, paragraphIndex: 2 } });
+      await h.sent();
+    });
+    const before = await page.evaluate(() => h.statusFacts());
+    await page.click("#progressReaderBefore");
+    await expect(page.locator("#progressReaderResult")).toContainText("may_have_sent");
+    await page.click("#progressReaderAfter");
+    await expect(page.locator("#progressReaderResult")).toContainText("Attempt：未变化");
+    expect(await page.evaluate(() => h.statusFacts())).toEqual(before);
+    expect(await page.evaluate(() => h.checkWrites)).toEqual([]);
+  });
+
   for (const kind of ["cloud-only", "absent", "matching settled", "matching retained"]) {
     test(`Progress auto: trial status check ${kind} is fresh and strictly read-only with all flags OFF`, async ({ page }) => {
       await page.evaluate(async kind => {

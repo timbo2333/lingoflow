@@ -4861,6 +4861,14 @@ window.addEventListener("pagehide", () => {
   void flushReadingProgress();
 });
 
+// Published only after this Document installed the Reader input protection.
+// Diagnostic identity only: never a read/write or synchronization permission.
+window.LingoFlowReaderRuntime = Object.freeze({
+  version: "reader-passive-input-v1",
+  fixCommit: "69217a1b991e75f6a6c5291197fcda956ab64465",
+  documentId: crypto.randomUUID()
+});
+
 if (window.matchMedia) {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
     if ((getReadingPreferences().appearance || "system") === "system") applyReadingPreferences();
