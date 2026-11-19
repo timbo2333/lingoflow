@@ -13,6 +13,34 @@ test.beforeEach(async ({ page }, testInfo) => {
 });
 test.afterEach(async ({ page }) => expect(page.__realProgress, "Zero real Progress endpoint calls").toEqual([]));
 
+test("Progress auto: reader diagnostics bypass the legacy trial UI URL on reload", async ({ page }) => {
+  let legacyRequests = 0;
+  await page.route(url => url.pathname === "/js/progress-sync-trial-ui.js" && !url.search, route => {
+    legacyRequests++;
+    // Model a stale asset that predates the diagnostics wiring at the old URL.
+    return route.fulfill({ contentType: "application/javascript", body: "window.LingoFlowProgressTrialUI = { refresh() {} };" });
+  });
+  await page.reload();
+  expect(legacyRequests).toBe(0);
+  const startup = await page.evaluate(() => ({
+    runtime: LingoFlowProgressDiagnostics.getView().runtime?.version,
+    readerOpened: Boolean(readingProgressSession),
+    assetVersions: [...document.scripts].map(script => new URL(script.src || location.href)).filter(url =>
+      ["/js/progress-sync-diagnostics.js", "/js/progress-sync-trial-ui.js", "/js/main.js"].includes(url.pathname)
+    ).map(url => url.searchParams.get("v"))
+  }));
+  expect(startup).toEqual({ runtime: "reader-passive-input-v1", readerOpened: false, assetVersions: Array(3).fill("reader-diagnostics-v2") });
+});
+
+test("Progress auto: reader diagnostics stay disabled when the trial UI script fails to load", async ({ page }) => {
+  await page.route(url => url.pathname === "/js/progress-sync-trial-ui.js", route => route.abort());
+  await page.reload();
+  expect(await page.evaluate(() => LingoFlowProgressDiagnostics.getView().runtime?.version)).toBe("reader-passive-input-v1");
+  await expect(page.locator("#progressReaderVersion")).toContainText("本地阅读诊断尚未就绪");
+  await expect(page.locator("#progressReaderBefore")).toBeDisabled();
+  await expect(page.locator("#progressReaderAfter")).toBeDisabled();
+});
+
 test("loading/creating is lazy; default identity API has no HTTP implementation or automatic callers", async ({ page }) => {
   const result = await page.evaluate(async () => {
     const attempt = await h.sent();
@@ -782,14 +810,21 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     });
   }
 
-  test("Progress auto: reader diagnostics display old runtime warning and disable capture", async ({ page }) => {
+  test("Progress auto: reader diagnostics distinguish a missing runtime marker from a missing diagnostics script", async ({ page }) => {
     await openReaderDiagnostics(page);
     await page.evaluate(async () => {
       window.LingoFlowReaderRuntime = undefined;
       await LingoFlowProgressTrialUI.refresh();
     });
-    await expect(page.locator("#progressReaderVersion")).toContainText("请重新加载");
+    await expect(page.locator("#progressReaderVersion")).toContainText("本地阅读诊断已加载，当前页面的 Reader 保护仍无法确认");
     await expect(page.locator("#progressReaderBefore")).toBeDisabled();
+    await page.evaluate(async () => {
+      window.LingoFlowProgressDiagnostics = undefined;
+      await LingoFlowProgressTrialUI.refresh();
+    });
+    await expect(page.locator("#progressReaderVersion")).toContainText("本地阅读诊断尚未就绪");
+    await expect(page.locator("#progressReaderBefore")).toBeDisabled();
+    await expect(page.locator("#progressReaderAfter")).toBeDisabled();
   });
 
   test("Progress auto: reader diagnostics classify time metadata separately from positions", async ({ page }) => {
@@ -829,6 +864,7 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
       kind: "revision", revision: "revision:10", cursor: "cursor:10", parentReadingEpoch: h.epoch,
       contentFingerprint: h.fp, checkpoint: { progress: 0.2, paragraphIndex: 2 }
     }));
+    expect(await page.evaluate(() => Boolean(readingProgressSession))).toBe(false);
     await page.click("#progressReaderBefore");
     await expect(page.locator("#progressReaderResult")).toContainText("已记录测试前基线");
     const id = await page.evaluate(() => h.article.id);

@@ -281,9 +281,10 @@
     if (!element("progressReaderVersion")) return;
     let view;
     try { view = window.LingoFlowProgressDiagnostics?.getView(); } catch { /* diagnostics must not interrupt start/pause controls */ }
-    text("progressReaderVersion", view?.runtime
-      ? `当前 Document 已执行 Reader 保护：${view.runtime.version}（修复 ${view.runtime.fixCommit.slice(0, 7)}）`
-      : "当前 Document 未确认执行新版 Reader 保护，请重新加载本地页面后再验收。");
+    const versionText = !view ? "本地阅读诊断尚未就绪。若提示持续，请重新加载本地页面。"
+      : !view.runtime ? "本地阅读诊断已加载，当前页面的 Reader 保护仍无法确认。请重新加载本地页面后再验收。"
+        : `当前页面已安装 Reader 保护：${view.runtime.version}（修复 ${view.runtime.fixCommit.slice(0, 7)}）`;
+    text("progressReaderVersion", versionText);
     let idle = false;
     try { idle = visible() && off() && !starting && !checking && !diagnosing && Boolean(view?.runtime); } catch { /* fail closed */ }
     element("progressReaderBefore").disabled = !idle;
