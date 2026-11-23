@@ -29,7 +29,8 @@ test("Progress auto: reader diagnostics bypass the legacy trial UI URL on reload
       ["/js/progress-sync-diagnostics.js", "/js/progress-sync-trial-ui.js", "/js/main.js"].includes(url.pathname)
     ).map(url => url.searchParams.get("v"))
   }));
-  expect(startup).toEqual({ runtime: "reader-passive-input-v1", readerOpened: false, assetVersions: Array(3).fill("reader-diagnostics-v2") });
+  expect(startup).toEqual({ runtime: "reader-passive-input-v1", readerOpened: false,
+    assetVersions: ["reader-diagnostics-v2", "trial-check-invalidation-v2", "reader-diagnostics-v2"] });
 });
 
 test("Progress auto: reader diagnostics stay disabled when the trial UI script fails to load", async ({ page }) => {
@@ -1041,7 +1042,39 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     });
   }
 
-  for (const change of ["same owner reauth", "account", "binding", "generation", "unflushed movement"]) {
+  test("Progress auto: trial status check survives ordinary Article Sync notifications", async ({ page }) => {
+    const before = await openStatusCheck(page, () => { h.serverProgress = h.readRow({ progress: 0.284313, paragraphIndex: 6 }); });
+    await page.evaluate(() => {
+      const reply = h.reply, base = LingoFlowArticleSyncApp;
+      let delayed = false, syncStatus = "synced";
+      window.LingoFlowArticleSyncApp = { ...base, getState: () => ({ status: "active", syncStatus }) };
+      h.pollNotice = status => {
+        syncStatus = status;
+        window.dispatchEvent(new CustomEvent("lingoflow:article-sync-status", { detail: { status: "active", syncStatus } }));
+      };
+      h.reply = (...args) => {
+        if (delayed) return reply(...args);
+        delayed = true;
+        return new Promise(resolve => { window.releaseStatusCheck = () => resolve(reply(...args)); });
+      };
+    });
+    await page.click("#progressTrialCheck");
+    await expect.poll(() => page.evaluate(() => typeof window.releaseStatusCheck)).toBe("function");
+    await page.evaluate(() => { h.pollNotice("syncing"); h.pollNotice("synced"); h.pollNotice("synced"); });
+    await expect(page.locator("#progressTrialCheckSummary")).toContainText("正在只读检查");
+    await expect(page.locator("#progressTrialStart")).toBeDisabled();
+    await page.evaluate(() => releaseStatusCheck());
+    await expect(page.locator("#progressTrialCheckCloud")).toHaveText("云端进度（本次查询）：28.43% · 第 7 段 · 版本 10");
+    await page.evaluate(() => h.pollNotice("synced"));
+    await expect(page.locator("#progressTrialCheckCloud")).toContainText("历史查询，不代表当前）：28.43% · 第 7 段 · 版本 10");
+    await expect(page.locator("#progressTrialStart")).toBeEnabled();
+    expect(await page.evaluate(() => h.statusFacts())).toEqual(before);
+    expect(await page.evaluate(() => ({ writes: h.checkWrites, pushes: h.pushCalls, calls: h.readCalls.length })))
+      .toEqual({ writes: [], pushes: [], calls: 2 });
+  });
+
+  for (const change of ["same owner reauth", "auth unavailable", "account", "binding", "generation", "Article generation notification",
+    "Article paused notification", "Parent changed during poll", "local reading changed during poll", "unflushed movement"]) {
     test(`Progress auto: trial status check discards delayed results after ${change}`, async ({ page }) => {
       await openStatusCheck(page, () => { h.serverProgress = h.readRow({ progress: 0.284313, paragraphIndex: 6 }); });
       await page.evaluate(() => {
@@ -1059,16 +1092,35 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
       await expect.poll(() => page.evaluate(() => typeof releaseStatusCheck)).toBe("function");
       const expected = await page.evaluate(async change => {
         if (change === "same owner reauth") h.authEvent();
+        if (change === "auth unavailable") h.authEvent("paused");
         if (change === "account") h.authEvent("authenticated", "another-owner");
         if (change === "binding") await h.raw("control", tx => tx.objectStore("control").put({ key: "workspace-binding", ...h.owner, bindingId: "changed" }));
         if (change === "generation") h.articleGeneration++;
+        if (change === "Article generation notification") { h.articleGeneration++; h.activate(); }
+        if (change === "Article paused notification") {
+          const base = LingoFlowArticleSyncApp;
+          window.LingoFlowArticleSyncApp = { ...base, getState: () => ({ status: "paused" }) };
+          window.dispatchEvent(new CustomEvent("lingoflow:article-sync-status", { detail: { status: "paused" } }));
+        }
+        if (change === "Parent changed during poll") {
+          await h.repo.bindArticleRemoteRevision(...h.args, "revision:2", "b".repeat(64), "active", {
+            articleRevision: "revision:2", readingEpoch: "22222222-2222-4222-8222-222222222222", contentFingerprint: h.fp, lifecycle: "active"
+          });
+          h.activate();
+        }
+        if (change === "local reading changed during poll") {
+          await h.lib.updateArticleReading(h.article.id, {
+            resume: h.resume.createCheckpoint({ progress: 0.4, paragraphIndex: 4 }, h.fp)
+          });
+          h.activate();
+        }
         if (change === "unflushed movement") statusReaderCurrent = false;
         h.checkWrites = [];
         releaseStatusCheck();
         return h.statusFacts();
       }, change);
       await expect(page.locator("#progressTrialCheckCloud")).not.toContainText("28.43%");
-      if (change !== "account") await expect(page.locator("#progressTrialCheckSummary")).toHaveText("无法确认同步状态，请保持暂停");
+      if (!["account", "auth unavailable"].includes(change)) await expect(page.locator("#progressTrialCheckSummary")).toHaveText("无法确认同步状态，请保持暂停");
       else await expect(page.locator("#progressTrialSection")).toBeHidden();
       expect(await page.evaluate(() => h.statusFacts())).toEqual(expected);
       expect(await page.evaluate(() => h.checkWrites)).toEqual([]); expect(await page.evaluate(() => h.pushCalls)).toEqual([]);

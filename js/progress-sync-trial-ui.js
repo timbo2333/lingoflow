@@ -15,7 +15,7 @@
       auth.user?.id === window.LingoFlowProgressReadApp?.constants.TEST_OWNER;
   };
   let generation = 0, startGeneration = 0, pausedGeneration = -1, starting = null, trialReader = null;
-  let checking = null, checkGeneration = 0, lastCheck = null;
+  let checking = null, checkGeneration = 0, lastCheck = null, checkArticleScope = null;
   let diagnosing = false;
   const startKey = () => window.LingoFlowProgressSyncCloudService.constants.TRIAL_START_KEY;
   const off = () => flags().every(key => localStorage.getItem(key) !== "1");
@@ -355,6 +355,9 @@
     const reasons = { "check-not-available": "请先保持四项实验功能关闭，并确认测试文章和账号。",
       "reader-unconfirmed": "阅读器可能有尚未保存的位置，暂时无法确认；本次不会保存或清理它。",
       "scope-changed": "账号、文章或阅读状态已变化，请重新检查。", "state-changed": "检查期间本地数据发生变化，请重新检查。",
+      "auth-notification": "认证状态通知使本次检查失效，请重新检查。",
+      "article-notification": "文章同步状态通知使本次检查失效，请重新检查。",
+      "movement-notification": "阅读保存通知使本次检查失效，请重新检查。",
       "workspace-not-ready": "账号的本地数据空间或文章同步尚未就绪。", "local-state-unconfirmed": "本地阅读或同步记录无法确认。",
       "parent-not-ready": "文章同步或内容核验尚未完成。", "parent-mismatch": "云端进度与当前文章内容不兼容。",
       "inconsistent-cloud-result": "本次云端结果与已验证的历史记录不一致，不能据此判断进度。",
@@ -369,11 +372,12 @@
       : result.status === "checking" ? "仅读取目标文章的本地状态和云端进度。" : "本次查询结果仅供查看，不是启动许可。");
   }
 
-  function invalidateCheck() {
+  function invalidateCheck(reason = "scope-changed") {
     checkGeneration++;
-    const hadResult = checking || lastCheck;
+    const hadResult = checking || (lastCheck && !lastCheck.invalidated);
     checking?.abort(); checking = null;
-    if (hadResult) renderCheck({ status: "unknown", reason: "scope-changed" });
+    checkArticleScope = null;
+    if (hadResult) renderCheck({ status: "unknown", reason, invalidated: true });
     checkControls();
   }
 
@@ -386,6 +390,7 @@
     const current = () => epoch === checkGeneration && !controller.signal.aborted && visible() && !starting;
     try {
       const articleId = localStorage.getItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY);
+      checkArticleScope = { articleId, context: window.LingoFlowArticleSyncApp?.getResolutionContext() };
       const result = await window.LingoFlowProgressReadApp.inspectForTrial(articleId, { isCurrent: current, signal: controller.signal });
       if (current()) renderCheck(result);
     } catch { if (current()) renderCheck({ status: "unknown", reason: "check-unavailable", checkedAt: new Date().toISOString() }); }
@@ -569,15 +574,31 @@
     if (!visible() || element("settingsModal").classList.contains("show")) void refresh();
   };
   window.addEventListener("lingoflow:auth-state", () => {
-    invalidateCheck();
+    // Even same-owner Auth verification can advance the private generation.
+    invalidateCheck("auth-notification");
     startGeneration++; trialReader?.stop();
     let managed = Boolean(starting);
     try { managed ||= localStorage.getItem(startKey()) !== null; } catch { managed = true; }
     if (managed) closeFlags();
     update();
   });
-  window.addEventListener("lingoflow:article-sync-status", () => { invalidateCheck(); update(); });
-  window.addEventListener("lingoflow:progress-movement-saved", () => { invalidateCheck(); update(); });
+  window.addEventListener("lingoflow:article-sync-status", event => {
+    let routine = false;
+    try {
+      const app = window.LingoFlowArticleSyncApp, cloud = window.LingoFlowProgressSyncCloudService;
+      const context = checkArticleScope?.context, state = app?.getState(), detail = event.detail;
+      routine = context?.status === "ready" && visible() && off() && localStorage.getItem(startKey()) === null &&
+        cloud.configuredArticle(checkArticleScope.articleId) && context.owner?.ownerId === window.LingoFlowSupabaseAuth.getState().user.id &&
+        detail?.status === "active" && state?.status === "active" && detail.syncStatus === state.syncStatus &&
+        ["syncing", "synced"].includes(state.syncStatus) && app.isResolutionContextCurrent(context);
+    } catch { /* Unconfirmed scope still invalidates the check. */ }
+    // An active poll notification does not prove a Parent change. The in-flight
+    // read still compares all durable facts before and after HTTP. refresh()
+    // labels an already-completed result as historical until a new check.
+    if (!routine) invalidateCheck("article-notification");
+    update();
+  });
+  window.addEventListener("lingoflow:progress-movement-saved", () => { invalidateCheck("movement-notification"); update(); });
   window.addEventListener("storage", event => {
     if (event.storageArea !== localStorage || (event.key !== null &&
         ![...flags(), startKey(), window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY].includes(event.key))) return;
