@@ -30,7 +30,7 @@ test("Progress auto: reader diagnostics bypass the legacy trial UI URL on reload
     ).map(url => url.searchParams.get("v"))
   }));
   expect(startup).toEqual({ runtime: "reader-passive-input-v1", readerOpened: false,
-    assetVersions: ["reader-diagnostics-v2", "trial-check-invalidation-v2", "reader-diagnostics-v2"] });
+    assetVersions: ["reader-diagnostics-v2", "progress-settings-v1", "progress-settings-v1"] });
 });
 
 test("Progress auto: reader diagnostics stay disabled when the trial UI script fails to load", async ({ page }) => {

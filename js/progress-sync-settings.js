@@ -1,0 +1,245 @@
+(function() {
+  "use strict";
+
+  const prefix = "lingoflow_progress_enabled:";
+  const element = id => document.getElementById(id);
+  const toggle = element("progressSyncEnabled");
+  const notice = element("progressSyncArticleNotice");
+  let epoch = 0, pending = null, permit = null, unavailable = false, suspended = false, lastScope = null;
+  let articleId = null, attention = false, cloudUnavailable = false, inspected = 0, checking = false;
+  const localOnly = new Map();
+  const invalidators = new Set();
+  const movementPermits = new WeakMap();
+
+  function isLocalDevelopment() {
+    return location.protocol === "http:" && location.port === "4173" &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+  }
+
+  function developerTrialActive(scope) {
+    if (!scope || !isLocalDevelopment() || scope.ownerId !== window.LingoFlowProgressReadApp?.constants.TEST_OWNER) return false;
+    try {
+      const read = window.LingoFlowProgressReadApp.constants;
+      const write = window.LingoFlowProgressCreateApp.constants;
+      const restore = window.LingoFlowProgressRestoreApp.constants;
+      return [read.DEV_FLAG, write.WRITE_FLAG, write.AUTO_FLAG, restore.RESTORE_FLAG]
+        .some(key => localStorage.getItem(key) === "1") ||
+        localStorage.getItem(window.LingoFlowProgressSyncCloudService.constants.TRIAL_START_KEY) !== null;
+    } catch { return true; }
+  }
+
+  function context() {
+    const user = window.LingoFlowSupabaseAuth?.getState();
+    const app = window.LingoFlowArticleSyncApp, article = app?.getResolutionContext?.();
+    if (user?.status !== "authenticated" || !user.user?.id || article?.status !== "ready" ||
+        article.owner?.ownerId !== user.user.id || !article.owner.bindingId) return null;
+    return { ...article.owner, app, article, key: prefix + JSON.stringify([user.user.id, article.owner.bindingId]) };
+  }
+
+  function preference(scope) {
+    try { return scope && localStorage.getItem(scope.key); } catch { return null; }
+  }
+
+  function selectedScope() {
+    const scope = context();
+    if (scope) return scope;
+    const user = window.LingoFlowSupabaseAuth?.getState();
+    return user?.status === "authenticated" && lastScope?.ownerId === user.user.id ? lastScope : null;
+  }
+
+  function current(scope, consent) {
+    const now = context();
+    return !unavailable && !suspended && navigator.onLine !== false && Boolean(consent) &&
+      now?.key === scope.key && now.app === scope.app && now.app.getState().status === "active" &&
+      now.app.isResolutionContextCurrent(scope.article) && preference(now) === consent;
+  }
+
+  function capture(ownerId, bindingId, target) {
+    const issued = permit;
+    const guard = () => {
+      try { return issued && issued === permit && current(issued.scope, issued.consent) &&
+        !localOnly.get(issued.scope.key)?.has(target); } catch { return false; }
+    };
+    if (!issued || issued.scope.ownerId !== ownerId || (bindingId && issued.scope.bindingId !== bindingId) || !guard()) return null;
+    guard.subscribe = invalidate => {
+      const entry = { target, invalidate };
+      invalidators.add(entry);
+      return () => invalidators.delete(entry);
+    };
+    return guard;
+  }
+
+  function render() {
+    const authStatus = window.LingoFlowSupabaseAuth?.getState()?.status;
+    const loggedIn = authStatus === "authenticated";
+    const scope = selectedScope(), requested = Boolean(preference(scope));
+    const paused = Boolean(scope && localOnly.get(scope.key)?.has(articleId));
+    const active = Boolean(scope && capture(scope.ownerId, scope.bindingId));
+    toggle.checked = requested;
+    const legacyActive = !requested && developerTrialActive(scope);
+    toggle.disabled = !loggedIn || legacyActive || (!context() && !requested);
+    element("progressSyncStatus").textContent = authStatus === "authenticating" ? "正在核验"
+      : ["paused", "failed"].includes(authStatus) ? "暂时无法同步"
+      : !loggedIn ? "已关闭，登录后可开启"
+      : legacyActive ? "请先暂停本地试用"
+      : !scope ? "暂时无法同步，请先完成账号关联"
+      : unavailable || requested && !active && !pending ? "暂时无法同步"
+      : !requested ? "已关闭" : !active ? "正在核验"
+      : attention || paused ? "当前文章需要处理" : cloudUnavailable ? "暂时无法同步" : "已开启";
+    notice.hidden = !articleId || !active || !attention && !paused;
+    element("progressSyncArticleMessage").textContent = paused
+      ? "本页已暂停这篇文章的同步，阅读位置会保存在本机。"
+      : "当前文章需要处理。你可以继续阅读，位置会保存在本机。";
+    element("progressSyncRecheck").disabled = checking;
+    element("progressSyncLocalOnly").hidden = paused;
+  }
+
+  // Capture before the local write starts. A notification arriving after
+  // consent changes may still save locally, but cannot acquire the new grant.
+  function captureMovement(target) {
+    const scope = permit?.scope;
+    const guard = scope && capture(scope.ownerId, scope.bindingId, target);
+    return guard ? movement => {
+      if (guard() && movement.ownerId === scope.ownerId && movement.bindingId === scope.bindingId &&
+          movement.articleId === target) movementPermits.set(movement, guard);
+    } : null;
+  }
+
+  function permitForMovement(movement) {
+    const guard = movementPermits.get(movement);
+    return guard?.() ? guard : null;
+  }
+
+  function revoke() {
+    epoch++;
+    const running = permit || pending;
+    permit = null; pending = null; attention = false; cloudUnavailable = false;
+    for (const entry of invalidators) entry.invalidate();
+    if (running) {
+      window.LingoFlowProgressReadApp?.stop();
+      window.LingoFlowProgressUploadApp?.stopProduct?.();
+    }
+  }
+
+  async function inspectArticle() {
+    const check = ++inspected, target = articleId, issued = permit;
+    if (!target || !issued) return;
+    const { ownerId, bindingId } = issued.scope;
+    const repo = window.LingoFlowSyncStateRepository;
+    try {
+      const [snapshot, listed] = await Promise.all([repo.getProgressCausalSnapshot(ownerId, bindingId, target),
+        repo.listProgressCloudAttempts(ownerId, bindingId, target)]);
+      if (check !== inspected || target !== articleId || issued !== permit) return;
+      attention = snapshot.status !== "ready" || listed.status !== "ready" || snapshot.hasConflict ||
+        Boolean(snapshot.observationDiagnostic || snapshot.record?.pending || snapshot.record?.quarantined ||
+          snapshot.record?.confirmed) ||
+        listed.attempts.some(attempt => !["succeeded", "superseded", "blocked_before_dispatch"].includes(attempt.status));
+    } catch {
+      if (check === inspected && target === articleId && issued === permit) attention = true;
+    }
+    render();
+  }
+
+  function refresh() {
+    const scope = context(), consent = preference(scope);
+    if (scope) lastScope = scope;
+    if (permit && current(permit.scope, permit.consent)) { render(); return; }
+    if (pending && current(pending.scope, pending.consent)) { render(); return; }
+    if (permit || pending) revoke();
+    if (!scope || !current(scope, consent)) { render(); return; }
+    const ticket = { scope, consent, epoch };
+    pending = ticket;
+    const valid = () => ticket.epoch === epoch && current(scope, consent);
+    render();
+    void (async () => {
+      try {
+        const auth = await window.LingoFlowSupabaseAuth.getSessionContext();
+        const binding = await window.LingoFlowSyncStateRepository.getWorkspaceBinding();
+        if (!valid() || auth.status !== "ready" || auth.user?.id !== scope.ownerId ||
+            binding.status !== "ready" || binding.binding.ownerId !== scope.ownerId ||
+            binding.binding.bindingId !== scope.bindingId) return;
+        // A preference only authorizes verification. The permit is scoped to
+        // this Document and generation and is never read from storage.
+        permit = ticket;
+        unavailable = false;
+        window.LingoFlowProgressReadApp.requestRead();
+        void inspectArticle();
+      } catch { /* Keep local reading available until verification succeeds. */ }
+      finally {
+        if (pending === ticket) { pending = null; render(); }
+      }
+    })();
+  }
+
+  toggle.addEventListener("change", async () => {
+    const enabled = toggle.checked, scope = enabled ? context() : selectedScope();
+    revoke();
+    unavailable = false;
+    if (!scope || enabled && developerTrialActive(scope)) { render(); return; }
+    const changed = epoch;
+    try {
+      if (!enabled) localStorage.removeItem(scope.key);
+      else {
+        const binding = await window.LingoFlowSyncStateRepository.getWorkspaceBinding();
+        if (epoch !== changed || context()?.key !== scope.key || !scope.app.isResolutionContextCurrent(scope.article) ||
+            binding.status !== "ready" || binding.binding.ownerId !== scope.ownerId ||
+            binding.binding.bindingId !== scope.bindingId) return;
+        // This unique value only distinguishes separate opt-in decisions so a
+        // fast cross-tab off/on cannot revive an old in-memory permit.
+        localStorage.setItem(scope.key, crypto.randomUUID());
+      }
+    } catch { unavailable = true; }
+    finally { if (epoch === changed) { if (unavailable) render(); else refresh(); } }
+  });
+
+  element("progressSyncLocalOnly").addEventListener("click", () => {
+    if (!permit || !articleId) return;
+    const key = permit.scope.key;
+    if (!localOnly.has(key)) localOnly.set(key, new Set());
+    localOnly.get(key).add(articleId);
+    for (const entry of invalidators) if (entry.target === articleId) entry.invalidate();
+    render();
+  });
+
+  element("progressSyncRecheck").addEventListener("click", async () => {
+    if (!permit || !articleId || checking) return;
+    checking = true;
+    render();
+    try { await window.LingoFlowProgressReadApp.readNow(); await inspectArticle(); }
+    finally { checking = false; render(); }
+  });
+
+  window.addEventListener("lingoflow:auth-state", () => { revoke(); refresh(); });
+  window.addEventListener("lingoflow:article-sync-status", refresh);
+  window.addEventListener("online", refresh);
+  window.addEventListener("offline", () => { if (permit || pending) revoke(); render(); });
+  window.addEventListener("focus", refresh);
+  window.addEventListener("storage", event => {
+    if (event.storageArea === localStorage && (event.key === null || event.key === selectedScope()?.key)) { revoke(); refresh(); }
+  });
+  window.addEventListener("pagehide", () => { suspended = true; revoke(); });
+  window.addEventListener("pageshow", () => { suspended = false; refresh(); });
+  window.LingoFlowProgressSettings = Object.freeze({
+    capture, captureMovement, permitForMovement, refresh,
+    developerMode: () => isLocalDevelopment() && !preference(context()),
+    optedIn: () => Boolean(preference(context())),
+    showArticle(id) {
+      articleId = id; attention = false;
+      render();
+      void inspectArticle();
+    },
+    reportRead(status) {
+      cloudUnavailable = status === "unknown";
+      render();
+    },
+    reportArticle(id, result) {
+      if (id !== articleId || !permit) return;
+      if (["unknown", "terminal", "settlement_attention"].includes(result.status) ||
+          ["progress-conflict-requires-review", "progress-prior-action-unresolved", "stale-base",
+            "progress-causal-state-changed"].includes(result.reason)) {
+        inspected++; attention = true; render();
+      } else void inspectArticle();
+    }
+  });
+  refresh();
+})();

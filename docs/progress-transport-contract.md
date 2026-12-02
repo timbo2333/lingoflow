@@ -425,3 +425,31 @@ tabs observe the configuration through the storage event and normal send gates.
 Already-invoked HTTP cannot be recalled: its durable attempted/UNKNOWN state
 must remain for later review. No Resume, desired, attempt, fence, Article,
 allowlist, fixture journal, backup, or cloud data is deleted or rewritten.
+
+## V0.8 opt-in Progress Sync
+
+In Settings → Account & Sync, a signed-in user can enable Progress Sync for
+this browser and its current account/workspace. The default is off. The
+stored setting is a preference. Reload and reauthentication require a new
+in-memory grant after verifying the session, binding and current Article
+runtime. Signing out, changing scope or disabling revokes the old grant.
+Other browser profiles have their own setting.
+
+Only a newly committed reading movement captured under the current grant can
+enter the upload queue. Its owner, binding, Article ID, action and sequence
+must match at attempt preparation and the final HTTP boundary. Article
+eligibility, Parent, version CAS, immutable requests and settlement are
+unchanged. Enabled settings and reconnects do not scan or send old actions.
+Cloud restore remains local-first and never creates an upload event. If the
+cloud observation arrives after the first open, the next open can use it.
+
+An unresolved or conflicting Article keeps its local reading position and
+evidence. Check again can refresh observations without replaying the request,
+and the Reader can pause that Article for the current page. Other Articles
+continue independently. Automatic resolution of a conflict or an
+unconfirmed receipt is outside this version. Disabling stops new requests.
+An already-sent request may still finish, so its record is retained.
+
+The old single-Article switches and diagnostics remain local-development
+tools. The existing authenticated RPCs enforce ownership and versioning on
+the server. This product entry needs no database migration.

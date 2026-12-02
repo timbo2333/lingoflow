@@ -5083,7 +5083,7 @@
   // postflight and confirmation must complete before it becomes prepared.
   // The LibraryDB facts were checked before this transaction and must be
   // checked again afterwards; a future dispatcher must revalidate once more.
-  async function prepareProgressCloudAttempt(ownerId, bindingId, articleId, local, mode = "update") {
+  async function prepareProgressCloudAttempt(ownerId, bindingId, articleId, local, mode = "update", movement) {
     const automatic = mode === "auto";
     if (!authenticatedProgressOwner(ownerId)) return { status: "not-ready", reason: "scope-mismatch" };
     if (![ownerId, bindingId, articleId].every(isOpaqueString) ||
@@ -5096,6 +5096,10 @@
       let snapshot = await readProgressCausalSnapshot(tx, ownerId, bindingId, articleId);
       if (snapshot.status !== "ready") return { status: "not-ready", reason: snapshot.reason || snapshot.status };
       let confirmed = snapshot.record?.confirmed;
+      if (movement && (snapshot.record?.localSeq !== movement.localSeq ||
+          confirmed?.fence.action?.actionId !== movement.actionId)) {
+        return { status: "not-ready", reason: "newer-confirmed" };
+      }
       const store = tx.objectStore(PROGRESS_ATTEMPTS_STORE);
       const previous = await requestResult(store.index("byScope")
         .getAll(progressAttemptScope(ownerId, bindingId, articleId)));
@@ -5823,7 +5827,7 @@
 
   // Read-only dispatch permission, never reserve/rebase or derive from today's
   // Resume. may_have_sent and eligible attention keep their original identity.
-  async function prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, guard, requireCurrentParent = false) {
+  async function prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, guard, requireCurrentParent = false, movement) {
     const current = () => evidenceScopeCurrent(ownerId, guard);
     if (!current() || !await evidenceWorkspaceStable()) return { status: "blocked", reason: "scope-mismatch" };
     const initial = await getProgressCloudAttempt(ownerId, bindingId, articleId, attemptId);
@@ -5859,6 +5863,10 @@
         if (attempt.cloudMutationId !== initial.attempt.cloudMutationId ||
             !sameProgressFact(attempt.request, initial.attempt.request)) {
           return { status: "blocked", reason: "attempt-identity-changed" };
+        }
+        if (movement && (attempt.articleId !== movement.articleId ||
+            attempt.sourceActionId !== movement.actionId || attempt.sourceLocalSeq !== movement.localSeq)) {
+          return { status: "blocked", reason: "attempt-movement-changed" };
         }
         if (checkParent) {
           const snapshot = await readProgressCausalSnapshot(tx, ownerId, bindingId, articleId);

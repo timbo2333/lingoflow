@@ -4,7 +4,7 @@
   const WRITE_FLAG = "lingoflow_progress_create_dev";
   const AUTO_FLAG = "lingoflow_progress_upload_dev";
   function enabled(ownerId, automatic = false) {
-    try { return ownerId === window.LingoFlowProgressReadApp.constants.TEST_OWNER &&
+    try { return window.LingoFlowProgressSettings?.developerMode() && ownerId === window.LingoFlowProgressReadApp.constants.TEST_OWNER &&
       localStorage.getItem(automatic ? AUTO_FLAG : WRITE_FLAG) === "1"; } catch { return false; }
   }
   function create(options = {}) {
@@ -14,9 +14,16 @@
       const auth = window.LingoFlowSupabaseAuth, repo = window.LingoFlowSyncStateRepository;
       const flow = window.LingoFlowProgressLocalDesired, articleApp = window.LingoFlowArticleSyncApp;
       const user = auth?.getState();
-      if (user?.status !== "authenticated" || !enabled(user.user?.id, automatic)) return no("create-feature-disabled");
+      const movement = options.movement;
+      const product = movement && automatic && window.LingoFlowProgressSettings?.permitForMovement(movement);
+      const feature = (ownerId, auto) => movement ? product?.() === true : enabled(ownerId, auto);
+      const writeAllowed = () => movement ? product?.() === true : window.LingoFlowProgressSyncCloudService.isArticleWriteAllowed(articleId);
+      if (user?.status !== "authenticated" || !feature(user.user?.id, automatic)) return no("create-feature-disabled");
       if (typeof articleId !== "string" || !articleId.trim()) return no("invalid-article-id");
-      if (!window.LingoFlowProgressSyncCloudService.isArticleWriteAllowed(articleId)) return no("article-write-not-allowed");
+      if (movement && (movement.articleId !== articleId || movement.ownerId !== user.user.id ||
+          movement.bindingId !== options.bindingId || !Number.isSafeInteger(movement.localSeq) ||
+          movement.localSeq <= 0 || !movement.actionId)) return no("invalid-movement");
+      if (!writeAllowed()) return no("article-write-not-allowed");
       const binding = await repo.getWorkspaceBinding();
       if (binding.status !== "ready" || binding.binding.ownerId !== user.user.id) return no("workspace-not-ready");
       const owner = { ownerId: user.user.id, bindingId: binding.binding.bindingId };
@@ -24,8 +31,7 @@
       const articleContext = articleApp?.getResolutionContext();
       if (articleApp?.getState().status !== "active" || articleContext?.status !== "ready" ||
           articleContext.owner?.ownerId !== owner.ownerId || articleContext.owner?.bindingId !== owner.bindingId) return no("article-not-ready");
-      const allowed = () => enabled(owner.ownerId, automatic) &&
-        window.LingoFlowProgressSyncCloudService.isArticleWriteAllowed(articleId) &&
+      const allowed = () => feature(owner.ownerId, automatic) && writeAllowed() &&
         (!options.scopeGuard || options.scopeGuard() === true) && articleApp.getState().status === "active" &&
         articleApp.isResolutionContextCurrent(articleContext);
       const captured = await flow.captureCloudResponseContext(owner.ownerId, owner.bindingId, allowed);
@@ -54,6 +60,8 @@
             const desired = await repo.getProgressDesired(owner.ownerId, owner.bindingId, articleId);
             if (!current()) return no("scope-changed");
             if (desired.status === "ready" && !desired.record?.pending && desired.record?.confirmed &&
+                (!movement || desired.record.localSeq === movement.localSeq &&
+                  desired.record.confirmed.fence.action?.actionId === movement.actionId) &&
                 desired.record.localSeq > unresolved.sourceLocalSeq) {
               // Coalesce only a durably NEVER-sent proposal, never UNKNOWN.
               if (unresolved.status === "prepared") await repo.supersedePreparedProgressCloudAttempt(
@@ -66,6 +74,7 @@
               }
             }
           }
+          if (movement) return no("progress-prior-action-unresolved");
           attempt = unresolved;
         } else {
           if (!automatic && attempts.some(item => ["succeeded", "terminal"].includes(item.status))) return no("prior-create-result-requires-refresh");
@@ -76,13 +85,13 @@
               !(automatic ? ["absent", "revision"].includes(observed.observation.kind) : observed.observation.kind === "absent")) {
             return no(observed.observation?.kind === "revision" ? "progress-already-exists" : "absence-required");
           }
-          if (observed.observation.kind === "absent" && !enabled(owner.ownerId)) return no("create-feature-disabled");
-          const prepared = await (automatic ? flow.prepareAutoCloudAttempt : flow.prepareFirstCloudCreate)(owner.ownerId, owner.bindingId, articleId);
+          if (observed.observation.kind === "absent" && !feature(owner.ownerId, false)) return no("create-feature-disabled");
+          const prepared = await (automatic ? flow.prepareAutoCloudAttempt : flow.prepareFirstCloudCreate)(owner.ownerId, owner.bindingId, articleId, movement);
           if (!current()) return no("scope-changed");
           if (prepared.status !== "prepared") return no(prepared.reason || prepared.status);
           attempt = prepared.attempt;
         }
-        if (attempt.request.expectedState === "absent" && !enabled(owner.ownerId)) return no("create-feature-disabled");
+        if (attempt.request.expectedState === "absent" && !feature(owner.ownerId, false)) return no("create-feature-disabled");
         if (attempt.status === "awaiting_postflight") {
           const recovered = await flow.resumeCloudAttemptPostflight(owner.ownerId, owner.bindingId, articleId, attempt.attemptId);
           if (!current() || recovered.status !== "prepared") return no(recovered.reason || "create-postflight-not-ready");
@@ -94,8 +103,9 @@
       }
       if (!current()) return no("scope-changed");
       const dispatch = flow.createCloudDispatcher({ fetchImpl: options.fetchImpl || window.fetch.bind(window),
-        deadlineMs: options.deadlineMs, requireCurrentParent: automatic,
-        scopeGuard: () => current() && (attempt.request.expectedState !== "absent" || enabled(owner.ownerId)) });
+        deadlineMs: options.deadlineMs, requireCurrentParent: automatic, movement,
+        scopeGuard: () => current() && (attempt.request.expectedState !== "absent" || feature(owner.ownerId, false)),
+        subscribe: product?.subscribe });
       const result = await dispatch(owner.ownerId, owner.bindingId, articleId, attempt.attemptId);
       return { ...result, attemptId: attempt.attemptId, cloudMutationId: attempt.cloudMutationId };
     }

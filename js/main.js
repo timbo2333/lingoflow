@@ -4452,6 +4452,7 @@ function cancelScheduledReadingSave() {
 function initializeReadingProgressSession(article) {
   cancelReadingInput();
   cancelScheduledReadingSave();
+  window.LingoFlowProgressSettings?.showArticle(article?.id || null);
 
   if (!article?.id) {
     readingProgressSession = null;
@@ -4609,6 +4610,7 @@ function clearReadingProgressSession() {
   cancelReadingInput();
   cancelScheduledReadingSave();
   readingProgressSession = null;
+  window.LingoFlowProgressSettings?.showArticle(null);
 }
 
 function captureFarthestReadingSnapshot(candidate) {
@@ -4650,6 +4652,7 @@ function queueReadingProgressWrite(articleId, furthestSnapshot, resumeSnapshot, 
   }
 
   readingProgressWritesPending++;
+  const authorizeMovement = window.LingoFlowProgressSettings?.captureMovement(articleId) || null;
   readingProgressWriteQueue = readingProgressWriteQueue
     .then(async () => {
       const library = window.LingoFlowArticleLibrary;
@@ -4659,7 +4662,7 @@ function queueReadingProgressWrite(articleId, furthestSnapshot, resumeSnapshot, 
       let resultStatus = "local-only";
       if (resumeSnapshot && window.LingoFlowProgressLocalDesired) {
         const result = await window.LingoFlowProgressLocalDesired.writeRealMovement(
-          articleId, reading.resume, furthestSnapshot
+          articleId, reading.resume, furthestSnapshot, authorizeMovement
         );
         resultStatus = result.status;
         if (!["confirmed", "local-only", "superseded"].includes(result.status)) {
@@ -5876,6 +5879,7 @@ async function openSettings(section = "") {
       : "#readerFontSize"
   });
   updateSettingsAccountSummary();
+  window.LingoFlowProgressSettings?.refresh();
   void window.LingoFlowProgressTrialUI?.refresh();
   updateLegacyImportModePresentation();
 

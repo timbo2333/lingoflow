@@ -64,7 +64,7 @@
   // configuration denies every Progress HTTP write, including direct dispatch.
   function isArticleWriteAllowed(articleId) {
     try {
-      if (!configuredArticle(articleId)) return false;
+      if (!window.LingoFlowProgressSettings?.developerMode() || !configuredArticle(articleId)) return false;
       const marker = localStorage.getItem(TRIAL_START_KEY);
       if (!trialPermit) return marker === null; // Existing non-trial developer path unchanged.
       return trialPermit.active && !trialPermit.revoked && trialPermit.generation === authGeneration &&
@@ -214,8 +214,13 @@
     async function dispatch(ownerId, bindingId, articleId, attemptId, guard, signal) {
       const current = () => typeof guard === "function" && guard() === true && signal?.aborted === false;
       const dropped = () => ({ status: "not-ready", reason: "scope-mismatch" });
+      const movement = options.movement;
+      const permit = movement && options.requireCurrentParent && window.LingoFlowProgressSettings?.permitForMovement(movement);
+      const writeAllowed = () => movement ? permit?.() === true && movement.ownerId === ownerId &&
+        movement.bindingId === bindingId && movement.articleId === articleId
+        : isArticleWriteAllowed(articleId);
       if (typeof http !== "function") return { status: "not-ready", reason: "transport-not-configured" };
-      if (!isArticleWriteAllowed(articleId)) return { status: "not-ready", reason: "article-write-not-allowed" };
+      if (!writeAllowed()) return { status: "not-ready", reason: "article-write-not-allowed" };
       if (!current()) return dropped();
       if (!/^https:\/\/[^/]+\/?$/.test(config.projectUrl || "") || !opaque(config.publishableKey)) {
         return { status: "unknown", reason: "transport-config-unavailable" };
@@ -224,7 +229,7 @@
         // Capture the durable mutation identity before asynchronous auth work;
         // never reacquire a new attempt/generation after a session boundary.
         const first = await repository.prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, current,
-          options.requireCurrentParent === true);
+          options.requireCurrentParent === true, movement);
         if (!current()) return dropped();
         if (first.status !== "sendable") return first;
         const cloudMutationId = first.cloudMutationId;
@@ -247,7 +252,7 @@
           return { status: "auth-paused", reason: "session-unavailable" };
         }
         const final = await repository.prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, current,
-          options.requireCurrentParent === true);
+          options.requireCurrentParent === true, movement);
         if (!current()) return dropped();
         if (final.status !== "sendable") return final;
         if (final.cloudMutationId !== cloudMutationId || serialize(ownerId, final.immutableRequest) !== body) {
@@ -256,11 +261,11 @@
         // Read the current configuration AFTER all awaits. Even a direct
         // service caller cannot send a different/revoked frozen Article ID.
         if (final.immutableRequest.articleId !== articleId ||
-            !isArticleWriteAllowed(final.immutableRequest.articleId)) {
+            !writeAllowed()) {
           return { status: "not-ready", reason: "article-write-not-allowed" };
         }
         // No await between the final scope/state/identity check and HTTP.
-        const response = await http(endpoint, { method: "POST", signal,
+        const response = await http(endpoint, { method: "POST", redirect: "error", signal,
           headers: { apikey: config.publishableKey, Authorization: `Bearer ${session.access_token}`,
             Accept: "application/json", "Content-Type": "application/json" }, body });
         if (!current()) return dropped();

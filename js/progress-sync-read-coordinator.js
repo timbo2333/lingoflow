@@ -7,7 +7,8 @@
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const ordinal = value => BigInt(value.slice(value.indexOf(":") + 1));
   function enabled(ownerId) {
-    try { return ownerId === TEST_OWNER && localStorage.getItem(DEV_FLAG) === "1"; }
+    try { return window.LingoFlowProgressSettings?.developerMode() &&
+      ownerId === TEST_OWNER && localStorage.getItem(DEV_FLAG) === "1"; }
     catch { return false; }
   }
 
@@ -161,11 +162,14 @@
       const articleApp = options.articleApp || window.LingoFlowArticleSyncApp;
       const causal = window.LingoFlowProgressCausalState;
       const user = auth?.getState();
-      if (user?.status !== "authenticated" || !allowed(user.user?.id)) {
+      const product = !options.trialReadGuard && window.LingoFlowProgressSettings?.capture(user?.user?.id);
+      const enabledForRun = () => product ? product() : allowed(user?.user?.id);
+      if (user?.status !== "authenticated" || !enabledForRun()) {
         return setState({ status: "inactive", reason: "feature-disabled" });
       }
       const binding = await repo.getWorkspaceBinding();
-      if (generation !== epoch || binding.status !== "ready" || binding.binding.ownerId !== user.user.id) {
+      if (generation !== epoch || !enabledForRun() || binding.status !== "ready" || binding.binding.ownerId !== user.user.id ||
+          (product && !window.LingoFlowProgressSettings.capture(user.user.id, binding.binding.bindingId))) {
         return setState({ status: "deferred", reason: "workspace-not-ready" });
       }
       const owner = { ownerId: user.user.id, bindingId: binding.binding.bindingId };
@@ -174,7 +178,7 @@
           !same(articleContext.owner, owner)) return setState({ status: "deferred", reason: "article-not-ready" });
       const aborter = new AbortController();
       controller = aborter;
-      const guard = () => generation === epoch && !aborter.signal.aborted && allowed(owner.ownerId) &&
+      const guard = () => generation === epoch && !aborter.signal.aborted && enabledForRun() &&
         auth.getState()?.status === "authenticated" && auth.getState()?.user?.id === owner.ownerId &&
         articleApp.isResolutionContextCurrent(articleContext);
       guard.subscribe = invalidate => {
@@ -201,6 +205,7 @@
       });
       setState({ status: "reading" });
       const scan = await scanRemote(cloud, owner, guard, aborter.signal);
+      if (guard() && product) window.LingoFlowProgressSettings.reportRead(scan.status);
       if (scan.status !== "ready") return scan.status === "discarded" ? scan : setState({ status: "unknown", reason: scan.reason });
       const { rows, highWater, through } = scan;
       let recorded = 0, skipped = 0;
@@ -251,8 +256,7 @@
       installed = true;
       const foreground = () => {
         if (document.visibilityState !== "visible") return;
-        if (inFlight) foregroundQueued = true;
-        else void readNow();
+        requestRead();
       };
       window.addEventListener("lingoflow:auth-state", () => { stop(); foreground(); });
       window.addEventListener("lingoflow:article-sync-status", event => {
@@ -266,7 +270,11 @@
       if (document.readyState === "complete") foreground();
       else window.addEventListener("load", foreground, { once: true });
     }
-    return Object.freeze({ readNow, getState, stop, installLifecycle });
+    function requestRead() {
+      if (inFlight) foregroundQueued = true;
+      else void readNow();
+    }
+    return Object.freeze({ readNow, requestRead, getState, stop, installLifecycle });
   }
   const app = create();
   app.installLifecycle();

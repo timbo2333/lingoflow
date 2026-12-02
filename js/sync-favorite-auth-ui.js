@@ -446,7 +446,7 @@
       );
       const articleMessage = articleCount > 0
         ? articleSyncEnabled
-          ? "文章会在 Workspace 确认后通过独立 Article Sync 安全同步；阅读进度与阅读位置仍只保存在本机。"
+          ? "文章会在 Workspace 确认后安全同步。阅读进度云同步默认关闭，可在设置中开启。"
           : "文章同步能力尚未向普通用户启用，因此文章目前仍只保存在本设备。"
         : "";
       activationMessage.textContent = assets.length

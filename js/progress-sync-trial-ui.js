@@ -9,7 +9,7 @@
   const text = (id, value) => { element(id).textContent = value; };
   const visible = () => {
     const auth = window.LingoFlowSupabaseAuth?.getState();
-    return location.protocol === "http:" && location.port === "4173" &&
+    return !window.LingoFlowProgressSettings?.optedIn() && location.protocol === "http:" && location.port === "4173" &&
       ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) &&
       auth?.status === "authenticated" &&
       auth.user?.id === window.LingoFlowProgressReadApp?.constants.TEST_OWNER;

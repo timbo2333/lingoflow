@@ -117,7 +117,8 @@
       : { status: result.status };
   }
 
-  async function writeRealMovement(articleId, target, furthest = null) {
+  async function writeRealMovement(articleId, target, furthest = null,
+      authorizeMovement = window.LingoFlowProgressSettings?.captureMovement(articleId)) {
     const checkpoint = resume.normalizeCheckpoint(target);
     if (!checkpoint) throw new Error("真实阅读移动缺少有效 Resume。");
     const capturedGeneration = generation;
@@ -231,10 +232,12 @@
       // never emits it; listeners must not delay or fail local persistence.
       const record = result.status === "confirmed" && result.record;
       if (record?.confirmed && generation === capturedGeneration) {
-        window.dispatchEvent(new CustomEvent("lingoflow:progress-movement-saved", { detail: {
+        const detail = Object.freeze({
           articleId, ownerId: record.ownerId, bindingId: record.bindingId,
           localSeq: record.localSeq, actionId: record.confirmed.fence.action.actionId
-        } }));
+        });
+        authorizeMovement?.(detail);
+        window.dispatchEvent(new CustomEvent("lingoflow:progress-movement-saved", { detail }));
       }
       return result;
     }
@@ -305,7 +308,7 @@
     } };
   }
 
-  async function prepareCloudAttempt(ownerId, bindingId, articleId, mode = "update") {
+  async function prepareCloudAttempt(ownerId, bindingId, articleId, mode = "update", movement) {
     const owner = { ownerId, bindingId };
     const capturedGeneration = generation;
     const no = reason => ({ status: "not-ready", reason });
@@ -313,7 +316,7 @@
     const before = await cloudAttemptPreflight(owner, articleId);
     if (before.status !== "ready") return before;
     if (!await stillCurrent(owner, capturedGeneration)) return no("scope-mismatch");
-    const result = await state.prepareProgressCloudAttempt(ownerId, bindingId, articleId, before.local, mode);
+    const result = await state.prepareProgressCloudAttempt(ownerId, bindingId, articleId, before.local, mode, movement);
     if (result.status !== "awaiting-postflight") return result;
 
     let after;
@@ -454,7 +457,7 @@
   // gated product writer opts in to HTTP. No arbitrary request API.
   function createCloudDispatcher(options = {}) {
     const service = window.LingoFlowProgressSyncCloudService.create({ fetchImpl: options.fetchImpl,
-      requireCurrentParent: options.requireCurrentParent === true });
+      requireCurrentParent: options.requireCurrentParent === true, movement: options.movement });
     const deadlineMs = Number.isFinite(options.deadlineMs) && options.deadlineMs > 0
       ? options.deadlineMs : 10000;
     return async function dispatchProgressCloudAttempt(ownerId, bindingId, articleId, attemptId) {
@@ -469,7 +472,8 @@
         window.LingoFlowSupabaseAuth.getState().user?.id === ownerId;
       guard.subscribe = invalidate => {
         controller.signal.addEventListener("abort", invalidate);
-        return () => controller.signal.removeEventListener("abort", invalidate);
+        const unsubscribe = options.subscribe?.(invalidate);
+        return () => { controller.signal.removeEventListener("abort", invalidate); unsubscribe?.(); };
       };
       let timer;
       const expired = new Promise(resolve => {
@@ -598,7 +602,7 @@
     writeRealMovement, reconcile, evaluateConfirmed, evaluateCloudCandidate,
     prepareCloudAttempt,
     prepareFirstCloudCreate: (ownerId, bindingId, articleId) => prepareCloudAttempt(ownerId, bindingId, articleId, "create"),
-    prepareAutoCloudAttempt: (ownerId, bindingId, articleId) => prepareCloudAttempt(ownerId, bindingId, articleId, "auto"),
+    prepareAutoCloudAttempt: (ownerId, bindingId, articleId, movement) => prepareCloudAttempt(ownerId, bindingId, articleId, "auto", movement),
     resumeCloudAttemptPostflight,
     reserveCloudAttemptForDispatch, captureCloudResponseContext,
     dispatchProgressCloudAttempt, createCloudDispatcher,
