@@ -30,7 +30,7 @@ test("Progress auto: reader diagnostics bypass the legacy trial UI URL on reload
     ).map(url => url.searchParams.get("v"))
   }));
   expect(startup).toEqual({ runtime: "reader-passive-input-v1", readerOpened: false,
-    assetVersions: ["reader-diagnostics-v2", "progress-settings-v1", "progress-resolution-v1"] });
+    assetVersions: ["progress-diagnostic-selection-v1", "progress-diagnostic-selection-v1", "progress-resolution-v1"] });
 });
 
 test("Progress auto: reader diagnostics stay disabled when the trial UI script fails to load", async ({ page }) => {
@@ -772,6 +772,77 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     await expect(page.locator("#progressReaderVersion")).toContainText("reader-passive-input-v1");
     return facts;
   }
+
+  async function openSecondDiagnosticArticle(page) {
+    await openReaderDiagnostics(page, async () => {
+      const article = await h.lib.createArticle({ title: "Second diagnostic article", content: "An independent reading position." });
+      const fingerprint = await h.resume.fingerprintContent(article.content);
+      h.second = [h.owner.ownerId, h.owner.bindingId, article.id];
+      await h.repo.bindArticleRemoteRevision(...h.second, "revision:1", "b".repeat(64), "active", {
+        articleRevision: "revision:1", readingEpoch: h.epoch, contentFingerprint: fingerprint, lifecycle: "active"
+      });
+      await h.lib.getProgressContext(article.id, h.owner);
+      h.serverProgress = h.readRow({ progress: 0.35, paragraphIndex: 4 });
+    });
+    return page.evaluate(() => [h.article.id, h.second[2]]);
+  }
+
+  test("Progress auto: diagnostic selection reads only the chosen Article without changing the write allowlist", async ({ page }) => {
+    const [first, second] = await openSecondDiagnosticArticle(page);
+    const result = page.locator("#progressReaderResult"), comparison = page.locator("#progressReaderAfter");
+    await page.click("#progressReaderBefore");
+    await expect(result).toContainText(first);
+    await page.click("#progressTrialCheck");
+    await expect(page.locator("#progressTrialCheckCloud")).toContainText("35% · 第 5 段 · 版本 10");
+    await page.selectOption("#progressTrialArticleSelect", second);
+    await expect(result).toContainText("旧基线已失效");
+    await expect(comparison).toBeDisabled();
+    await expect(page.locator("#progressTrialCheckCloud")).not.toContainText("35%");
+    await page.click("#progressReaderBefore");
+    await expect(result).toContainText(second);
+    await page.click("#progressTrialCheck");
+    await expect(page.locator("#progressTrialCheckArticle")).toContainText(second);
+    await expect(page.locator("#progressTrialCheckCloud")).toContainText("明确没有记录");
+    expect(await page.evaluate(() => ({ allowlist: localStorage.getItem(LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY),
+      admitsChoice: LingoFlowProgressSyncCloudService.isArticleWriteAllowed(h.second[2]),
+      flags: ["read", "create", "upload", "restore"].map(name => localStorage.getItem(`lingoflow_progress_${name}_dev`)),
+      writes: h.checkWrites, pushes: h.pushCalls })))
+      .toEqual({ allowlist: first, admitsChoice: false, flags: [null, null, null, null], writes: [], pushes: [] });
+  });
+
+  test("Progress auto: diagnostic selection rejects results that arrive after switching articles", async ({ page }) => {
+    const [first, second] = await openSecondDiagnosticArticle(page);
+    await page.evaluate(() => {
+      const databases = indexedDB.databases.bind(indexedDB);
+      indexedDB.databases = () => new Promise(resolve => {
+        h.releaseLocalSample = () => { indexedDB.databases = databases; resolve(databases()); };
+      });
+    });
+    await page.click("#progressReaderBefore");
+    await expect.poll(() => page.evaluate(() => typeof h.releaseLocalSample)).toBe("function");
+    await page.selectOption("#progressTrialArticleSelect", second);
+    await page.evaluate(() => h.releaseLocalSample());
+    await expect(page.locator("#progressReaderAfter")).toBeDisabled();
+    await expect(page.locator("#progressReaderResult")).not.toContainText(first);
+    await expect(page.locator("#progressReaderBefore")).toBeEnabled();
+
+    await page.selectOption("#progressTrialArticleSelect", first);
+    await page.evaluate(() => {
+      const reply = h.reply;
+      h.reply = (...args) => new Promise(resolve => {
+        h.releaseOldInventory = () => { h.reply = reply; resolve(reply(...args)); };
+      });
+    });
+    await page.click("#progressTrialCheck");
+    await expect.poll(() => page.evaluate(() => typeof h.releaseOldInventory)).toBe("function");
+    await page.selectOption("#progressTrialArticleSelect", second);
+    await expect(page.locator("#progressTrialCheckReason")).toContainText("已切换诊断文章");
+    await page.evaluate(() => h.releaseOldInventory());
+    await page.click("#progressTrialCheck");
+    await expect(page.locator("#progressTrialCheckArticle")).toContainText(second);
+    await expect(page.locator("#progressTrialCheckCloud")).toContainText("明确没有记录");
+    expect(await page.evaluate(() => ({ writes: h.checkWrites, pushes: h.pushCalls }))).toEqual({ writes: [], pushes: [] });
+  });
 
   test("Progress auto: reader diagnostics compare absent records without writes or HTTP", async ({ page }) => {
     const before = await openReaderDiagnostics(page);

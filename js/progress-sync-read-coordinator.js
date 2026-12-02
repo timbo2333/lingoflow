@@ -58,22 +58,28 @@
     }
   }
 
+  function selectedDiagnosticArticleId() {
+    return document.getElementById("progressTrialArticleSelect")?.selectedOptions[0]?.value || null;
+  }
+
   // Explicit diagnostic read, not the observation-publishing coordinator.
   // All local APIs below are readonly; return only in-memory summaries, never
   // an upload/start permission, a raw record, credential, or Article content.
-  async function inspectForTrial(articleId, { isCurrent = () => true, signal } = {}) {
+  async function inspectForTrial(articleId, { isCurrent = () => true, signal, fromSelection = false } = {}) {
     const unknown = reason => ({ status: "unknown", reason, checkedAt: new Date().toISOString() });
     try {
       const auth = window.LingoFlowSupabaseAuth, repo = window.LingoFlowSyncStateRepository;
       const library = window.LingoFlowArticleLibrary, app = window.LingoFlowArticleSyncApp;
       const service = window.LingoFlowProgressSyncCloudService, causal = window.LingoFlowProgressCausalState;
       const resume = window.LingoFlowReadingResume, ownerId = auth?.getState()?.user?.id;
-      const permitted = () => !signal?.aborted && isCurrent() === true && auth.getState()?.status === "authenticated" &&
+      const permitted = () => articleId && !signal?.aborted && isCurrent() === true &&
+        !window.LingoFlowProgressSettings?.optedIn() && auth.getState()?.status === "authenticated" &&
         auth.getState()?.user?.id === TEST_OWNER && ownerId === TEST_OWNER && location.protocol === "http:" &&
         location.port === "4173" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) &&
         [DEV_FLAG, window.LingoFlowProgressCreateApp.constants.WRITE_FLAG, window.LingoFlowProgressCreateApp.constants.AUTO_FLAG,
           window.LingoFlowProgressRestoreApp.constants.RESTORE_FLAG].every(key => localStorage.getItem(key) !== "1") &&
-        localStorage.getItem(service.constants.TRIAL_START_KEY) === null && service.configuredArticle(articleId);
+        localStorage.getItem(service.constants.TRIAL_START_KEY) === null &&
+        (fromSelection ? selectedDiagnosticArticleId() === articleId : service.configuredArticle(articleId));
       if (!permitted()) return unknown("check-not-available");
       const binding = await repo.getWorkspaceBinding(), context = app?.getResolutionContext();
       if (binding.status !== "ready" || binding.binding.ownerId !== ownerId || context?.status !== "ready" ||
@@ -293,6 +299,6 @@
   }
   const app = create();
   app.installLifecycle();
-  window.LingoFlowProgressReadApp = Object.freeze({ ...app, create, inspectForTrial,
+  window.LingoFlowProgressReadApp = Object.freeze({ ...app, create, inspectForTrial, selectedDiagnosticArticleId,
     constants: Object.freeze({ DEV_FLAG, TEST_OWNER }) });
 })();

@@ -20,13 +20,15 @@
     return info?.version === VERSION && info.fixCommit === "69217a1b991e75f6a6c5291197fcda956ab64465" &&
       typeof info.documentId === "string" ? info : null;
   }
-  function allowed(articleId) {
+  function allowed(articleId, fromSelection) {
     try {
       const auth = window.LingoFlowSupabaseAuth?.getState(), service = window.LingoFlowProgressSyncCloudService;
-      return location.protocol === "http:" && location.port === "4173" &&
+      return Boolean(articleId) && !window.LingoFlowProgressSettings?.optedIn() &&
+        location.protocol === "http:" && location.port === "4173" &&
         ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) &&
         auth?.status === "authenticated" && auth.user?.id === window.LingoFlowProgressReadApp.constants.TEST_OWNER &&
-        service.configuredArticle(articleId) && service.constants.TRIAL_START_KEY &&
+        (fromSelection ? window.LingoFlowProgressReadApp.selectedDiagnosticArticleId() === articleId
+          : service.configuredArticle(articleId)) && service.constants.TRIAL_START_KEY &&
         localStorage.getItem(service.constants.TRIAL_START_KEY) === null &&
         ["read", "create", "upload", "restore"].every(name => localStorage.getItem(`lingoflow_progress_${name}_dev`) !== "1");
     } catch { return false; }
@@ -38,7 +40,7 @@
   function getView() {
     let context;
     try { context = window.LingoFlowArticleSyncApp?.getResolutionContext(); } catch { /* unavailable scope invalidates the memory baseline */ }
-    if (baseline && (runtime() !== baseline.runtime || !allowed(baseline.articleId) ||
+    if (baseline && (runtime() !== baseline.runtime || !allowed(baseline.articleId, baseline.fromSelection) ||
         context?.status !== "ready" || context?.generation !== baseline.identity.generation || context?.owner?.ownerId !== baseline.identity.ownerId ||
         context?.owner?.bindingId !== baseline.identity.bindingId)) invalidate("scope-changed");
     return { ...copy(view), hasBaseline: Boolean(baseline), runtime: runtime() ? { version: VERSION, fixCommit: runtime().fixCommit } : null };
@@ -74,15 +76,15 @@
       tx.onerror = tx.onabort = () => { clearTimeout(timer); reject(new Error("read-failed")); };
     });
   }
-  async function collect(articleId) {
+  async function collect(articleId, fromSelection) {
     const handles = [], capturedEpoch = epoch, info = runtime();
     try {
       if (!info) fail("runtime-outdated");
-      if (!allowed(articleId)) fail("not-available");
+      if (!allowed(articleId, fromSelection)) fail("not-available");
       const app = window.LingoFlowArticleSyncApp, context = app?.getResolutionContext();
       const reader = window.LingoFlowProgressReaderState?.capture();
       if (reader?.status !== "ready") fail("reader-busy");
-      const current = () => epoch === capturedEpoch && runtime() === info && allowed(articleId) &&
+      const current = () => epoch === capturedEpoch && runtime() === info && allowed(articleId, fromSelection) &&
         reader.isCurrent() && context?.status === "ready" && app.isResolutionContextCurrent(context);
       const sync = await openExisting("LingoFlowSyncDB", 7, ["control", "progressDesired", "progressCloudAttempts"], handles);
       const lib = await openExisting("LingoFlowLibraryDB", 3, ["articles", "progressFences", "progressControl"], handles);
@@ -122,7 +124,7 @@
       // never hold a write-blocking pump or change the behavior under test.
       const first = await sample(), second = await sample();
       if (!current() || !same(first, second)) fail("unstable-read");
-      return { ...second, runtime: info, articleId, at: new Date().toISOString() };
+      return { ...second, runtime: info, articleId, fromSelection, at: new Date().toISOString() };
     } finally { handles.forEach(db => db.close()); }
   }
   function summary(name, value) {
@@ -134,12 +136,12 @@
       confirmed: Boolean(value.confirmed), quarantined: Boolean(value.quarantined) };
     return { presence: "present", count: value.length, statuses: value.map(item => String(item.status)).sort() };
   }
-  async function inspect(articleId, compare) {
+  async function inspect(articleId, compare, fromSelection) {
     if (busy) return { status: "unknown", reason: "busy" };
     busy = true;
     try {
       if (compare && !baseline) fail("no-baseline");
-      const captured = await collect(articleId);
+      const captured = await collect(articleId, fromSelection);
       if (compare && (!baseline || baseline.runtime !== captured.runtime || !same(baseline.identity, captured.identity))) {
         invalidate("scope-changed"); return getView();
       }
@@ -151,7 +153,7 @@
         } : {}) };
       });
       if (!compare) baseline = captured;
-      view = { status: compare ? "compared" : "recorded", at: captured.at, baselineAt: baseline.at, items };
+      view = { status: compare ? "compared" : "recorded", articleId, at: captured.at, baselineAt: baseline.at, items };
     } catch (error) {
       const safe = ["runtime-outdated", "not-available", "reader-busy", "database-missing", "database-version",
         "database-unavailable", "read-failed", "scope-changed", "article-missing", "record-invalid", "unstable-read", "no-baseline"];
@@ -167,5 +169,6 @@
     if (event.storageArea === localStorage && (event.key === null || event.key.startsWith("lingoflow_progress_"))) invalidate("scope-changed");
   });
   window.LingoFlowProgressDiagnostics = Object.freeze({ getView, invalidate,
-    recordBefore: articleId => inspect(articleId, false), compareAfter: articleId => inspect(articleId, true) });
+    recordBefore: (articleId, { fromSelection = false } = {}) => inspect(articleId, false, fromSelection),
+    compareAfter: (articleId, { fromSelection = false } = {}) => inspect(articleId, true, fromSelection) });
 })();

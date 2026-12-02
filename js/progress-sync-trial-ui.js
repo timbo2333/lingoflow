@@ -18,6 +18,7 @@
   let checking = null, checkGeneration = 0, lastCheck = null, checkArticleScope = null;
   let diagnosing = false;
   const startKey = () => window.LingoFlowProgressSyncCloudService.constants.TRIAL_START_KEY;
+  const selectedArticle = () => window.LingoFlowProgressReadApp.selectedDiagnosticArticleId();
   const off = () => flags().every(key => localStorage.getItem(key) !== "1");
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const messages = {
@@ -148,6 +149,8 @@
       diagnostic.stage = "selection-restore";
       select.value = choices.some(option => option.value === selected) ? selected
         : localStorage.getItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY) || "";
+      if (select.value !== selected) invalidateSelectedArticle();
+      else checkControls();
       diagnostic.stage = "complete";
     } catch (error) {
       diagnostic.exception = ["Error", "TypeError", "ReferenceError", "SecurityError", "InvalidStateError", "AbortError", "NotFoundError"]
@@ -163,7 +166,7 @@
     const epoch = ++generation, panel = element("progressTrialSection");
     panel.hidden = !visible();
     renderReaderDiagnostics();
-    if (!checking && lastCheck?.checkedAt && lastCheck.status !== "checking") renderCheck({ ...lastCheck, historical: true });
+    if (!checking && lastCheck?.checkedAt && lastCheck.articleId === selectedArticle()) renderCheck({ ...lastCheck, historical: true });
     element("progressTrialChoiceDiagnostic")?.remove?.();
     clear();
     element("progressTrialStart").disabled = panel.hidden || Boolean(starting || checking || diagnosing) || !navigator.locks?.request;
@@ -173,7 +176,7 @@
     text("progressTrialStatus", "正在查看本地状态…");
     try {
       const values = flags().map(key => localStorage.getItem(key) === "1");
-      if (element("progressTrialCheck")) element("progressTrialCheck").disabled = Boolean(starting || checking || diagnosing) || values.some(Boolean);
+      if (element("progressTrialCheck")) element("progressTrialCheck").disabled = !selectedArticle() || Boolean(starting || checking || diagnosing) || values.some(Boolean);
       element("progressTrialStart").disabled ||= values.some(Boolean);
       text("progressTrialStartReason", values.some(Boolean)
         ? "重新开始前请先暂停。已发出的请求无法撤回；这里只查看本机缓存。"
@@ -273,7 +276,7 @@
     try { idle = visible() && off() && !starting && !checking && !diagnosing; } catch { /* pause must remain usable when storage fails */ }
     element("progressTrialStart").disabled = !idle || !navigator.locks?.request;
     element("progressTrialChoose").disabled = !idle;
-    if (element("progressTrialCheck")) element("progressTrialCheck").disabled = !idle;
+    if (element("progressTrialCheck")) element("progressTrialCheck").disabled = !idle || !selectedArticle();
     renderReaderDiagnostics();
   }
 
@@ -286,9 +289,10 @@
         : `当前页面已安装 Reader 保护：${view.runtime.version}（修复 ${view.runtime.fixCommit.slice(0, 7)}）`;
     text("progressReaderVersion", versionText);
     let idle = false;
-    try { idle = visible() && off() && !starting && !checking && !diagnosing && Boolean(view?.runtime); } catch { /* fail closed */ }
+    const articleId = selectedArticle();
+    try { idle = visible() && off() && !starting && !checking && !diagnosing && Boolean(view?.runtime && articleId); } catch { /* fail closed */ }
     element("progressReaderBefore").disabled = !idle;
-    element("progressReaderAfter").disabled = !idle || !view?.hasBaseline;
+    element("progressReaderAfter").disabled = !idle || !view?.hasBaseline || view.articleId !== articleId;
     if (!visible()) { text("progressReaderResult", "账号尚未就绪，无法确认本地记录；旧基线不可使用。"); return; }
     if (diagnosing) { text("progressReaderResult", "正在只读取样；不保存或清理任何阅读记录…"); return; }
     const reasons = { "no-baseline": "尚未记录当前页面的测试基线；页面重载后须重新记录。",
@@ -312,16 +316,16 @@
     const labels = { unchanged: "未变化", changed: "已变化", "metadata-only": "仅时间元数据变化，非位置变更", unknown: "UNKNOWN" };
     const lines = view.items.map(item => `${item.name}：${item.comparison ? `${labels[item.comparison]}；` : ""}${
       item.before && item.comparison !== "unchanged" ? `${position(item.before)} → ` : ""}${position(item.after)}`);
-    text("progressReaderResult", `${view.status === "recorded" ? "已记录测试前基线" : "已比较测试后状态"}（仅当前页面内存）\n基线：${view.baselineAt}\n取样：${view.at}\n${lines.join("\n")}\n仅用于观察，不代表同步启动许可。`);
+    text("progressReaderResult", `${view.status === "recorded" ? "已记录测试前基线" : "已比较测试后状态"}（仅当前页面内存）\n文章 ID：${view.articleId}\n基线：${view.baselineAt}\n取样：${view.at}\n${lines.join("\n")}\n仅用于观察，不代表同步启动许可。`);
   }
 
   async function diagnoseReader(compare) {
-    if (diagnosing || starting || checking || !visible() || !off()) return;
+    const articleId = selectedArticle();
+    if (!articleId || diagnosing || starting || checking || !visible() || !off()) return;
     diagnosing = true; checkControls();
     try {
-      const articleId = localStorage.getItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY);
       const diagnostics = window.LingoFlowProgressDiagnostics;
-      await (compare ? diagnostics.compareAfter(articleId) : diagnostics.recordBefore(articleId));
+      await (compare ? diagnostics.compareAfter(articleId, { fromSelection: true }) : diagnostics.recordBefore(articleId, { fromSelection: true }));
     } catch { text("progressReaderResult", "UNKNOWN：本地诊断暂时无法完成，未修改阅读记录。");
     } finally { diagnosing = false; checkControls(); }
   }
@@ -333,6 +337,7 @@
       absent: "本次查询确认云端暂无进度", "cloud-only": "云端已有位置，本机尚无恢复位置",
       different: "本地与云端位置不同；本次未作更改", blocked: "存在需要处理的状态，请保持暂停",
       unknown: "无法确认同步状态，请保持暂停" };
+    text("progressTrialCheckArticle", result.articleId ? `文章 ID：${result.articleId}` : "");
     const position = value => `${Number((value.progress * 100).toFixed(2))}% · 第 ${value.paragraphIndex + 1} 段`;
     text("progressTrialCheckSummary", `${result.historical ? "历史检查结果：" : ""}${summaries[result.status] || summaries.unknown}`);
     text("progressTrialCheckLocal", `本地进度：${result.local?.kind === "resume" ? position(result.local)
@@ -355,6 +360,7 @@
     const reasons = { "check-not-available": "请先保持四项实验功能关闭，并确认测试文章和账号。",
       "reader-unconfirmed": "阅读器可能有尚未保存的位置，暂时无法确认；本次不会保存或清理它。",
       "scope-changed": "账号、文章或阅读状态已变化，请重新检查。", "state-changed": "检查期间本地数据发生变化，请重新检查。",
+      "article-changed": "已切换诊断文章，请重新检查。",
       "auth-notification": "认证状态通知使本次检查失效，请重新检查。",
       "article-notification": "文章同步状态通知使本次检查失效，请重新检查。",
       "movement-notification": "阅读保存通知使本次检查失效，请重新检查。",
@@ -381,19 +387,25 @@
     checkControls();
   }
 
+  function invalidateSelectedArticle() {
+    window.LingoFlowProgressDiagnostics?.invalidate("article-changed");
+    invalidateCheck("article-changed");
+  }
+
   async function checkStatus() {
-    if (!visible() || starting || checking || diagnosing) return;
+    const articleId = selectedArticle();
+    if (!articleId || !visible() || starting || checking || diagnosing) return;
     try { if (!off()) return; } catch { renderCheck({ status: "unknown", reason: "check-unavailable" }); return; }
     const epoch = ++checkGeneration, controller = new AbortController();
     checking = controller;
-    renderCheck({ status: "checking" }); checkControls();
-    const current = () => epoch === checkGeneration && !controller.signal.aborted && visible() && !starting;
+    renderCheck({ status: "checking", articleId }); checkControls();
+    const current = () => epoch === checkGeneration && !controller.signal.aborted && visible() && !starting && selectedArticle() === articleId;
     try {
-      const articleId = localStorage.getItem(window.LingoFlowProgressSyncCloudService.constants.WRITE_ARTICLE_KEY);
       checkArticleScope = { articleId, context: window.LingoFlowArticleSyncApp?.getResolutionContext() };
-      const result = await window.LingoFlowProgressReadApp.inspectForTrial(articleId, { isCurrent: current, signal: controller.signal });
-      if (current()) renderCheck(result);
-    } catch { if (current()) renderCheck({ status: "unknown", reason: "check-unavailable", checkedAt: new Date().toISOString() }); }
+      const result = await window.LingoFlowProgressReadApp.inspectForTrial(articleId,
+        { isCurrent: current, signal: controller.signal, fromSelection: true });
+      if (current()) renderCheck({ ...result, articleId });
+    } catch { if (current()) renderCheck({ status: "unknown", articleId, reason: "check-unavailable", checkedAt: new Date().toISOString() }); }
     finally { if (checking === controller) checking = null; checkControls(); }
   }
 
@@ -552,6 +564,7 @@
   element("progressTrialCheck")?.addEventListener("click", () => { void checkStatus(); });
   element("progressReaderBefore")?.addEventListener("click", () => { void diagnoseReader(false); });
   element("progressReaderAfter")?.addEventListener("click", () => { void diagnoseReader(true); });
+  element("progressTrialArticleSelect").addEventListener("change", invalidateSelectedArticle);
   element("progressTrialStart").addEventListener("click", start);
   element("progressTrialChoose").addEventListener("click", async () => {
     if (!visible() || starting || checking || diagnosing) return;
@@ -585,10 +598,10 @@
   window.addEventListener("lingoflow:article-sync-status", event => {
     let routine = false;
     try {
-      const app = window.LingoFlowArticleSyncApp, cloud = window.LingoFlowProgressSyncCloudService;
+      const app = window.LingoFlowArticleSyncApp;
       const context = checkArticleScope?.context, state = app?.getState(), detail = event.detail;
       routine = context?.status === "ready" && visible() && off() && localStorage.getItem(startKey()) === null &&
-        cloud.configuredArticle(checkArticleScope.articleId) && context.owner?.ownerId === window.LingoFlowSupabaseAuth.getState().user.id &&
+        selectedArticle() === checkArticleScope.articleId && context.owner?.ownerId === window.LingoFlowSupabaseAuth.getState().user.id &&
         detail?.status === "active" && state?.status === "active" && detail.syncStatus === state.syncStatus &&
         ["syncing", "synced"].includes(state.syncStatus) && app.isResolutionContextCurrent(context);
     } catch { /* Unconfirmed scope still invalidates the check. */ }
