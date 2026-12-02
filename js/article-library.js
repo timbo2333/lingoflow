@@ -829,7 +829,8 @@
                 fences.put(nextFence);
                 if (restoration) controls.put({ key: cloudResumeKey(input.articleId),
                   ownerId: scope.ownerId, bindingId: scope.bindingId, scopeToken: scope.scopeToken,
-                  fence: nextFence, checkpoint: target, observation: restoration.observation });
+                  fence: nextFence, checkpoint: target, observation: restoration.observation,
+                  ...(restoration.conflictActionId ? { conflictActionId: restoration.conflictActionId } : {}) });
                 result = { status: "committed", article, fence: nextFence };
                 };
                 if (restoration) {

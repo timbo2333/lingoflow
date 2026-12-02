@@ -539,6 +539,10 @@
   <p id="articleCloudSizeNotice" class="articleCloudSizeNotice" role="status" hidden></p>
   <div id="progressSyncArticleNotice" class="settingsInlineStatus" hidden>
     <p id="progressSyncArticleMessage" role="status"></p>
+    <p id="progressSyncComparison" role="status" hidden></p>
+    <button id="progressSyncRecover" class="secondary" type="button" hidden>核验原同步请求</button>
+    <button id="progressSyncKeepLocal" class="secondary" type="button" hidden>保留本机阅读位置</button>
+    <button id="progressSyncUseCloud" class="secondary" type="button" hidden>使用云端阅读位置</button>
     <button id="progressSyncRecheck" class="secondary" type="button">重新检查</button>
     <button id="progressSyncLocalOnly" class="secondary" type="button">继续在本机阅读</button>
   </div>
@@ -1394,7 +1398,7 @@
 </div>
 
 <script src="js/reading-resume.js"></script>
-<script src="js/article-library.js"></script>
+<script src="js/article-library.js?v=progress-resolution-v1"></script>
 <script src="js/article-sync-size.js"></script>
 <script src="js/article-sync-projection.js"></script>
 <script src="js/backup-v2-schema.js"></script>
@@ -1417,18 +1421,19 @@
 <script src="js/cloud-sync-protocol.js"></script>
 <script src="js/progress-causal-state.js"></script>
 <script src="js/progress-cloud-result.js"></script>
-<script src="js/sync-state-repository.js?v=progress-settings-v1"></script>
-<script src="js/progress-sync-cloud-service.js?v=progress-settings-v1"></script>
-<script src="js/progress-local-desired.js?v=progress-settings-v1"></script>
+<script src="js/sync-state-repository.js?v=progress-resolution-v1"></script>
+<script src="js/progress-sync-cloud-service.js?v=progress-resolution-v1"></script>
+<script src="js/progress-local-desired.js?v=progress-resolution-v1"></script>
 <script src="js/article-sync-repository.js"></script>
 <script src="js/article-sync-local-engine.js"></script>
 <script src="js/article-sync-cloud-protocol.js"></script>
 <script src="js/article-sync-cloud-service.js"></script>
 <script src="js/article-sync-bootstrap-coordinator.js"></script>
 <script src="js/article-sync-app-coordinator.js?v=article-runtime-a5-2"></script>
-<script src="js/progress-sync-settings.js"></script>
-<script src="js/progress-sync-read-coordinator.js?v=progress-settings-v1"></script>
-<script src="js/progress-sync-create-coordinator.js?v=progress-settings-v1"></script>
+<script src="js/progress-sync-settings.js?v=progress-resolution-v1"></script>
+<script src="js/progress-sync-resolution.js"></script>
+<script src="js/progress-sync-read-coordinator.js?v=progress-resolution-v1"></script>
+<script src="js/progress-sync-create-coordinator.js?v=progress-resolution-v1"></script>
 <script src="js/progress-sync-upload-coordinator.js?v=progress-settings-v1"></script>
 <script src="js/progress-sync-restore-coordinator.js?v=progress-settings-v1"></script>
 <script src="js/progress-sync-diagnostics.js?v=reader-diagnostics-v2"></script>
@@ -1460,7 +1465,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=progress-settings-v1"></script>
+<script src="js/main.js?v=progress-resolution-v1"></script>
 
 </body>
 </html>

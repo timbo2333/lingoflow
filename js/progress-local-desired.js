@@ -290,13 +290,14 @@
   }
 
   // A local snapshot for freezing an attempt, not authorization to dispatch it.
-  async function cloudAttemptPreflight(owner, articleId) {
-    const context = await library.getProgressContext(articleId, owner, { initialize: false });
+  async function cloudAttemptPreflight(owner, articleId, includeCloudRestore = false) {
+    const options = { initialize: false, includeCloudRestore };
+    const context = await library.getProgressContext(articleId, owner, options);
     if (context.status !== "ready") return { status: "not-ready", reason: context.status };
     const checkpoint = resume.normalizeCheckpoint(context.article.reading?.resume);
     if (!checkpoint) return { status: "not-ready", reason: "resume-missing" };
     const fingerprint = await resume.fingerprintContent(context.article.content);
-    const verified = await library.getProgressContext(articleId, owner, { initialize: false });
+    const verified = await library.getProgressContext(articleId, owner, options);
     if (verified.status !== "ready" || !same(context, verified)) {
       return { status: "not-ready", reason: "local-preflight-changed" };
     }
@@ -304,11 +305,11 @@
       scope: context.scope, fence: context.fence, checkpoint, fingerprint,
       articleActive: !context.article.deletedAt,
       cloudEligible: window.LingoFlowArticleSyncSize.validateArticleCloudSyncSize(context.article).status === "valid",
-      transitionInactive: true
+      transitionInactive: true, ...(includeCloudRestore ? { proof: context.cloudRestore } : {})
     } };
   }
 
-  async function prepareCloudAttempt(ownerId, bindingId, articleId, mode = "update", movement) {
+  async function prepareCloudAttempt(ownerId, bindingId, articleId, mode = "update", movement, resolution, guard) {
     const owner = { ownerId, bindingId };
     const capturedGeneration = generation;
     const no = reason => ({ status: "not-ready", reason });
@@ -316,7 +317,9 @@
     const before = await cloudAttemptPreflight(owner, articleId);
     if (before.status !== "ready") return before;
     if (!await stillCurrent(owner, capturedGeneration)) return no("scope-mismatch");
-    const result = await state.prepareProgressCloudAttempt(ownerId, bindingId, articleId, before.local, mode, movement);
+    if (guard && !guard()) return no("scope-mismatch");
+    const result = await state.prepareProgressCloudAttempt(ownerId, bindingId, articleId, before.local, mode,
+      movement, resolution, guard);
     if (result.status !== "awaiting-postflight") return result;
 
     let after;
@@ -329,7 +332,7 @@
       // non-dispatchable awaiting record for explicit recovery.
       return { status: "retryable", reason: "local-postflight-unavailable" };
     }
-    if (!current || after?.status !== "ready" || !same(before.local, after.local)) {
+    if (!current || guard && !guard() || after?.status !== "ready" || !same(before.local, after.local)) {
       const blocked = await state.rejectAwaitingProgressCloudAttempt(ownerId, bindingId,
         articleId, result.attempt.attemptId, "local-postflight-changed");
       // Binding replacement transaction also blocks the old scope's prepared
@@ -457,7 +460,8 @@
   // gated product writer opts in to HTTP. No arbitrary request API.
   function createCloudDispatcher(options = {}) {
     const service = window.LingoFlowProgressSyncCloudService.create({ fetchImpl: options.fetchImpl,
-      requireCurrentParent: options.requireCurrentParent === true, movement: options.movement });
+      requireCurrentParent: options.requireCurrentParent === true, movement: options.movement,
+      resolution: options.resolution });
     const deadlineMs = Number.isFinite(options.deadlineMs) && options.deadlineMs > 0
       ? options.deadlineMs : 10000;
     return async function dispatchProgressCloudAttempt(ownerId, bindingId, articleId, attemptId) {
@@ -600,7 +604,7 @@
 
   window.LingoFlowProgressLocalDesired = Object.freeze({
     writeRealMovement, reconcile, evaluateConfirmed, evaluateCloudCandidate,
-    prepareCloudAttempt,
+    prepareCloudAttempt, cloudAttemptPreflight,
     prepareFirstCloudCreate: (ownerId, bindingId, articleId) => prepareCloudAttempt(ownerId, bindingId, articleId, "create"),
     prepareAutoCloudAttempt: (ownerId, bindingId, articleId, movement) => prepareCloudAttempt(ownerId, bindingId, articleId, "auto", movement),
     resumeCloudAttemptPostflight,

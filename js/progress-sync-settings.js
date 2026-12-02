@@ -7,6 +7,7 @@
   const notice = element("progressSyncArticleNotice");
   let epoch = 0, pending = null, permit = null, unavailable = false, suspended = false, lastScope = null;
   let articleId = null, attention = false, cloudUnavailable = false, inspected = 0, checking = false;
+  let resolution = null, feedback = "";
   const localOnly = new Map();
   const invalidators = new Set();
   const movementPermits = new WeakMap();
@@ -87,11 +88,23 @@
       : !requested ? "已关闭" : !active ? "正在核验"
       : attention || paused ? "当前文章需要处理" : cloudUnavailable ? "暂时无法同步" : "已开启";
     notice.hidden = !articleId || !active || !attention && !paused;
-    element("progressSyncArticleMessage").textContent = paused
+    element("progressSyncArticleMessage").textContent = feedback || (paused
       ? "本页已暂停这篇文章的同步，阅读位置会保存在本机。"
-      : "当前文章需要处理。你可以继续阅读，位置会保存在本机。";
+      : "当前文章需要处理。你可以继续阅读，位置会保存在本机。");
+    const positions = element("progressSyncComparison");
+    const choice = resolution?.status === "ready" ? resolution.choice : null;
+    const position = value => (value.progress * 100).toFixed(2) + "%（第 " + (value.paragraphIndex + 1) + " 行）";
+    positions.hidden = !choice;
+    positions.textContent = choice ? "本机 " + position(choice.checkpoint) + "，云端 " + position(choice.observation.checkpoint) : "";
+    for (const [id, show] of [["progressSyncRecover", resolution?.status === "receipt"],
+      ["progressSyncKeepLocal", choice && !choice.alreadyApplied], ["progressSyncUseCloud", choice]]) {
+      const button = element(id);
+      button.hidden = !show;
+      button.disabled = checking;
+    }
     element("progressSyncRecheck").disabled = checking;
     element("progressSyncLocalOnly").hidden = paused;
+    element("progressSyncLocalOnly").disabled = checking;
   }
 
   // Capture before the local write starts. A notification arriving after
@@ -113,7 +126,7 @@
   function revoke() {
     epoch++;
     const running = permit || pending;
-    permit = null; pending = null; attention = false; cloudUnavailable = false;
+    permit = null; pending = null; attention = false; cloudUnavailable = false; resolution = null; feedback = "";
     for (const entry of invalidators) entry.invalidate();
     if (running) {
       window.LingoFlowProgressReadApp?.stop();
@@ -133,7 +146,8 @@
       attention = snapshot.status !== "ready" || listed.status !== "ready" || snapshot.hasConflict ||
         Boolean(snapshot.observationDiagnostic || snapshot.record?.pending || snapshot.record?.quarantined ||
           snapshot.record?.confirmed) ||
-        listed.attempts.some(attempt => !["succeeded", "superseded", "blocked_before_dispatch"].includes(attempt.status));
+        listed.attempts.some(attempt => !["succeeded", "superseded", "blocked_before_dispatch"].includes(attempt.status) &&
+          !(attempt.status === "terminal" && attempt.settlement.resolution));
     } catch {
       if (check === inspected && target === articleId && issued === permit) attention = true;
     }
@@ -197,17 +211,70 @@
     const key = permit.scope.key;
     if (!localOnly.has(key)) localOnly.set(key, new Set());
     localOnly.get(key).add(articleId);
+    resolution = null; feedback = "";
     for (const entry of invalidators) if (entry.target === articleId) entry.invalidate();
     render();
   });
 
-  element("progressSyncRecheck").addEventListener("click", async () => {
+  async function reviewArticle(selected) {
     if (!permit || !articleId || checking) return;
+    const target = articleId, scope = permit.scope, reader = window.LingoFlowProgressReaderState?.capture();
+    const current = capture(scope.ownerId, scope.bindingId);
+    if (!current || reader?.status !== "ready") {
+      feedback = "请等本机阅读位置保存后再检查。";
+      render();
+      return;
+    }
+    const guard = () => current() && target === articleId && reader.isCurrent();
+    guard.subscribe = current.subscribe;
     checking = true;
+    const pendingMessage = selected ? "正在处理这篇文章的阅读位置…" : "正在核对本机与云端的位置…";
+    feedback = pendingMessage;
     render();
-    try { await window.LingoFlowProgressReadApp.readNow(); await inspectArticle(); }
-    finally { checking = false; render(); }
-  });
+    try {
+      const service = window.LingoFlowProgressResolution;
+      const owner = { ownerId: scope.ownerId, bindingId: scope.bindingId };
+      if (!selected) {
+        const result = await service.inspect(owner, target, guard);
+        if (!guard()) return;
+        resolution = result;
+        feedback = result.status === "receipt" ? "上次同步未确认。核验会使用原请求，可能完成那一次同步。"
+          : result.status === "ready" ? "本机和云端位置需要确认，请选择要保留的位置。"
+          : "暂时无法确认这篇文章的同步结果。你可以继续在本机阅读。";
+      } else {
+        if (!resolution) return;
+        const result = await service.apply(owner, target, resolution, selected, guard);
+        if (!guard()) return;
+        resolution = null;
+        if (["succeeded", "restored"].includes(result.status)) {
+          localOnly.get(scope.key)?.delete(target);
+          feedback = "";
+          await inspectArticle();
+          if (result.status === "restored" && guard()) {
+            await window.openSavedArticle(target, { fromHistory: true, skipCloudRestore: true });
+          }
+        } else {
+          attention = true;
+          feedback = result.status === "changed" || result.status === "terminal"
+            ? "阅读位置或云端版本已变化，请重新检查。"
+            : "暂时无法确认处理结果，本机阅读记录已保留。";
+        }
+      }
+    }
+    finally {
+      if (target === articleId && current() && feedback === pendingMessage) {
+        resolution = null;
+        feedback = "阅读状态已变化，请重新检查。";
+      }
+      checking = false;
+      render();
+    }
+  }
+  element("progressSyncRecheck").addEventListener("click", () => { void reviewArticle(); });
+  for (const [id, choice] of [["progressSyncRecover", "receipt"], ["progressSyncKeepLocal", "local"],
+    ["progressSyncUseCloud", "cloud"]]) {
+    element(id).addEventListener("click", () => { void reviewArticle(choice); });
+  }
 
   window.addEventListener("lingoflow:auth-state", () => { revoke(); refresh(); });
   window.addEventListener("lingoflow:article-sync-status", refresh);
@@ -224,7 +291,7 @@
     developerMode: () => isLocalDevelopment() && !preference(context()),
     optedIn: () => Boolean(preference(context())),
     showArticle(id) {
-      articleId = id; attention = false;
+      articleId = id; attention = false; resolution = null; feedback = "";
       render();
       void inspectArticle();
     },
@@ -234,6 +301,7 @@
     },
     reportArticle(id, result) {
       if (id !== articleId || !permit) return;
+      resolution = null; feedback = "";
       if (["unknown", "terminal", "settlement_attention"].includes(result.status) ||
           ["progress-conflict-requires-review", "progress-prior-action-unresolved", "stale-base",
             "progress-causal-state-changed"].includes(result.reason)) {

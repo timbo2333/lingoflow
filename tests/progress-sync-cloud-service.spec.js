@@ -30,7 +30,7 @@ test("Progress auto: reader diagnostics bypass the legacy trial UI URL on reload
     ).map(url => url.searchParams.get("v"))
   }));
   expect(startup).toEqual({ runtime: "reader-passive-input-v1", readerOpened: false,
-    assetVersions: ["reader-diagnostics-v2", "progress-settings-v1", "progress-settings-v1"] });
+    assetVersions: ["reader-diagnostics-v2", "progress-settings-v1", "progress-resolution-v1"] });
 });
 
 test("Progress auto: reader diagnostics stay disabled when the trial UI script fails to load", async ({ page }) => {
@@ -2101,6 +2101,50 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
     expect(result.observation.kind).toBe("revision");
   });
 
+  for (const count of [200, 201, 650]) test(`Progress read: completes ${count} inventory rows and catch-up rows across batches`, async ({ page }) => {
+    const result = await page.evaluate(async count => {
+      h.enable();
+      const inventory = Array.from({ length: count }, (_, index) => h.readRow({
+        articleId: index === count - 1 ? h.article.id : "inventory:" + index,
+        cursor: "cursor:" + (index + 1)
+      }));
+      const changes = Array.from({ length: count }, (_, index) => h.readRow({
+        articleId: index === count - 1 ? h.article.id : "change:" + index, revision: "revision:11",
+        cursor: "cursor:" + (count + index + 1), progress: 0.64
+      }));
+      h.reply = (rpc, args) => {
+        if (rpc.endsWith("inventory")) {
+          const start = inventory.findIndex(row => row.articleId === args.p_after_article_id) + 1;
+          return h.response(h.inventory(inventory.slice(start, start + 10), {
+            highWaterCursor: "cursor:" + count, hasMore: start + 10 < count
+          }));
+        }
+        const start = Number(args.p_after_cursor.slice(7)) - count;
+        return h.response(h.pull(changes.slice(start, start + 10), { hasMore: start + 10 < count }));
+      };
+      const read = await h.read();
+      return { status: read.status, observation: await h.observation(), calls: h.readCalls.length };
+    }, count);
+    expect(result).toMatchObject({ status: "ready", calls: 2 * Math.ceil(count / 10),
+      observation: { revision: "revision:11", checkpoint: { progress: 0.64 } } });
+  });
+
+  test("Progress read: owner change at a batch boundary never publishes partial inventory", async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      h.enable();
+      const before = await h.snapshot();
+      h.reply = () => {
+        const page = h.readCalls.length;
+        if (page === 21) h.authState.ownerId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+        return h.response(h.inventory([h.readRow({ articleId: "row:" + page, cursor: "cursor:" + page })],
+          { hasMore: true, highWaterCursor: "cursor:30" }));
+      };
+      const read = await h.read();
+      return { result: read.status, calls: h.readCalls.length, unchanged: JSON.stringify(before) === JSON.stringify(await h.snapshot()) };
+    });
+    expect(result).toEqual({ result: "deferred", calls: 21, unchanged: true });
+  });
+
   for (const fault of ["network", "403", "500", "bad-json", "bad-shape", "pull-failure", "incomplete-pages", "changed-high-water"]) {
     test(`Progress read: ${fault} is UNKNOWN, not absence, with no retries`, async ({ page }) => {
       const result = await page.evaluate(async fault => {
@@ -2113,8 +2157,9 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
           if (fault === "pull-failure") return rpc.endsWith("inventory") ? h.response(h.inventory([])) : h.response(null, 503);
           if (fault === "changed-high-water") return h.response(args.p_after_article_id === null
             ? h.inventory([h.readRow({ articleId: "other" })], { hasMore: true }) : h.inventory([], { highWaterCursor: "cursor:11" }));
-          return h.response(h.inventory([h.readRow({ articleId: `page-${h.readCalls.length}`,
-            cursor: `cursor:${h.readCalls.length}` })], { hasMore: true, highWaterCursor: "cursor:100" }));
+          const page = (h.readCalls.length - 1) % 20 + 1;
+          return h.response(h.inventory([h.readRow({ articleId: `page-${page}`,
+            cursor: `cursor:${page}` })], { hasMore: true, highWaterCursor: "cursor:100" }));
         };
         const result = await h.read();
         return { result, before, after: await h.snapshot(), calls: h.readCalls.length, observation: await h.observation() };
@@ -2122,7 +2167,7 @@ test.describe("opt-in product Progress reads (mock HTTP only)", () => {
       expect(result.result.status).toBe("unknown");
       expect(result.observation).toEqual({ kind: "unknown" });
       expect(result.after).toEqual(result.before);
-      expect(result.calls).toBe(fault === "incomplete-pages" ? 20 : ["pull-failure", "changed-high-water"].includes(fault) ? 2 : 1);
+      expect(result.calls).toBe(fault === "incomplete-pages" ? 21 : ["pull-failure", "changed-high-water"].includes(fault) ? 2 : 1);
     });
   }
 

@@ -3,7 +3,8 @@
 
   const DEV_FLAG = "lingoflow_progress_read_dev";
   const TEST_OWNER = "db4f9c1c-4563-47a9-8649-150a4fb87a6a";
-  const MAX_PAGES = 20;
+  const PAGES_PER_BATCH = 20;
+  const SCAN_BUDGET_MS = 120_000;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const ordinal = value => BigInt(value.slice(value.indexOf(":") + 1));
   function enabled(ownerId) {
@@ -15,26 +16,36 @@
   // Shared validated scan. This capability has no repository or persistence.
   async function scanRemote(cloud, owner, guard, signal) {
     const rows = new Map(), cursors = new Set();
-    let afterId = null, highWater = null, inventoryComplete = false;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      if (!guard()) return { status: "discarded" };
+    const deadline = performance.now() + SCAN_BUDGET_MS;
+    let pages = 0;
+    const interrupted = () => !guard() || signal?.aborted ? { status: "discarded" }
+      : performance.now() >= deadline ? { status: "unknown", reason: "scan-budget-exhausted" } : null;
+    let afterId = null, highWater = null;
+    while (true) {
+      const stopped = interrupted();
+      if (stopped) return stopped;
       const result = await cloud.inventory(owner, afterId, highWater, guard, signal);
-      if (!guard()) return { status: "discarded" };
+      const expired = interrupted();
+      if (expired) return expired;
       if (result.status !== "ready") return { status: "unknown", reason: result.reason };
       highWater = result.highWaterCursor;
       for (const row of result.rows) {
         if (rows.has(row.articleId) || cursors.has(row.cursor)) return { status: "unknown", reason: "duplicate-inventory-row" };
         rows.set(row.articleId, row); cursors.add(row.cursor);
       }
-      if (!result.hasMore) { inventoryComplete = true; break; }
+      if (!result.hasMore) break;
       afterId = result.nextArticleId;
+      // Continue at the same cursor/high-water after giving input and scope
+      // changes a turn. No partial scan is ever published as an observation.
+      if (++pages % PAGES_PER_BATCH === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
-    if (!inventoryComplete) return { status: "unknown", reason: "inventory-page-limit" };
-    let through = highWater, caughtUp = false;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      if (!guard()) return { status: "discarded" };
+    let through = highWater;
+    while (true) {
+      const stopped = interrupted();
+      if (stopped) return stopped;
       const result = await cloud.pull(owner, through, guard, signal);
-      if (!guard()) return { status: "discarded" };
+      const expired = interrupted();
+      if (expired) return expired;
       if (result.status !== "ready") return { status: "unknown", reason: result.reason };
       for (const row of result.changes) {
         const previous = rows.get(row.articleId);
@@ -42,9 +53,9 @@
         rows.set(row.articleId, row);
       }
       through = result.nextCursor;
-      if (!result.hasMore) { caughtUp = true; break; }
+      if (!result.hasMore) return { status: "ready", rows, highWater, through };
+      if (++pages % PAGES_PER_BATCH === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
-    return caughtUp ? { status: "ready", rows, highWater, through } : { status: "unknown", reason: "pull-page-limit" };
   }
 
   // Explicit diagnostic read, not the observation-publishing coordinator.
@@ -274,10 +285,14 @@
       if (inFlight) foregroundQueued = true;
       else void readNow();
     }
-    return Object.freeze({ readNow, requestRead, getState, stop, installLifecycle });
+    async function readFresh(guard) {
+      if (inFlight) await inFlight;
+      return guard() ? readNow() : { status: "discarded" };
+    }
+    return Object.freeze({ readNow, readFresh, requestRead, getState, stop, installLifecycle });
   }
   const app = create();
   app.installLifecycle();
   window.LingoFlowProgressReadApp = Object.freeze({ ...app, create, inspectForTrial,
-    constants: Object.freeze({ DEV_FLAG, TEST_OWNER, MAX_PAGES }) });
+    constants: Object.freeze({ DEV_FLAG, TEST_OWNER }) });
 })();

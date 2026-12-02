@@ -55,6 +55,7 @@ async function boot(page, ids) {
     fixture.rows = {};
     fixture.requests = [];
     fixture.pushes = [];
+    const receipts = new Map();
     fixture.attemptsFor = async id => (await repo.listProgressCloudAttempts(...fixture.argsFor(id))).attempts;
     fixture.addCloudRow = async (id, progress, paragraphIndex) => {
       const article = await lib.getArticle(id);
@@ -63,6 +64,11 @@ async function boot(page, ids) {
         serverUpdatedAt: "2026-12-01T00:00:00Z" };
     };
     let cursor = 10;
+    fixture.advanceCloud = (id, progress) => {
+      const previous = fixture.rows[id];
+      fixture.rows[id] = { ...previous, progress, paragraphIndex: Math.round(progress * 10),
+        revision: "revision:" + (Number(previous.revision.slice(9)) + 1), cursor: "cursor:" + ++cursor };
+    };
     const original = window.fetch;
     window.fetch = async (url, init) => {
       const rpc = String(url).split("/").at(-1);
@@ -78,7 +84,16 @@ async function boot(page, ids) {
         nextCursor: args.p_after_cursor, hasMore: false });
       const request = args.p_mutation;
       fixture.pushes.push(request);
+      const receipt = receipts.get(request.mutationId);
+      if (receipt) {
+        if (receipt.body !== init.body) throw new Error("Changed replay");
+        return fixture.response(receipt.result);
+      }
       if (fixture.dropArticle === request.articleId) throw new Error("Mock lost response");
+      if (fixture.advanceOnPush === request.articleId) {
+        fixture.advanceOnPush = null;
+        fixture.advanceCloud(request.articleId, 0.72);
+      }
       const previous = fixture.rows[request.articleId];
       if (previous ? previous.revision !== request.expectedProgressRevision : request.expectedState !== "absent") {
         return fixture.response({ status: "conflict", reason: "revision-mismatch",
@@ -90,7 +105,13 @@ async function boot(page, ids) {
         parentReadingEpoch: request.parentReadingEpoch, contentFingerprint: request.contentFingerprint,
         serverUpdatedAt: "2026-12-01T00:00:00Z" };
       fixture.rows[request.articleId] = row;
-      return fixture.response({ status: "applied", mutationId: request.mutationId, ...row });
+      const result = { status: "applied", mutationId: request.mutationId, ...row };
+      receipts.set(request.mutationId, { body: init.body, result });
+      if (fixture.loseReply === request.articleId) {
+        fixture.loseReply = null;
+        throw new Error("Mock lost the canonical receipt");
+      }
+      return fixture.response(result);
     };
     fixture.authEvent();
   }, { ids, fresh: !(await page.evaluate(() => Boolean(sessionStorage.getItem("product-booted")))) });
@@ -146,13 +167,13 @@ test("ordinary opt-in sends only new reading on each article and isolates an unr
   await expect.poll(() => page.evaluate(second => h.rows[second]?.revision, second)).toBe("revision:3");
   const facts = await page.evaluate(async ({ first, second }) => ({
     requests: h.pushes.map(({ articleId, progress }) => [articleId, progress]),
-    attempts: (await h.attemptsFor(first)).map(x => x.status),
+    attempts: (await h.attemptsFor(first)).map(x => x.status).sort(),
     resume: (await h.lib.getArticle(first)).reading.resume.progress,
     second: h.rows[second].progress
   }), { first, second });
   expect(facts.requests.filter(([id]) => id === first)).toEqual([[first, 0.2], [first, 0.27]]);
   expect(facts.requests.filter(([id]) => id === second)).toEqual([[second, 0.37], [second, 0.48], [second, 0.31]]);
-  expect(facts).toMatchObject({ attempts: ["succeeded", "may_have_sent"], resume: 0.75, second: 0.31 });
+  expect(facts).toMatchObject({ attempts: ["may_have_sent", "succeeded"], resume: 0.75, second: 0.31 });
 });
 
 test("refresh and reauthentication reverify an ordinary workspace without inheriting an old permit", async ({ page }) => {
@@ -250,4 +271,139 @@ test("a reading save started before enabling cannot acquire the new grant when i
   await page.evaluate(first => h.movementFor(first, 0.39), first);
   await expect.poll(() => page.evaluate(first => LingoFlowProgressUploadApp.getState(first).status, first)).toBe("succeeded");
   expect(await page.evaluate(() => h.pushes.map(mutation => mutation.progress))).toEqual([0.39]);
+});
+
+async function checkArticle(page, id) {
+  await page.evaluate(id => openSavedArticle(id), id);
+  await expect.poll(() => page.evaluate(() => LingoFlowProgressReaderState.capture().status)).toBe("ready");
+  await expect(page.locator("#progressSyncArticleNotice")).toBeVisible();
+  await page.click("#progressSyncRecheck");
+}
+
+async function confirmedConflict(page) {
+  const [id] = await boot(page);
+  await page.evaluate(id => h.addCloudRow(id, 0.32, 3), id);
+  await enable(page);
+  await page.evaluate(() => LingoFlowProgressReadApp.readNow());
+  await page.evaluate(id => {
+    h.advanceOnPush = id;
+    return h.movementFor(id, 0.42);
+  }, id);
+  await expect.poll(() => page.evaluate(id => LingoFlowProgressUploadApp.getState(id).status, id)).toBe("terminal");
+  await checkArticle(page, id);
+  await expect(page.locator("#progressSyncComparison")).toContainText("本机 42.00%");
+  await expect(page.locator("#progressSyncComparison")).toContainText("云端 72.00%");
+  return id;
+}
+
+test("explicit unknown recovery reuses the original request and settles only the matching receipt", async ({ page }) => {
+  const [id] = await boot(page);
+  await enable(page);
+  await page.evaluate(id => {
+    h.loseReply = id;
+    return h.movementFor(id, 0.26);
+  }, id);
+  await expect.poll(() => page.evaluate(id => LingoFlowProgressUploadApp.getState(id).status, id)).toBe("unknown");
+  await checkArticle(page, id);
+  await expect(page.locator("#progressSyncRecover")).toBeVisible();
+  expect(await page.evaluate(() => h.pushes.length)).toBe(1);
+  expect(await page.evaluate(async id => (await h.attemptsFor(id))[0].status, id)).toBe("may_have_sent");
+  const direct = await page.evaluate(async id => {
+    const { attemptId } = (await h.attemptsFor(id))[0];
+    return h.flow.createCloudDispatcher({ fetchImpl: window.fetch.bind(window), requireCurrentParent: true,
+      resolution: { ...h.owner, articleId: id, attemptId, kind: "receipt" } })(...h.argsFor(id), attemptId);
+  }, id);
+  expect(direct.reason).toBe("article-write-not-allowed");
+  await page.click("#progressSyncRecover");
+  await expect.poll(() => page.evaluate(async id => (await h.attemptsFor(id))[0].status, id)).toBe("succeeded");
+  const result = await page.evaluate(async id => ({
+    same: JSON.stringify(h.pushes[0]) === JSON.stringify(h.pushes[1]), count: h.pushes.length,
+    revision: h.rows[id].revision, resume: (await h.lib.getArticle(id)).reading.resume.progress
+  }), id);
+  expect(result).toEqual({ same: true, count: 2, revision: "revision:1", resume: 0.26 });
+});
+
+test("keep the local position uses a fresh CAS and retains the prior conflict", async ({ page }) => {
+  const id = await confirmedConflict(page);
+  await page.click("#progressSyncKeepLocal");
+  await expect.poll(() => page.evaluate(id => h.rows[id].revision, id)).toBe("revision:3");
+  const result = await page.evaluate(async id => ({
+    bases: h.pushes.map(item => item.expectedProgressRevision),
+    history: (await h.attemptsFor(id)).map(item => [item.status, item.settlement?.resolution?.choice]),
+    progress: h.rows[id].progress, actions: h.movements.length
+  }), id);
+  expect(result).toEqual({ bases: ["revision:1", "revision:2"],
+    history: expect.arrayContaining([["terminal", "local"], ["succeeded", undefined]]), progress: 0.42, actions: 1 });
+  await page.evaluate(id => h.movementFor(id, 0.61), id);
+  await expect.poll(() => page.evaluate(id => h.rows[id].revision, id)).toBe("revision:4");
+});
+
+test("use the cloud position preserves Furthest and conflict history without a push or reading event", async ({ page }) => {
+  const id = await confirmedConflict(page);
+  const furthest = await page.evaluate(async id => (await h.lib.getArticle(id)).reading.progress, id);
+  await page.click("#progressSyncUseCloud");
+  await expect.poll(() => page.evaluate(async id => (await h.attemptsFor(id))[0].settlement.resolution?.choice, id)).toBe("cloud");
+  await expect(page.locator("#progressSyncArticleNotice")).toBeHidden();
+  const result = await page.evaluate(async id => ({
+    reading: (await h.lib.getArticle(id)).reading, record: (await h.repo.getProgressDesired(...h.argsFor(id))).record,
+    attempts: await h.attemptsFor(id), pushes: h.pushes.length, movements: h.movements.length
+  }), id);
+  expect(result).toMatchObject({ reading: { progress: furthest, resume: { progress: 0.72, paragraphIndex: 7 } },
+    record: { confirmed: null }, attempts: [{ status: "terminal", reason: "revision-mismatch" }], pushes: 1, movements: 1 });
+});
+
+test("a new cloud revision before using the cloud position requires another review", async ({ page }) => {
+  const id = await confirmedConflict(page);
+  await page.evaluate(id => h.advanceCloud(id, 0.83), id);
+  await page.click("#progressSyncUseCloud");
+  await expect(page.locator("#progressSyncArticleMessage")).toContainText("已变化，请重新检查");
+  const result = await page.evaluate(async id => ({
+    local: (await h.lib.getArticle(id)).reading.resume.progress,
+    terminal: (await h.attemptsFor(id))[0].settlement.resolution || null, pushes: h.pushes.length
+  }), id);
+  expect(result).toEqual({ local: 0.42, terminal: null, pushes: 1 });
+});
+
+test("a failed SyncDB archive can finish from the exact LibraryDB resolution proof", async ({ page }) => {
+  const id = await confirmedConflict(page);
+  await page.evaluate(() => {
+    const add = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function(value, ...args) {
+      if (value.kind === "progress-conflict-choice") {
+        IDBObjectStore.prototype.add = add;
+        throw new Error("Mock interrupted conflict archive");
+      }
+      return add.call(this, value, ...args);
+    };
+  });
+  await page.click("#progressSyncUseCloud");
+  await expect(page.locator("#progressSyncArticleMessage")).toContainText("本机阅读记录已保留");
+  const before = await page.evaluate(async id => {
+    const context = await h.lib.getProgressContext(id, h.owner, { initialize: false, includeCloudRestore: true });
+    return { fence: context.fence, resume: context.article.reading.resume, hasProof: Boolean(context.cloudRestore.conflictActionId) };
+  }, id);
+  expect(before).toMatchObject({ resume: { progress: 0.72 }, hasProof: true });
+  await page.click("#progressSyncRecheck");
+  await expect(page.locator("#progressSyncUseCloud")).toBeVisible();
+  await expect(page.locator("#progressSyncKeepLocal")).toBeHidden();
+  await page.click("#progressSyncUseCloud");
+  await expect(page.locator("#progressSyncArticleNotice")).toBeHidden();
+  const after = await page.evaluate(async id => {
+    const context = await h.lib.getProgressContext(id, h.owner, { initialize: false });
+    return { fence: context.fence, sends: h.pushes.length, movements: h.movements.length };
+  }, id);
+  expect(after).toEqual({ fence: before.fence, sends: 1, movements: 1 });
+});
+
+test("the server can reject a second conflict during keep-local without losing either position", async ({ page }) => {
+  const id = await confirmedConflict(page);
+  await page.evaluate(id => { h.advanceOnPush = id; }, id);
+  await page.click("#progressSyncKeepLocal");
+  await expect(page.locator("#progressSyncArticleMessage")).toContainText("已变化，请重新检查");
+  const result = await page.evaluate(async id => ({
+    latest: h.rows[id], local: (await h.lib.getArticle(id)).reading.resume.progress,
+    conflicts: (await h.attemptsFor(id)).filter(item => item.status === "terminal" && !item.settlement.resolution).length,
+    pushes: h.pushes.length
+  }), id);
+  expect(result).toMatchObject({ latest: { revision: "revision:3", progress: 0.72 }, local: 0.42, conflicts: 1, pushes: 2 });
 });

@@ -40,7 +40,7 @@
       const listed = await repo.listProgressCloudAttempts(owner.ownerId, owner.bindingId, articleId);
       if (!current() || listed.status !== "ready") return no("attempt-state-unavailable");
       const attempts = listed.attempts;
-      if (automatic && attempts.some(item => item.status === "terminal")) return no("progress-conflict-requires-review");
+      if (automatic && attempts.some(item => item.status === "terminal" && !item.settlement.resolution)) return no("progress-conflict-requires-review");
       let attempt;
       if (retryAttemptId !== null) {
         // Separate explicit receipt replay, never a retry timer or new request.

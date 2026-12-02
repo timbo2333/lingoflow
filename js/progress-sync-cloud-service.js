@@ -215,8 +215,16 @@
       const current = () => typeof guard === "function" && guard() === true && signal?.aborted === false;
       const dropped = () => ({ status: "not-ready", reason: "scope-mismatch" });
       const movement = options.movement;
-      const permit = movement && options.requireCurrentParent && window.LingoFlowProgressSettings?.permitForMovement(movement);
-      const writeAllowed = () => movement ? permit?.() === true && movement.ownerId === ownerId &&
+      const resolution = options.resolution;
+      const settings = window.LingoFlowProgressSettings;
+      const permit = movement ? settings?.permitForMovement(movement)
+        : resolution && settings?.capture(ownerId, bindingId);
+      const writeAllowed = () => resolution ? window.LingoFlowProgressResolution?.allowsTransport(resolution) === true &&
+        options.requireCurrentParent === true && permit?.() === true &&
+        resolution.ownerId === ownerId && resolution.bindingId === bindingId &&
+        resolution.articleId === articleId && resolution.attemptId === attemptId &&
+        ["local", "receipt"].includes(resolution.kind) : movement ? options.requireCurrentParent === true &&
+        permit?.() === true && movement.ownerId === ownerId &&
         movement.bindingId === bindingId && movement.articleId === articleId
         : isArticleWriteAllowed(articleId);
       if (typeof http !== "function") return { status: "not-ready", reason: "transport-not-configured" };
@@ -229,7 +237,7 @@
         // Capture the durable mutation identity before asynchronous auth work;
         // never reacquire a new attempt/generation after a session boundary.
         const first = await repository.prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, current,
-          options.requireCurrentParent === true, movement);
+          options.requireCurrentParent === true, movement, resolution?.kind);
         if (!current()) return dropped();
         if (first.status !== "sendable") return first;
         const cloudMutationId = first.cloudMutationId;
@@ -252,7 +260,7 @@
           return { status: "auth-paused", reason: "session-unavailable" };
         }
         const final = await repository.prepareProgressCloudDispatch(ownerId, bindingId, articleId, attemptId, current,
-          options.requireCurrentParent === true, movement);
+          options.requireCurrentParent === true, movement, resolution?.kind);
         if (!current()) return dropped();
         if (final.status !== "sendable") return final;
         if (final.cloudMutationId !== cloudMutationId || serialize(ownerId, final.immutableRequest) !== body) {

@@ -444,12 +444,30 @@ Cloud restore remains local-first and never creates an upload event. If the
 cloud observation arrives after the first open, the next open can use it.
 
 An unresolved or conflicting Article keeps its local reading position and
-evidence. Check again can refresh observations without replaying the request,
-and the Reader can pause that Article for the current page. Other Articles
-continue independently. Automatic resolution of a conflict or an
-unconfirmed receipt is outside this version. Disabling stops new requests.
+evidence. Check again refreshes observations. The Reader can pause that
+Article for the current page, and other Articles continue independently.
+An explicit receipt check reuses the original request and mutation ID. It can
+finish the original mutation if the server had not received it and its
+original CAS still succeeds. An equal checkpoint alone cannot settle a
+request. If the exact result remains uncertain, the original record stays
+available for review.
+
+For a confirmed version conflict, the user sees both positions. A choice
+rechecks the observation and local checkpoint. Keeping local freezes a new
+CAS request against the verified cloud revision. Using cloud applies a
+fenced local restore with no upload or Furthest change. The original
+conflict and selected evidence are retained. If the local restore commits
+and the SyncDB archive fails, the exact restore proof permits explicit
+completion later without moving Resume a second time. Disabling stops new requests.
 An already-sent request may still finish, so its record is retained.
 
 The old single-Article switches and diagnostics remain local-development
 tools. The existing authenticated RPCs enforce ownership and versioning on
 the server. This product entry needs no database migration.
+
+The reader scans Inventory with a fixed high-water, then catches up from
+that cursor. Batches yield after 20 pages and continue with the same scoped
+state. A complete Inventory and Pull are both required to confirm absence.
+Repeated rows, cursor faults, interrupted scopes or an exhausted time budget
+stop the scan without publishing partial results. The scan budget is two
+minutes, independent of record count.

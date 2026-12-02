@@ -8065,7 +8065,7 @@ async function openSavedArticle(articleId, options = {}) {
     const restore = new AbortController();
     pendingCloudResumeRestore = restore;
     try {
-      await window.LingoFlowProgressRestoreApp?.restoreForOpen(articleId, {
+      if (!options.skipCloudRestore) await window.LingoFlowProgressRestoreApp?.restoreForOpen(articleId, {
         signal: restore.signal,
         isCurrent: () => openCurrent() && movementGeneration === readerMovementGeneration
       });
