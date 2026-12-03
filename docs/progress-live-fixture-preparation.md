@@ -18,7 +18,7 @@ node scripts/progress-live-fixture-reconcile.js --dry-run
 # Only after independent review/authorization, using the ORIGINAL journal:
 node scripts/progress-live-fixture-reconcile.js \
   --reconcile-article-only --dedicated-test-account \
-  --journal /tmp/lingoflow-progress-fixture-WVmeWg/preparation.json
+  --journal /path/to/original/preparation.json
 ```
 
 Default/help are zero IO. Execution requires `LF_PROGRESS_LIVE_TEST=1`,

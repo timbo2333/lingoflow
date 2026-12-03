@@ -248,7 +248,7 @@
 
       <div id="authFeedback" class="authFeedback" role="status" aria-live="polite"></div>
       <div id="authPrivacyNote" class="settingsNote">
-        未登录时，数据主要保存在本设备。登录并关联 Workspace 后，收藏、收藏学习状态与文章会同步到云端。阅读进度云同步可在设置中开启，查询记录与阅读偏好保存在本机。退出登录不会删除本地数据。V0.7 暂不提供自助删除账号，如需删除账号及云端数据，请通过项目反馈渠道联系开发者处理。
+        未登录时，数据主要保存在本设备。登录并关联 Workspace 后，收藏、收藏学习状态与文章会同步到云端。阅读进度云同步可在设置中开启，查询记录与阅读偏好保存在本机。退出登录不会删除本地数据。目前暂不提供自助删除账号，如需删除账号及云端数据，请通过项目反馈渠道联系开发者处理。
       </div>
     </div>
   </div>
@@ -400,7 +400,7 @@
       <div class="homeMetaActions" aria-label="帮助与版本">
         <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
         <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
-        <span class="versionBadge">V0.7 · 正式版</span>
+        <span class="versionBadge">V0.8 · 正式版</span>
       </div>
     </section>
 
@@ -1128,7 +1128,7 @@
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
-            <strong class="settingValue">V0.7</strong>
+            <strong class="settingValue">V0.8</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
             <span class="settingSubValue settingsDictionaryAttribution">
               词典数据使用第三方 ECDICT 数据集；相关词典数据权利归原项目及各自数据来源所有。
@@ -1226,7 +1226,7 @@
       <div class="modalHeader">
         <div>
           <div id="helpModalTitle" class="modalTitle">❓ 一分钟上手</div>
-          <div class="modalSub">LingoFlow V0.7</div>
+          <div class="modalSub">LingoFlow V0.8</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
                 onclick="closeModal('helpModal')">×</button>
@@ -1238,7 +1238,7 @@
         <div class="helpStep"><b>3. 我的文章与继续阅读</b><span>阅读进度会自动保存，再次打开可恢复位置；“继续阅读”可快速回到最近阅读中的文章。</span></div>
         <div class="helpStep"><b>4. 管理文章</b><span>可查看阅读状态、按状态筛选、搜索标题或来源文件名，并从“最近删除”恢复文章。</span></div>
         <div class="helpStep"><b>5. 阅读与学习</b><span>点词查词、朗读并收藏单词或词组；设置中的“完整数据备份”可保存文章与进度、收藏、学习状态、查询记录和偏好。</span></div>
-        <div class="helpStep"><b>6. 可选云同步</b><span>无需登录也能使用；登录后可选择同步收藏与学习状态。本地已有收藏首次关联账号前会先征求你的确认。</span></div>
+        <div class="helpStep"><b>6. 可选云同步</b><span>登录后可在“设置 → 账户与同步”开启阅读进度云同步，在其他设备继续读。收藏首次关联账号前会先征求确认。</span></div>
       </div>
 
       <div class="shortcutBox">
@@ -1265,6 +1265,16 @@
         </div>
         <button class="iconClose" type="button" aria-label="关闭更新日志"
                 onclick="closeModal('changelogModal')">×</button>
+      </div>
+
+      <div class="changeVersion">
+        <div class="changeVersionTitle">V0.8</div>
+        <div class="changeDate">2026-12-03</div>
+        <ul>
+          <li>登录后可在“设置 → 账户与同步”开启阅读进度云同步。独立保存各篇文章的位置，在其他设备打开即可续读。</li>
+          <li>刷新后自动重新核验同步。断网或关闭同步时，阅读进度仍会保存在本机。</li>
+          <li>检测到阅读位置冲突时可核对两端记录，选择保留的位置，也可继续在本机阅读。</li>
+        </ul>
       </div>
 
       <div class="changeVersion">
