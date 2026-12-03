@@ -3,7 +3,7 @@
 const { test, expect, chromium } = require("./progress-strict-test");
 const fixture = require("./progress-live-fixture-helpers");
 const runtime = require("./progress-live-fixture-runtime");
-const { seedFromMockVerification, closeMockSession } = require("./progress-live-fixture-test-support");
+const { seedFromMockVerification, closeMockSession, mockArticleEvidence } = require("./progress-live-fixture-test-support");
 test.afterEach(async ({ page }) => closeMockSession(page));
 const { inspectExistingRuntime } = require("./progress-live-runtime-inspector");
 const { trapProgressNetwork } = require("./progress-transport-helpers");
@@ -24,8 +24,7 @@ function serverState() {
     parentReadingEpoch: E1, contentFingerprint: fixture.DIGEST, progress: 0.2, paragraphIndex: 4, serverUpdatedAt: TIME };
   return { article, progress, history: { articleChanges: "1", articleReceipts: "1", progressChanges: "1",
     progressReceipts: "1", articleSetupReceipt: "1", progressSetupReceipt: "1" },
-  articleResult: { status: "applied", mutationId: def.articleMutationId, articleId: def.articleId,
-    operation: "put", revision: article.revision, cursor: article.cursor, readingEpoch: E1, contentFingerprint: fixture.DIGEST },
+  ...mockArticleEvidence(def, article),
   progressResult: { ...progress, status: "applied", mutationId: def.progressMutationId } };
 }
 // MOCK setup only. The actual preparation runner may never hydrate or invent these records.

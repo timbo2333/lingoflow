@@ -1,20 +1,24 @@
 #!/usr/bin/env node
 "use strict";
 
-// Foundation only: CLI has NO real adapter. Even with both LIVE gates set it
-// cannot write a server. A separately reviewed future caller must inject IO.
+// Default is DRY RUN, with zero IO. Explicit manual execution is a separate
+// operator authorization; never used by the app or the default test suite.
 const helper = require("../tests/progress-live-fixture-helpers");
 
 function optionsFromArgs(args) {
   const options = { dedicatedTestAccount: false };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--dedicated-test-account") options.dedicatedTestAccount = true;
-    else if (["--journal", "--article-id"].includes(args[i])) {
+    else if (args[i] === "--execute-live-fixture") options.executeLiveFixture = true;
+    else if (args[i] === "--dry-run") options.dryRun = true;
+    else if (args[i] === "--help") options.help = true;
+    else if (["--journal", "--article-id", "--cdp", "--runtime-url"].includes(args[i])) {
       const name = args[i], value = args[++i];
       if (!value || value.startsWith("--")) throw new Error("invalid-fixture-options");
-      options[name === "--journal" ? "journalPath" : "articleId"] = value;
+      options[{ "--journal": "journalPath", "--article-id": "articleId", "--cdp": "cdpURL", "--runtime-url": "runtimeURL" }[name]] = value;
     } else throw new Error("invalid-fixture-options");
   }
+  if (options.dryRun && options.executeLiveFixture) throw new Error("invalid-fixture-options");
   return options;
 }
 
@@ -87,11 +91,18 @@ async function main(env = process.env, args = process.argv.slice(2), injection =
   let options;
   try { options = optionsFromArgs(args); }
   catch { write('{"status":"NO-GO","reason":"invalid-fixture-options"}\n'); return 2; }
-  // No automatic filesystem or network adapter; all caller IO remains absent
-  // unless deliberately injected. The normal CLI always stops before writes.
-  const result = await helper.runPreparation(env, options, injection);
+  if (options.help) {
+    write("Usage: node scripts/progress-live-fixture-prepare.js [--dry-run]\n" +
+      "Manual execution (requires separate authorization): --execute-live-fixture --dedicated-test-account " +
+      "--journal <private-temp-dir>/preparation.json --cdp <loopback-url> --runtime-url <loopback-url> [--article-id <fixture-id>]\n");
+    return 0;
+  }
+  const result = options.executeLiveFixture === true
+    ? await require("../tests/progress-live-fixture-adapter").runManualPreparation(env, options, injection || {})
+    : { status: "DRY-RUN", reason: "explicit-execution-required", articleSetup: 0, progressSeed: 0,
+      productionClientUpdate: 0, productionClientCreate: 0 };
   write(JSON.stringify(result, null, 2) + "\n");
-  return result.status === "ready" ? 0 : 2;
+  return ["ready", "DRY-RUN"].includes(result.status) ? 0 : 2;
 }
 
 if (require.main === module) main().then(code => { process.exitCode = code; }, () => {

@@ -3652,10 +3652,19 @@ let appNavigationRestoreQueue = Promise.resolve(false);
 const appNavigationBackResolvers = [];
 const myArticleOperations = new Set();
 let readingProgressSaveTimer = null;
+let readingInputIdleTimer = null;
 let readingProgressUIFrame = null;
 let readingProgressWriteQueue = Promise.resolve(null);
+let readingProgressWritesPending = 0;
 let readingProgressRetryDelay = 2000;
 let readingPositionRenderToken = 0;
+let readerOpenGeneration = 0;
+let readerMovementGeneration = 0;
+let pendingCloudResumeRestore = null;
+function cancelCloudResumeRestore() {
+  pendingCloudResumeRestore?.abort();
+  pendingCloudResumeRestore = null;
+}
 let suppressReadingProgressSave = false;
 let readingProgressSession = null;
 let readerHeaderLastScrollY = 0;
@@ -4061,6 +4070,7 @@ function syncQuickReadingSetting(type, value) {
 }
 
 function openReadingSettings() {
+  cancelReadingInput();
   keepReaderHeaderVisible();
   closeReaderPopovers();
   applyReadingPreferences();
@@ -4394,7 +4404,7 @@ function getParagraphIndexAtReadingAnchor(article, anchorOffset) {
 }
 
 function calculateArticleReadingSnapshot(options = {}) {
-  const metrics = getArticleReadingMetrics();
+  const metrics = options.metrics || getArticleReadingMetrics();
   if (!metrics || !activeArticleId ||
       (suppressReadingProgressSave && !options.allowSuppressed)) return null;
 
@@ -4440,7 +4450,9 @@ function cancelScheduledReadingSave() {
 }
 
 function initializeReadingProgressSession(article) {
+  cancelReadingInput();
   cancelScheduledReadingSave();
+  window.LingoFlowProgressSettings?.showArticle(article?.id || null);
 
   if (!article?.id) {
     readingProgressSession = null;
@@ -4463,27 +4475,142 @@ function initializeReadingProgressSession(article) {
     contentFingerprint: null,
     resumeBaseline: null,
     resumeDesired: null,
+    resumeMovementReference: null,
+    resumeLayoutKey: null,
+    resumeLayoutGeneration: 0,
+    resumeLayoutPending: false,
     resumeEnqueuedPosition: null,
     resumeCommittedPosition: null,
-    resumeDirty: false
+    resumeDirty: false,
+    readingInput: null
   };
 }
 
 function establishReadingSessionBaseline(contentFingerprint) {
   const session = readingProgressSession;
-  const baseline = calculateArticleReadingSnapshot({ allowSuppressed: true });
+  const metrics = getArticleReadingMetrics();
+  const baseline = calculateArticleReadingSnapshot({ allowSuppressed: true, metrics });
   if (!session || !baseline || session.articleId !== baseline.articleId) return;
   session.contentFingerprint = contentFingerprint;
   session.resumeBaseline = { ...baseline };
   session.resumeDesired = { ...baseline };
+  session.resumeMovementReference = { ...baseline };
+  session.resumeLayoutKey = getReadingLayoutKey(metrics);
+  session.resumeLayoutGeneration++;
+  session.resumeLayoutPending = false;
   session.resumeEnqueuedPosition = { ...baseline };
   session.resumeCommittedPosition = { ...baseline };
   session.resumeDirty = false;
 }
 
+function getReadingLayoutKey(metrics) {
+  if (!metrics) return null;
+  // Rounding avoids treating fractional scroll-coordinate noise as reflow.
+  return [innerWidth, innerHeight, Math.round(metrics.articleTop),
+    Math.round(metrics.articleBottom - metrics.articleTop), metrics.article.clientWidth].join(":");
+}
+
+function observeReadingLayout(metrics, preserveMovementReference = false) {
+  const session = readingProgressSession;
+  if (!metrics || !session?.resumeBaseline || suppressReadingProgressSave) return;
+  const key = getReadingLayoutKey(metrics);
+  if (key === session.resumeLayoutKey) return;
+  cancelReadingInput();
+  session.resumeLayoutKey = key;
+  session.resumeLayoutPending = true;
+  const generation = ++session.resumeLayoutGeneration;
+  // Layout may scroll/clamp/anchor without any reading intent. Rebase only
+  // the visual comparison point, NEVER an already dirty/enqueued checkpoint.
+  if (!preserveMovementReference) {
+    session.resumeMovementReference = calculateArticleReadingSnapshot({ metrics });
+  }
+  void waitForReadingLayout().then(() => {
+    if (session !== readingProgressSession || generation !== session.resumeLayoutGeneration ||
+        suppressReadingProgressSave) return;
+    const settled = getArticleReadingMetrics();
+    if (!settled) return;
+    if (getReadingLayoutKey(settled) !== session.resumeLayoutKey) {
+      observeReadingLayout(settled);
+      return;
+    }
+    session.resumeMovementReference = calculateArticleReadingSnapshot({ metrics: settled });
+    session.resumeLayoutPending = false;
+  });
+}
+
+function cancelReadingInput() {
+  clearTimeout(readingInputIdleTimer);
+  readingInputIdleTimer = null;
+  if (readingProgressSession) readingProgressSession.readingInput = null;
+}
+
+function expireReadingInput(session, input) {
+  clearTimeout(readingInputIdleTimer);
+  // Native scrollend normally ends the gesture. This idle fallback also
+  // handles a key/wheel at a boundary and browsers without scrollend. Every
+  // real input/scroll renews it; there is no delay suppressing new user input.
+  if (input.held) return;
+  readingInputIdleTimer = setTimeout(() => {
+    if (readingProgressSession === session && session.readingInput === input) cancelReadingInput();
+  }, READING_PROGRESS_DEBOUNCE_MS);
+}
+
+function finishReadingInput(event) {
+  const session = readingProgressSession, input = session?.readingInput;
+  if (!input) return;
+  if (event.type === "scrollend") {
+    if (!input.held && (event.target === document || event.target === window)) cancelReadingInput();
+    return;
+  }
+  if ((event.type === "keyup" && input.kind === "keydown" && event.key === input.key) ||
+      (event.type.startsWith("touch") && input.kind === "touchmove") ||
+      (event.type.startsWith("pointer") && input.kind === "scrollbar" && event.pointerId === input.pointerId)) {
+    input.held = false;
+    expireReadingInput(session, input);
+  }
+}
+
+function allowReadingInputAfterLayout(event) {
+  const session = readingProgressSession;
+  if (event.isTrusted && event.type === "keydown" && event.key === "Escape") { cancelReadingInput(); return; }
+  if (!event.isTrusted || event.defaultPrevented || !session?.resumeBaseline || suppressReadingProgressSave ||
+      document.querySelector(".modalOverlay.show") ||
+      event.target?.closest?.("input, textarea, select, [contenteditable], .readerPopover[open]")) return;
+  if (event.type === "wheel" && (!event.deltaY || event.ctrlKey)) return;
+  if (event.type === "touchmove" && event.touches.length !== 1) return;
+  if (event.type === "click" && !event.target?.closest?.("#backToTop")) return;
+  if (event.type === "pointerdown" && session.readingInput?.kind === "autoscroll") {
+    cancelReadingInput(); return;
+  }
+  if (event.type === "pointerdown" && !(event.button === 1 ||
+      (event.button === 0 && event.clientX >= document.documentElement.clientWidth))) {
+    cancelReadingInput(); return;
+  }
+  if (event.type === "keydown" &&
+      (!["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key) ||
+       (event.key === " " && event.target?.closest?.("button, summary, [role=button]")))) return;
+  const metrics = getArticleReadingMetrics();
+  if (!metrics) return;
+  observeReadingLayout(metrics, true);
+  const input = { kind: event.type === "pointerdown" ? event.button === 1 ? "autoscroll" : "scrollbar" : event.type,
+    held: ["pointerdown", "keydown", "touchmove"].includes(event.type), key: event.key, pointerId: event.pointerId };
+  session.readingInput = input;
+  cancelCloudResumeRestore();
+  expireReadingInput(session, input);
+  if (!session.resumeLayoutPending) return;
+  // Passive wheel/touch may arrive AFTER compositor scrolling. Keep the last
+  // layout comparison point instead of sampling an allegedly pre-input one.
+  // Genuine input immediately ends the short layout wait; it creates no write
+  // itself, and the resulting scroll still has to pass positionChanged().
+  session.resumeLayoutPending = false;
+  session.resumeLayoutGeneration++; // Invalidate the outstanding layout callback.
+}
+
 function clearReadingProgressSession() {
+  cancelReadingInput();
   cancelScheduledReadingSave();
   readingProgressSession = null;
+  window.LingoFlowProgressSettings?.showArticle(null);
 }
 
 function captureFarthestReadingSnapshot(candidate) {
@@ -4501,8 +4628,11 @@ function captureResumeReadingSnapshot(candidate) {
   if (!candidate || !session || candidate.articleId !== session.articleId ||
       !session.contentFingerprint || !session.resumeBaseline) return false;
   const changed = window.LingoFlowReadingResume.positionChanged;
-  if (!changed(candidate, session.resumeDesired)) return false;
+  if (!changed(candidate, session.resumeMovementReference || session.resumeDesired)) return false;
+  readerMovementGeneration++;
+  cancelCloudResumeRestore();
   session.resumeDesired = { ...candidate };
+  session.resumeMovementReference = { ...candidate };
   session.resumeDirty = changed(candidate, session.resumeEnqueuedPosition);
   return session.resumeDirty;
 }
@@ -4521,6 +4651,8 @@ function queueReadingProgressWrite(articleId, furthestSnapshot, resumeSnapshot, 
     );
   }
 
+  readingProgressWritesPending++;
+  const authorizeMovement = window.LingoFlowProgressSettings?.captureMovement(articleId) || null;
   readingProgressWriteQueue = readingProgressWriteQueue
     .then(async () => {
       const library = window.LingoFlowArticleLibrary;
@@ -4530,7 +4662,7 @@ function queueReadingProgressWrite(articleId, furthestSnapshot, resumeSnapshot, 
       let resultStatus = "local-only";
       if (resumeSnapshot && window.LingoFlowProgressLocalDesired) {
         const result = await window.LingoFlowProgressLocalDesired.writeRealMovement(
-          articleId, reading.resume, furthestSnapshot
+          articleId, reading.resume, furthestSnapshot, authorizeMovement
         );
         resultStatus = result.status;
         if (!["confirmed", "local-only", "superseded"].includes(result.status)) {
@@ -4579,10 +4711,27 @@ function queueReadingProgressWrite(articleId, furthestSnapshot, resumeSnapshot, 
         readingProgressRetryDelay = Math.min(readingProgressRetryDelay * 2, 30000);
       }
       return null;
-    });
+    }).finally(() => { readingProgressWritesPending--; });
 
   return readingProgressWriteQueue;
 }
+
+// Read-only cancellation token for trial activation, never a save/send API.
+// Include queued writes whose dirty flag was already cleared by flush().
+window.LingoFlowProgressReaderState = Object.freeze({ capture() {
+  const session = readingProgressSession, movement = readerMovementGeneration;
+  const render = readingPositionRenderToken, open = readerOpenGeneration;
+  const layout = session?.resumeLayoutGeneration;
+  const clean = () => readingProgressWritesPending === 0 &&
+    !readingProgressSession?.dirty && !readingProgressSession?.resumeDirty &&
+    !readingProgressSession?.readingInput &&
+    !readingProgressSession?.resumeLayoutPending && !suppressReadingProgressSave &&
+    (!readingProgressSession || Boolean(readingProgressSession.resumeBaseline));
+  return Object.freeze({ status: clean() ? "ready" : "blocked",
+    isCurrent: () => clean() && session === readingProgressSession &&
+      movement === readerMovementGeneration && render === readingPositionRenderToken &&
+      open === readerOpenGeneration && layout === readingProgressSession?.resumeLayoutGeneration });
+} });
 
 function flushReadingProgress() {
   cancelScheduledReadingSave();
@@ -4619,7 +4768,24 @@ function scheduleReadingProgressSave() {
 function handleReadingScroll() {
   handleReaderHeaderScroll();
   requestReadingProgressUIUpdate();
-  const candidate = calculateArticleReadingSnapshot();
+  const metrics = getArticleReadingMetrics();
+  const candidate = calculateArticleReadingSnapshot({ metrics });
+  if (!candidate) return;
+  observeReadingLayout(metrics); // Also catches a scroll delivered before resize.
+  if (readingProgressSession?.resumeLayoutPending) {
+    readingProgressSession.resumeMovementReference = { ...candidate };
+    return;
+  }
+  const session = readingProgressSession;
+  if (!session?.readingInput || document.querySelector(".modalOverlay.show")) {
+    // A new visual location is not a local reading action. Preserve any
+    // already dirty/enqueued real movement, including its historical furthest.
+    if (session?.resumeBaseline) session.resumeMovementReference = { ...candidate };
+    return;
+  }
+  expireReadingInput(session, session.readingInput);
+  const reference = session.resumeMovementReference;
+  if (reference?.progress === candidate.progress && reference.paragraphIndex === candidate.paragraphIndex) return;
   captureFarthestReadingSnapshot(candidate);
   captureResumeReadingSnapshot(candidate);
   scheduleReadingProgressSave();
@@ -4676,17 +4842,34 @@ document.addEventListener("keydown", event => {
 });
 
 window.addEventListener("scroll", handleReadingScroll, { passive: true });
+window.addEventListener("resize", () => observeReadingLayout(getArticleReadingMetrics()));
+for (const type of ["wheel", "touchmove", "pointerdown", "keydown", "click"]) {
+  window.addEventListener(type, allowReadingInputAfterLayout, { passive: true, capture: true });
+}
+for (const type of ["scrollend", "keyup", "touchend", "touchcancel", "pointerup", "pointercancel"]) {
+  window.addEventListener(type, finishReadingInput, { passive: true });
+}
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") void flushReadingProgress();
+  if (document.visibilityState === "hidden") { cancelReadingInput(); void flushReadingProgress(); }
 });
 
 window.addEventListener("blur", () => {
+  cancelReadingInput();
   void flushReadingProgress();
 });
 
 window.addEventListener("pagehide", () => {
+  cancelReadingInput();
   void flushReadingProgress();
+});
+
+// Published only after this Document installed the Reader input protection.
+// Diagnostic identity only: never a read/write or synchronization permission.
+window.LingoFlowReaderRuntime = Object.freeze({
+  version: "reader-passive-input-v1",
+  fixCommit: "69217a1b991e75f6a6c5291197fcda956ab64465",
+  documentId: crypto.randomUUID()
 });
 
 if (window.matchMedia) {
@@ -5336,6 +5519,7 @@ function updateArticleFind() {
 }
 
 function focusArticleMatch() {
+  cancelReadingInput();
   articleMatches.forEach(w => w.classList.remove("findCurrent"));
   if (!articleMatches.length || articleMatchIndex < 0) return;
 
@@ -5480,6 +5664,7 @@ function focusModal(modal, initialFocus = null) {
 }
 
 function openModal(id, options = {}) {
+  cancelReadingInput();
   const modal = document.getElementById(id);
   if (!modal) return false;
   prepareModalCard(modal);
@@ -5506,6 +5691,7 @@ function finishModalClose(id, options = {}) {
   const modal = document.getElementById(id);
   if (!modal) return false;
   const wasOpen = modal.classList.contains("show");
+  if (wasOpen) cancelReadingInput();
   const focusState = modalFocusState.get(id);
   modal.classList.remove("show");
   modal.setAttribute("aria-hidden", "true");
@@ -5693,6 +5879,8 @@ async function openSettings(section = "") {
       : "#readerFontSize"
   });
   updateSettingsAccountSummary();
+  window.LingoFlowProgressSettings?.refresh();
+  void window.LingoFlowProgressTrialUI?.refresh();
   updateLegacyImportModePresentation();
 
   const ready = await getECDICTMeta("ready");
@@ -7241,6 +7429,8 @@ function queueAppNavigationRestore(navigation, options = {}) {
 }
 
 function handleAppNavigationPopState(event) {
+  cancelReadingInput();
+  cancelCloudResumeRestore();
   myArticlesHistoryNavigationPending = false;
   if (isReaderViewActive() && hasOpenTransientModal()) {
     closeTransientNavigationUI();
@@ -7395,6 +7585,7 @@ function waitForReadingLayout() {
 }
 
 async function restoreArticleReadingPosition(reading, renderToken) {
+  cancelReadingInput();
   await waitForReadingLayout();
   if (renderToken !== readingPositionRenderToken) return;
 
@@ -7854,7 +8045,13 @@ async function openMyArticles() {
 }
 
 async function openSavedArticle(articleId, options = {}) {
+  cancelReadingInput();
   if (!options.fromHistory && !confirmReplacingUnsavedDraft()) return false;
+  const openGeneration = ++readerOpenGeneration;
+  const renderGeneration = readingPositionRenderToken;
+  const movementGeneration = readerMovementGeneration;
+  cancelCloudResumeRestore();
+  const openCurrent = () => openGeneration === readerOpenGeneration && renderGeneration === readingPositionRenderToken;
 
   try {
     await flushReadingProgress();
@@ -7864,10 +8061,24 @@ async function openSavedArticle(articleId, options = {}) {
 
     const article = await library.getArticle(articleId);
     if (!article || article.deletedAt) throw new Error("这篇文章已经不存在。");
+    if (!openCurrent()) return false;
+    const restore = new AbortController();
+    pendingCloudResumeRestore = restore;
+    try {
+      if (!options.skipCloudRestore) await window.LingoFlowProgressRestoreApp?.restoreForOpen(articleId, {
+        signal: restore.signal,
+        isCurrent: () => openCurrent() && movementGeneration === readerMovementGeneration
+      });
+    } finally {
+      if (pendingCloudResumeRestore === restore) pendingCloudResumeRestore = null;
+      restore.abort();
+    }
+    if (!openCurrent()) return false;
 
     const openedArticle = await library.updateArticleReading(article.id, {
       lastReadAt: new Date().toISOString()
     });
+    if (!openCurrent()) return false;
 
     speechSynthesis.cancel();
     hidePhraseSelectionToolbar(true);
@@ -8006,6 +8217,8 @@ async function persistArticleDraft(text) {
 }
 
 async function renderArticleText(text, options = {}) {
+  cancelReadingInput();
+  cancelCloudResumeRestore();
   const article = document.getElementById("article");
   const renderToken = ++readingPositionRenderToken;
   const fingerprintPromise = window.LingoFlowReadingResume.fingerprintContent(text)
@@ -8172,6 +8385,8 @@ function generateArticle() {
 }
 
 async function editArticle() {
+  cancelReadingInput();
+  cancelCloudResumeRestore();
   await flushReadingProgress();
   readingPositionRenderToken += 1;
   suppressReadingProgressSave = false;
@@ -8194,6 +8409,8 @@ async function editArticle() {
 }
 
 async function startNewArticleDraft(source = { sourceType: "paste" }, options = {}) {
+  cancelReadingInput();
+  cancelCloudResumeRestore();
   await flushReadingProgress();
   clearReadingProgressSession();
   readingPositionRenderToken += 1;

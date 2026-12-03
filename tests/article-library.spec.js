@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./progress-strict-test");
 
 const projectErrors = new WeakMap();
 
@@ -68,23 +68,23 @@ async function startNewDraftFromReader(page) {
   await menu.getByRole("button", { name: /新草稿/ }).click();
 }
 
-test("V0.7 发布信息在主要用户入口保持一致", async ({ page }) => {
+test("V0.8 发布信息在主要用户入口保持一致", async ({ page }) => {
   await expect(page).toHaveTitle("LingoFlow");
-  await expect(page.locator(".versionBadge")).toHaveText("V0.7 · 正式版");
+  await expect(page.locator(".versionBadge")).toHaveText("V0.8 · 正式版");
 
   await page.locator('button[onclick="openSettings()"]:visible').first().click();
   const versionSetting = page.locator(".settingItem").filter({
     has: page.locator(".settingLabel", { hasText: "当前版本" })
   });
-  await expect(versionSetting.locator(".settingValue")).toHaveText("V0.7");
+  await expect(versionSetting.locator(".settingValue")).toHaveText("V0.8");
   await page.locator("#settingsModal .iconClose").click();
 
   await page.locator('button[onclick="openHelp()"]:visible').first().click();
-  await expect(page.locator("#helpModal .modalSub")).toHaveText("LingoFlow V0.7");
+  await expect(page.locator("#helpModal .modalSub")).toHaveText("LingoFlow V0.8");
   await page.locator("#helpModal .iconClose").click();
 
   await page.locator('button[onclick="openChangelog()"]:visible').first().click();
-  await expect(page.locator("#changelogModal .changeVersionTitle").first()).toHaveText("V0.7");
+  await expect(page.locator("#changelogModal .changeVersionTitle").first()).toHaveText("V0.8");
 });
 
 async function openMyArticles(page) {
@@ -154,15 +154,14 @@ function makeLongArticle(title, paragraphCount = 48) {
 }
 
 async function scrollArticleToProgress(page, progress) {
-  await page.evaluate(value => {
+  const delta = await page.evaluate(value => {
     const metrics = getArticleReadingMetrics();
     if (!metrics) throw new Error("Article reading metrics are unavailable.");
-    window.scrollTo({
-      top: metrics.startY + metrics.scrollRange * value,
-      behavior: "auto"
-    });
+    return Math.max(0, metrics.startY + metrics.scrollRange * value) - scrollY;
   }, progress);
-  await page.waitForTimeout(50);
+  await page.mouse.move(600, 400);
+  await page.mouse.wheel(0, delta);
+  await expect.poll(() => page.evaluate(() => getArticleReadingMetrics().progress)).toBeCloseTo(progress, 1);
 }
 
 async function uploadTxt(page, filename, content) {
@@ -972,7 +971,7 @@ test("回到顶部超过 debounce 后保留最远进度，但重开恢复最近�
     return articles.find(article => article.id === created.id).reading.progress;
   }, { timeout: 2500 }).toBeGreaterThan(0.55);
 
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "auto" }));
+  await scrollArticleToProgress(page, 0);
   await page.waitForTimeout(850);
 
   const [afterTop] = await getArticles(page);

@@ -163,7 +163,153 @@ async function seedExistingFixtureObservation(input) {
   }
 }
 
-// Future manual injection only. Never called by the foundation CLI or app.
+// Private fixture-only CAS. The production Resume CAS has no cancellable Auth
+// guard or SyncDB parent/desired lock: do not call it with an advisory snapshot.
+// Reuse its scope/lifecycle/Resume/fence comparisons in a narrow guarded local
+// transaction instead. No new production API or movement provenance is minted.
+async function restoreVerifiedFixtureResume(input) {
+  const denied = () => ({ status: "blocked" });
+  const base = input?.baseline, a = input?.server?.article, p = input?.server?.progress, d = input?.definition;
+  const owner = "db4f9c1c-4563-47a9-8649-150a4fb87a6a";
+  if (input?.gates?.live !== true || input.gates.fixture !== true || input.gates.dedicated !== true ||
+      base?.ownerId !== owner || base.runtimeIdentity !== input.runtimeIdentity ||
+      !/^b3-2b-live-fixture-a-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(d?.articleId || "") ||
+      a?.ownerId !== owner || p?.ownerId !== owner || a.articleId !== d.articleId || p.articleId !== d.articleId ||
+      a.lifecycle !== "active" || a.deletedAt !== null || a.contentFingerprint !== d.contentDigest ||
+      a.readingEpoch !== p.parentReadingEpoch || a.contentFingerprint !== p.contentFingerprint ||
+      p.progress !== 0.2 || p.paragraphIndex !== 4) return denied();
+  const lifetime = window[input.pageLifetimeKey], flow = window.LingoFlowProgressLocalDesired;
+  const repo = window.LingoFlowSyncStateRepository, lib = window.LingoFlowArticleLibrary;
+  const causal = window.LingoFlowProgressCausalState, resume = window.LingoFlowReadingResume;
+  if (!lifetime?.isCurrent() || !flow || !repo || !lib || !causal || !resume) return denied();
+  // Restore BEFORE opening this Article, never fight an active Reader session
+  // or its in-memory debounce. Opening the Reader later uses normal B1 restore.
+  const readerClosed = () => typeof readingProgressSession === "undefined" ||
+    readingProgressSession?.articleId !== d.articleId;
+  if (!readerClosed()) return denied();
+  const target = resume.normalizeCheckpoint({ progress: p.progress, paragraphIndex: p.paragraphIndex,
+    contentFingerprint: p.contentFingerprint, updatedAt: p.serverUpdatedAt });
+  if (!target) return denied();
+  const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+  const stores = ["control", "progressDesired", "progressRemoteObservations", "progressCloudAttempts", "articleSidecars", "articleOutbox"];
+  let invalid = false, finished = false, syncDB, libraryDB, barrier, writeTx, unsubscribe;
+  const invalidate = () => {
+    invalid = true;
+    try { writeTx?.abort(); } catch { /* already committed */ }
+    try { barrier?.abort(); } catch { /* already completed */ }
+  };
+  const callGuard = () => !invalid && !finished && lifetime.isCurrent() && readerClosed();
+  callGuard.subscribe = fn => lifetime.subscribe(fn);
+  const deadline = setTimeout(invalidate, 10000);
+  try {
+    const context = await flow.captureCloudResponseContext(owner, base.bindingId, callGuard);
+    if (!context?.guard || context.generation !== base.generation || !context.guard()) return denied();
+    unsubscribe = context.guard.subscribe(invalidate);
+    const known = await indexedDB.databases();
+    if (!known.some(db => db.name === "LingoFlowSyncDB" && db.version === 7) ||
+        !known.some(db => db.name === "LingoFlowLibraryDB" && db.version === 3)) return denied();
+    const open = name => new Promise((resolve, reject) => {
+      const req = indexedDB.open(name);
+      req.onupgradeneeded = () => req.transaction.abort();
+      req.onblocked = req.onerror = () => reject(new Error("fixture-db-unavailable"));
+      req.onsuccess = () => resolve(req.result);
+    });
+    syncDB = await open("LingoFlowSyncDB"); libraryDB = await open("LingoFlowLibraryDB");
+    const rows = () => new Promise((resolve, reject) => {
+      const tx = syncDB.transaction(stores, "readonly"), value = {};
+      for (const name of stores) tx.objectStore(name).getAll().onsuccess = e => { value[name] = e.target.result; };
+      tx.oncomplete = () => resolve(value);
+      tx.onabort = tx.onerror = () => reject(new Error("fixture-read-failed"));
+    });
+    // Validate through production normalizers first; then lock and compare the
+    // exact records used by that evaluation. No nested transaction is opened
+    // while the barrier is held (a queued writer could otherwise deadlock it).
+    const before = await rows();
+    const snapshot = await repo.getProgressCausalSnapshot(owner, base.bindingId, d.articleId);
+    const after = await rows();
+    const parent = { articleRevision: a.revision, readingEpoch: a.readingEpoch,
+      contentFingerprint: a.contentFingerprint, lifecycle: "active" };
+    const observation = { kind: "revision", revision: p.revision, cursor: p.cursor,
+      parentReadingEpoch: p.parentReadingEpoch, contentFingerprint: p.contentFingerprint,
+      checkpoint: { progress: p.progress, paragraphIndex: p.paragraphIndex } };
+    if (!same(before, after) || snapshot.status !== "ready" || snapshot.record !== null ||
+        !snapshot.bootstrapSafe || snapshot.hasConflict || snapshot.hasMutation || snapshot.observationDiagnostic ||
+        !same(causal.trustedParent(snapshot.sidecar), parent) || !same(snapshot.observation, observation) ||
+        after.progressCloudAttempts.some(row => row.ownerId === owner && row.bindingId === base.bindingId && row.articleId === d.articleId) ||
+        !context.guard()) return denied();
+    const local = await lib.getProgressContext(d.articleId, { ownerId: owner, bindingId: base.bindingId }, { initialize: false });
+    if (local.status !== "ready" || local.article.deletedAt || local.scope.scopeToken !== base.scopeToken ||
+        await resume.fingerprintContent(local.article.content) !== a.contentFingerprint ||
+        local.fence.action !== null || !context.guard()) return denied();
+    const existing = local.article.reading?.resume;
+    // No provenance-free local Resume is overwritten, even one from Backup.
+    if ((existing != null && !same(resume.normalizeCheckpoint(existing), target)) ||
+        (existing == null && input.verifyOnly === true)) return denied();
+    let barrierRelease;
+    const barrierDone = new Promise(resolve => { barrierRelease = resolve; });
+    await new Promise((resolve, reject) => {
+      barrier = syncDB.transaction(stores, "readonly");
+      const locked = {}; let count = 0;
+      const controls = barrier.objectStore("control");
+      const keep = () => {
+        const req = controls.get("workspace-binding");
+        req.onsuccess = () => {
+          if (!context.guard() || req.result?.ownerId !== owner || req.result.bindingId !== base.bindingId) {
+            invalidate(); return;
+          }
+          if (!finished) keep();
+        };
+      };
+      barrier.onabort = barrier.onerror = () => { invalidate(); reject(new Error("fixture-barrier-aborted")); barrierRelease(); };
+      barrier.oncomplete = () => { if (!finished) invalidate(); barrierRelease(); };
+      for (const name of stores) barrier.objectStore(name).getAll().onsuccess = e => {
+        locked[name] = e.target.result;
+        if (++count === stores.length) {
+          if (!context.guard() || !same(locked, after)) { invalidate(); return; }
+          keep(); resolve();
+        }
+      };
+    });
+    const result = await new Promise((resolve, reject) => {
+      writeTx = libraryDB.transaction(["articles", "progressFences", "progressControl"], "readwrite");
+      let article, fence, scope, transition, seen = 0, outcome;
+      const check = () => {
+        if (++seen !== 4) return;
+        // Comparisons and both writes share the LibraryDB transaction. Any
+        // writer-first movement/lifecycle/scope change fails rather than clobbers.
+        if (!context.guard() || transition || !same(article, local.article) || !same(fence, local.fence) ||
+            !same(scope, local.scope) || scope?.ownerId !== owner || scope.bindingId !== base.bindingId ||
+            scope.scopeToken !== base.scopeToken || article?.id !== d.articleId || article.deletedAt || fence?.action !== null) {
+          invalidate(); return;
+        }
+        if (existing != null) { outcome = { status: "unchanged" }; return; }
+        writeTx.objectStore("articles").put({ ...article, reading: { ...article.reading, resume: target } });
+        writeTx.objectStore("progressFences").put({ ...fence, resumeRevision: fence.resumeRevision + 1, action: null });
+        outcome = { status: "restored" };
+      };
+      const read = (store, key, assign) => {
+        writeTx.objectStore(store).get(key).onsuccess = e => { assign(e.target.result); check(); };
+      };
+      read("articles", d.articleId, value => { article = value; });
+      read("progressFences", d.articleId, value => { fence = value; });
+      read("progressControl", "workspace", value => { scope = value; });
+      read("progressControl", "workspace-transition", value => { transition = value; });
+      writeTx.oncomplete = () => resolve(outcome);
+      writeTx.onabort = writeTx.onerror = () => reject(new Error("fixture-resume-aborted"));
+    });
+    finished = true;
+    await barrierDone;
+    return result || denied();
+  } catch { return denied(); }
+  finally {
+    finished = true; clearTimeout(deadline); unsubscribe?.();
+    try { writeTx?.abort(); } catch { /* already completed */ }
+    try { barrier?.abort(); } catch { /* already completed */ }
+    syncDB?.close(); libraryDB?.close();
+  }
+}
+
+// Explicit manual injection only. Never called by the app.
 async function openFixtureRuntimeSession(scope, options) {
   if (scope?.ownerId !== fixture.OWNER || !fixture.ID.test(scope.articleId)) throw new Error("invalid-fixture-scope");
   const cdp = loopbackURL(options.cdpURL), runtime = loopbackURL(options.runtimeURL, true);
@@ -195,6 +341,14 @@ async function openFixtureRuntimeSession(scope, options) {
         try {
           return await page.evaluate(seedExistingFixtureObservation, { ...input, runtimeIdentity, pageLifetimeKey });
         } catch { return { status: "blocked" }; } // Destroyed Document naturally aborts its IDB transaction.
+      },
+      restoreResume: async capability => {
+        const input = fixture.consumeVerifiedFixtureResume(capability);
+        if (!input || invalid || input.baseline.runtimeIdentity !== runtimeIdentity ||
+            input.baseline.ownerId !== scope.ownerId || input.definition.articleId !== scope.articleId) return { status: "blocked" };
+        try {
+          return await page.evaluate(restoreVerifiedFixtureResume, { ...input, runtimeIdentity, pageLifetimeKey });
+        } catch { return { status: "blocked" }; }
       },
       close: async () => {
         try { await page.evaluate(key => window[key]?.dispose(), pageLifetimeKey); } catch { /* Document already destroyed. */ }

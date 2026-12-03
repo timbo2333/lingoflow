@@ -59,7 +59,7 @@
       <div class="modalHeader">
         <div>
           <div id="authModalTitle" class="modalTitle">账号</div>
-          <div class="modalSub">无需登录也能使用；登录并关联 Workspace 后，可同步收藏、收藏学习状态与文章。阅读进度等其他数据仍保存在本机。</div>
+          <div class="modalSub">无需登录也能使用。登录并关联 Workspace 后，可同步收藏、收藏学习状态与文章。阅读进度云同步可在设置中开启。</div>
         </div>
         <button id="authModalClose" class="iconClose" type="button" aria-label="关闭账号">×</button>
       </div>
@@ -248,7 +248,7 @@
 
       <div id="authFeedback" class="authFeedback" role="status" aria-live="polite"></div>
       <div id="authPrivacyNote" class="settingsNote">
-        未登录时，数据主要保存在本设备。登录并关联 Workspace 后，收藏、收藏学习状态与文章会同步到云端。阅读进度、阅读位置、查询记录与阅读偏好目前仍保存在本机。退出登录不会删除本地数据。V0.7 暂不提供自助删除账号，如需删除账号及云端数据，请通过项目反馈渠道联系开发者处理。
+        未登录时，数据主要保存在本设备。登录并关联 Workspace 后，收藏、收藏学习状态与文章会同步到云端。阅读进度云同步可在设置中开启，查询记录与阅读偏好保存在本机。退出登录不会删除本地数据。目前暂不提供自助删除账号，如需删除账号及云端数据，请通过项目反馈渠道联系开发者处理。
       </div>
     </div>
   </div>
@@ -400,7 +400,7 @@
       <div class="homeMetaActions" aria-label="帮助与版本">
         <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
         <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
-        <span class="versionBadge">V0.7 · 正式版</span>
+        <span class="versionBadge">V0.8 · 正式版</span>
       </div>
     </section>
 
@@ -537,6 +537,15 @@
   </div>
 
   <p id="articleCloudSizeNotice" class="articleCloudSizeNotice" role="status" hidden></p>
+  <div id="progressSyncArticleNotice" class="settingsInlineStatus" hidden>
+    <p id="progressSyncArticleMessage" role="status"></p>
+    <p id="progressSyncComparison" role="status" hidden></p>
+    <button id="progressSyncRecover" class="secondary" type="button" hidden>核验原同步请求</button>
+    <button id="progressSyncKeepLocal" class="secondary" type="button" hidden>保留本机阅读位置</button>
+    <button id="progressSyncUseCloud" class="secondary" type="button" hidden>使用云端阅读位置</button>
+    <button id="progressSyncRecheck" class="secondary" type="button">重新检查</button>
+    <button id="progressSyncLocalOnly" class="secondary" type="button">继续在本机阅读</button>
+  </div>
   <main id="readerLayout">
     <article id="article" aria-labelledby="readerArticleTitle"></article>
 
@@ -889,11 +898,63 @@
                 查看需要处理的文章
               </button>
             </div>
-            <span class="settingsScopeNote">支持同步收藏、收藏学习状态与文章。阅读进度、阅读位置、查询记录和阅读偏好暂不同步。</span>
+            <span class="settingsScopeNote">支持同步收藏、收藏学习状态与文章。查询记录和阅读偏好保存在本机。</span>
           </div>
           <button id="settingsAccountButton" class="secondary" type="button"
                   onclick="openAccountFromSettings()">登录 / 管理账号</button>
         </div>
+        <section class="settingsNestedSection" aria-labelledby="progressSyncTitle">
+          <h3 id="progressSyncTitle">阅读进度云同步</h3>
+          <p id="progressSyncDescription">在不同设备上继续上次的阅读。</p>
+          <label><input id="progressSyncEnabled" type="checkbox" aria-describedby="progressSyncDescription progressSyncStatus" disabled> 开启阅读进度云同步</label>
+          <p id="progressSyncStatus" role="status" aria-live="polite">已关闭</p>
+        </section>
+        <section id="progressTrialSection" class="settingsNestedSection" aria-labelledby="progressTrialTitle" hidden>
+          <h3 id="progressTrialTitle">阅读进度云同步 · 内部试用</h3>
+          <p>仅本地开发版与专用测试账号可见。「查看本地状态」显示缓存；「检查同步状态」会重新查询云端，但不会启动同步。其他浏览器需分别暂停。</p>
+          <div class="settingsInlineStatus" role="status" aria-live="polite">
+            <strong id="progressTrialStatus">尚未检查</strong>
+            <p id="progressTrialFlags"></p>
+            <div class="settingsAccountCopy">
+              <span class="settingLabel">允许上传的测试文章</span>
+              <strong id="progressTrialArticle"></strong>
+              <strong id="progressTrialArticleId" class="settingSubValue"></strong>
+            </div>
+            <p id="progressTrialCloud"></p>
+            <p id="progressTrialSafety"></p>
+          </div>
+          <div class="settingsButtons">
+            <label for="progressTrialArticleSelect" class="settingLabel">测试文章</label>
+            <select id="progressTrialArticleSelect" class="settingsSelect" aria-label="选择允许同步的测试文章"></select>
+            <button id="progressTrialChoose" class="secondary" type="button">使用这篇测试文章</button>
+            <button id="progressTrialRefresh" class="secondary" type="button">查看本地状态</button>
+            <button id="progressTrialCheck" class="secondary" type="button">检查同步状态</button>
+            <button id="progressTrialPause" class="secondary" type="button">暂停同步</button>
+            <button id="progressTrialStart" type="button" disabled aria-describedby="progressTrialStartReason">开始试用</button>
+          </div>
+          <div id="progressTrialCheckResult" class="settingsInlineStatus" role="status" aria-live="polite" hidden>
+            <strong id="progressTrialCheckSummary"></strong>
+            <p id="progressTrialCheckArticle"></p>
+            <p id="progressTrialCheckLocal"></p>
+            <p id="progressTrialCheckCloud"></p>
+            <p id="progressTrialCheckActions"></p>
+            <p id="progressTrialCheckTime"></p>
+            <p id="progressTrialCheckReason"></p>
+            <p>这里只显示检查时的结果，不会修改阅读位置。开始试用时仍须重新核验。</p>
+          </div>
+          <p id="progressTrialStartReason">开始前会核验当前账号、文章和阅读记录。不会强制覆盖已有位置或重发尚未确认的请求。</p>
+          <p id="progressTrialFeedback" role="status" aria-live="polite"></p>
+          <details id="progressReaderDiagnostics">
+            <summary>本地阅读验收诊断（仅读）</summary>
+            <p id="progressReaderVersion">本地阅读诊断尚未就绪。若提示持续，请重新加载本地页面。</p>
+            <p>仅比较指定文章的本地记录，不读取云端或修改数据。四项实验功能须关闭。基线仅保存在当前页面内存，重载或账号、文章变化后须重新记录。</p>
+            <div class="settingsButtons">
+              <button id="progressReaderBefore" class="secondary" type="button" disabled>记录测试前状态</button>
+              <button id="progressReaderAfter" class="secondary" type="button" disabled>比较测试后状态</button>
+            </div>
+            <pre id="progressReaderResult" role="status" aria-live="polite">尚未记录当前页面的测试基线。</pre>
+          </details>
+        </section>
       </section>
 
       <section class="settingsSection" aria-labelledby="settingsBackupTitle">
@@ -1067,7 +1128,7 @@
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
-            <strong class="settingValue">V0.7</strong>
+            <strong class="settingValue">V0.8</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
             <span class="settingSubValue settingsDictionaryAttribution">
               词典数据使用第三方 ECDICT 数据集；相关词典数据权利归原项目及各自数据来源所有。
@@ -1165,7 +1226,7 @@
       <div class="modalHeader">
         <div>
           <div id="helpModalTitle" class="modalTitle">❓ 一分钟上手</div>
-          <div class="modalSub">LingoFlow V0.7</div>
+          <div class="modalSub">LingoFlow V0.8</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
                 onclick="closeModal('helpModal')">×</button>
@@ -1177,7 +1238,7 @@
         <div class="helpStep"><b>3. 我的文章与继续阅读</b><span>阅读进度会自动保存，再次打开可恢复位置；“继续阅读”可快速回到最近阅读中的文章。</span></div>
         <div class="helpStep"><b>4. 管理文章</b><span>可查看阅读状态、按状态筛选、搜索标题或来源文件名，并从“最近删除”恢复文章。</span></div>
         <div class="helpStep"><b>5. 阅读与学习</b><span>点词查词、朗读并收藏单词或词组；设置中的“完整数据备份”可保存文章与进度、收藏、学习状态、查询记录和偏好。</span></div>
-        <div class="helpStep"><b>6. 可选云同步</b><span>无需登录也能使用；登录后可选择同步收藏与学习状态。本地已有收藏首次关联账号前会先征求你的确认。</span></div>
+        <div class="helpStep"><b>6. 可选云同步</b><span>登录后可在“设置 → 账户与同步”开启阅读进度云同步，在其他设备继续读。收藏首次关联账号前会先征求确认。</span></div>
       </div>
 
       <div class="shortcutBox">
@@ -1204,6 +1265,16 @@
         </div>
         <button class="iconClose" type="button" aria-label="关闭更新日志"
                 onclick="closeModal('changelogModal')">×</button>
+      </div>
+
+      <div class="changeVersion">
+        <div class="changeVersionTitle">V0.8</div>
+        <div class="changeDate">2026-12-03</div>
+        <ul>
+          <li>登录后可在“设置 → 账户与同步”开启阅读进度云同步。独立保存各篇文章的位置，在其他设备打开即可续读。</li>
+          <li>刷新后自动重新核验同步。断网或关闭同步时，阅读进度仍会保存在本机。</li>
+          <li>检测到阅读位置冲突时可核对两端记录，选择保留的位置，也可继续在本机阅读。</li>
+        </ul>
       </div>
 
       <div class="changeVersion">
@@ -1338,7 +1409,7 @@
 </div>
 
 <script src="js/reading-resume.js"></script>
-<script src="js/article-library.js"></script>
+<script src="js/article-library.js?v=progress-resolution-v1"></script>
 <script src="js/article-sync-size.js"></script>
 <script src="js/article-sync-projection.js"></script>
 <script src="js/backup-v2-schema.js"></script>
@@ -1361,15 +1432,23 @@
 <script src="js/cloud-sync-protocol.js"></script>
 <script src="js/progress-causal-state.js"></script>
 <script src="js/progress-cloud-result.js"></script>
-<script src="js/sync-state-repository.js"></script>
-<script src="js/progress-sync-cloud-service.js"></script>
-<script src="js/progress-local-desired.js"></script>
+<script src="js/sync-state-repository.js?v=progress-resolution-v1"></script>
+<script src="js/progress-sync-cloud-service.js?v=progress-resolution-v1"></script>
+<script src="js/progress-local-desired.js?v=progress-resolution-v1"></script>
 <script src="js/article-sync-repository.js"></script>
 <script src="js/article-sync-local-engine.js"></script>
 <script src="js/article-sync-cloud-protocol.js"></script>
 <script src="js/article-sync-cloud-service.js"></script>
 <script src="js/article-sync-bootstrap-coordinator.js"></script>
 <script src="js/article-sync-app-coordinator.js?v=article-runtime-a5-2"></script>
+<script src="js/progress-sync-settings.js?v=progress-resolution-v1"></script>
+<script src="js/progress-sync-resolution.js"></script>
+<script src="js/progress-sync-read-coordinator.js?v=progress-diagnostic-selection-v1"></script>
+<script src="js/progress-sync-create-coordinator.js?v=progress-resolution-v1"></script>
+<script src="js/progress-sync-upload-coordinator.js?v=progress-settings-v1"></script>
+<script src="js/progress-sync-restore-coordinator.js?v=progress-settings-v1"></script>
+<script src="js/progress-sync-diagnostics.js?v=progress-diagnostic-selection-v1"></script>
+<script src="js/progress-sync-trial-ui.js?v=progress-diagnostic-selection-v1"></script>
 <script src="js/article-sync-conflict-service.js?v=article-runtime-a5-1"></script>
 <script src="js/article-sync-write-service.js?v=article-runtime-a4-2"></script>
 <script src="js/sync-favorite-service.js"></script>
@@ -1397,7 +1476,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=reader-typography-v1"></script>
+<script src="js/main.js?v=progress-resolution-v1"></script>
 
 </body>
 </html>

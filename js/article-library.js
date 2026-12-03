@@ -7,6 +7,7 @@
   const PROGRESS_FENCE_STORE = "progressFences";
   const PROGRESS_CONTROL_STORE = "progressControl";
   const WORKSPACE_TRANSITION_KEY = "workspace-transition";
+  const cloudResumeKey = articleId => `cloud-resume:${articleId}`;
   const SOURCE_TYPES = new Set(["paste", "txt", "library"]);
   let databasePromise = null;
   let accountSwitchWriteBlocked = false;
@@ -550,7 +551,7 @@
 
   // The workspace scope and Article lifecycle live in LibraryDB, so a stale tab
   // cannot validate an old movement against a new owner's identical Article.
-  async function getProgressContext(articleId, owner = null, { initialize = true } = {}) {
+  async function getProgressContext(articleId, owner = null, { initialize = true, includeCloudRestore = false } = {}) {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const tx = db.transaction([ARTICLE_STORE, PROGRESS_FENCE_STORE, PROGRESS_CONTROL_STORE], initialize ? "readwrite" : "readonly");
@@ -587,6 +588,10 @@
               const fence = fenceRequest.result || initialProgressFence(articleId);
               if (!fenceRequest.result) fences.put(fence);
               result = { status: "ready", article, fence, scope };
+              if (includeCloudRestore) {
+                const proof = controls.get(cloudResumeKey(articleId));
+                proof.onsuccess = () => { result.cloudRestore = proof.result || null; };
+              }
             };
           };
         };
@@ -594,6 +599,100 @@
       tx.oncomplete = () => resolve(result);
       tx.onerror = () => reject(tx.error || new Error("Progress Article context 读取失败。"));
       tx.onabort = () => reject(tx.error || new Error("Progress Article context 事务中止。"));
+    });
+  }
+
+  // The same workspace record used by real movements, initialized independently
+  // of any Article/Resume/Fence. The caller holds the SyncDB binding barrier.
+  async function initializeProgressWorkspace(owner, guard, { allowCreate = false } = {}) {
+    const no = reason => ({ status: "blocked", reason });
+    const opaque = value => typeof value === "string" && value.trim() === value && Boolean(value);
+    const current = () => !accountSwitchWriteBlocked &&
+      window.LingoFlowSupabaseAuth?.getState()?.status === "authenticated" &&
+      window.LingoFlowSupabaseAuth.getState().user?.id === owner?.ownerId && typeof guard === "function" && guard() === true;
+    if (!opaque(owner?.ownerId) || !opaque(owner?.bindingId) || !current()) return no("scope-changed");
+    const db = await openDatabase();
+    if (!current()) return no("scope-changed");
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([PROGRESS_CONTROL_STORE, PROGRESS_FENCE_STORE], "readwrite");
+      const control = tx.objectStore(PROGRESS_CONTROL_STORE);
+      let result = no("scope-changed"), workError;
+      const abort = () => { try { tx.abort(); } catch { /* already complete */ } };
+      const check = () => { try { if (!current()) abort(); } catch { abort(); } };
+      tx.addEventListener("success", check, true);
+      const unsubscribe = guard.subscribe?.(check);
+      const transition = control.get(WORKSPACE_TRANSITION_KEY);
+      transition.onsuccess = () => {
+        if (!current()) { abort(); return; }
+        if (transition.result !== undefined) { result = no("workspace-transition"); return; }
+        const request = control.get("workspace");
+        request.onsuccess = () => {
+          try {
+            if (!current()) { abort(); return; }
+            const scope = request.result;
+            if (scope !== undefined) {
+              if (!isPlainObject(scope) || Object.keys(scope).length !== 4 || scope.key !== "workspace" ||
+                  ![scope.ownerId, scope.bindingId, scope.scopeToken].every(opaque)) {
+                result = no("scope-invalid"); return;
+              }
+              result = scope.ownerId === owner.ownerId && scope.bindingId === owner.bindingId
+                ? { status: "ready", initialized: false } : no("scope-mismatch");
+              return;
+            }
+            if (!allowCreate) { result = no("local-action-unresolved"); return; }
+            const fences = tx.objectStore(PROGRESS_FENCE_STORE).getAll();
+            fences.onsuccess = () => {
+              try {
+                if (!current()) { abort(); return; }
+                if (fences.result.some(fence => !isPlainObject(fence) || fence.action !== null)) {
+                  result = no("unproven-local-action"); return;
+                }
+                control.add({ key: "workspace", ownerId: owner.ownerId, bindingId: owner.bindingId,
+                  scopeToken: newFenceToken() });
+                result = { status: "ready", initialized: true };
+              } catch (error) { workError = error; abort(); }
+            };
+          } catch (error) { workError = error; abort(); }
+        };
+      };
+      tx.oncomplete = () => { unsubscribe?.(); resolve(current() ? result : no("scope-changed")); };
+      tx.onerror = tx.onabort = () => {
+        unsubscribe?.(); reject(workError || tx.error || new Error("Progress workspace initialization aborted"));
+      };
+    });
+  }
+
+  // Short readonly barrier used ONLY for explicit trial activation. It compares
+  // the original full local evidence; the callback must be synchronous, no IO.
+  async function withProgressTrialState(expected, guard, activate) {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([ARTICLE_STORE, PROGRESS_FENCE_STORE, PROGRESS_CONTROL_STORE], "readonly");
+      let result = { status: "blocked", reason: "local-state-changed" }, error;
+      const reads = [
+        [PROGRESS_CONTROL_STORE, "workspace"], [PROGRESS_CONTROL_STORE, WORKSPACE_TRANSITION_KEY],
+        [ARTICLE_STORE, expected.article.id], [PROGRESS_FENCE_STORE, expected.article.id],
+        [PROGRESS_CONTROL_STORE, cloudResumeKey(expected.article.id)]
+      ];
+      const values = [];
+      let remaining = reads.length;
+      for (const [index, [store, key]] of reads.entries()) {
+        const request = tx.objectStore(store).get(key);
+        request.onsuccess = () => {
+          values[index] = request.result;
+          if (--remaining) return;
+          try {
+            const local = { status: "ready", scope: values[0] || null, article: values[2] || null,
+              fence: values[3] || null, cloudRestore: values[4] || null };
+            if (!values[1] && !accountSwitchWriteBlocked && guard() === true && valuesEqual(local, expected)) {
+              result = activate();
+              if (!result || typeof result.then === "function") throw new Error("Trial activation must be synchronous");
+            }
+          } catch (caught) { error = caught; tx.abort(); }
+        };
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = tx.onabort = () => reject(error || tx.error || new Error("Trial local barrier unavailable"));
     });
   }
 
@@ -605,6 +704,17 @@
     const normalize = window.LingoFlowReadingResume?.normalizeCheckpoint;
     const target = normalize?.(input?.target);
     const before = input?.beforeResume === null ? null : normalize?.(input?.beforeResume);
+    const restoration = input?.cloudRestore || null;
+    const currentScope = () => !restoration || restoration.guard?.() === true;
+    if (restoration && (input.action || input.furthest || typeof restoration.guard !== "function" ||
+        !window.LingoFlowProgressCausalState.normalizeObservation(restoration.observation) ||
+        restoration.observation.kind !== "revision" ||
+        restoration.observation.contentFingerprint !== target?.contentFingerprint ||
+        restoration.observation.checkpoint.progress !== target?.progress ||
+        restoration.observation.checkpoint.paragraphIndex !== target?.paragraphIndex)) {
+      throw new Error("Cloud Resume CAS 参数无效。");
+    }
+    if (!currentScope()) return { status: "scope-mismatch" };
     if (!input?.articleId || typeof input.expectedContent !== "string" || !target ||
         target.contentFingerprint !== input.contentFingerprint ||
         (input.beforeResume !== null && !before) ||
@@ -621,6 +731,10 @@
       const store = tx.objectStore(ARTICLE_STORE);
       const fences = tx.objectStore(PROGRESS_FENCE_STORE);
       const controls = tx.objectStore(PROGRESS_CONTROL_STORE);
+      const abort = () => { try { tx.abort(); } catch { /* already aborted/completed */ } };
+      const checkScope = () => { if (!currentScope()) abort(); };
+      if (restoration) tx.addEventListener("success", checkScope, true);
+      const unsubscribe = restoration?.guard.subscribe?.(checkScope);
       const request = store.get(input.articleId);
       let result;
       let workError;
@@ -652,6 +766,13 @@
             fenceRequest.onsuccess = () => {
               try {
                 const fence = fenceRequest.result;
+                const apply = proof => {
+                if (!currentScope() || restoration && (!valuesEqual(fence, input.expectedFence) ||
+                    !valuesEqual(current.reading, restoration.beforeReading) ||
+                    !valuesEqual(proof, restoration.beforeProof))) {
+                  result = { status: "scope-or-fence-changed", article: current };
+                  return;
+                }
                 if (!fence || fence.lifecycleToken !== input.expectedFence.lifecycleToken) {
                   result = { status: "lifecycle-mismatch", article: current };
                   return;
@@ -706,20 +827,31 @@
                     contentFingerprint: input.contentFingerprint, target } : null };
                 store.put(article);
                 fences.put(nextFence);
+                if (restoration) controls.put({ key: cloudResumeKey(input.articleId),
+                  ownerId: scope.ownerId, bindingId: scope.bindingId, scopeToken: scope.scopeToken,
+                  fence: nextFence, checkpoint: target, observation: restoration.observation,
+                  ...(restoration.conflictActionId ? { conflictActionId: restoration.conflictActionId } : {}) });
                 result = { status: "committed", article, fence: nextFence };
-              } catch (error) { workError = error; tx.abort(); }
+                };
+                if (restoration) {
+                  const proof = controls.get(cloudResumeKey(input.articleId));
+                  proof.onsuccess = () => {
+                    try { apply(proof.result || null); } catch (error) { workError = error; abort(); }
+                  };
+                } else apply(null);
+              } catch (error) { workError = error; abort(); }
             };
             };
           };
         } catch (error) {
           workError = error;
-          tx.abort();
+          abort();
         }
       };
       request.onerror = () => { workError = request.error; };
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(workError || tx.error);
-      tx.onabort = () => reject(workError || tx.error);
+      tx.oncomplete = () => { unsubscribe?.(); resolve(result); };
+      tx.onerror = () => { unsubscribe?.(); reject(workError || tx.error); };
+      tx.onabort = () => { unsubscribe?.(); reject(workError || tx.error); };
     });
   }
 
@@ -1022,6 +1154,8 @@
     updateArticle,
     updateArticleReading,
     getProgressContext,
+    initializeProgressWorkspace,
+    withProgressTrialState,
     commitReadingResumeIfCurrent,
     commitArticleSyncProjection,
     listArticles,

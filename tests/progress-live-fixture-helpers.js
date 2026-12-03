@@ -30,15 +30,47 @@ const count = value => typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(val
 const fail = reason => { throw new Error(reason); };
 const REASONS = new Set(["runtime-scope-changed", "fixture-history-collision", "server-facts-invalid",
   "article-result-invalid", "progress-result-invalid", "article-outcome-unknown", "progress-outcome-unknown",
-  "local-article-not-ready", "observation-seed-failed", "journal-server-mismatch", "preparation-io-failed", "fixture-journal-busy"]);
+  "local-article-not-ready", "observation-seed-failed", "resume-restore-blocked", "journal-server-mismatch", "preparation-io-failed", "fixture-journal-busy"]);
+
+// Emit only fixed categories, never raw error text/code/name, stack, CLI
+// output, response bodies, URLs, headers or credential-bearing environment.
+function preparationDiagnostic(error, operation, progressAttempted) {
+  const stages = new Set(["journal-lock", "journal-read", "journal-validation", "journal-persistence",
+    "runtime-open", "runtime-inspection", "auth-verification", "database-read", "database-validation",
+    "article-setup", "progress-seed", "observation-seed", "resume-restore",
+    "adapter-project-read", "journal-store-open", "preparation-run"]);
+  const code = error?.code || error?.cause?.code;
+  let category = "unknown-io";
+  if (["EPERM", "EACCES"].includes(code)) category = "permission-denied";
+  else if (code === "ENOENT") category = "file-not-found";
+  else if (code === "ETIMEDOUT" || ["AbortError", "TimeoutError"].includes(error?.name) ||
+      error?.message === "fixture-outcome-unknown") category = "timeout";
+  else if (["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"].includes(code)) category = "network-unavailable";
+  else if (error?.message === "fixture-response-unavailable") category = "http-unavailable";
+  else if (error?.name === "SyntaxError") category = "json-invalid";
+  else if (error?.message === "existing-runtime-page-not-unique") category = "runtime-page-ambiguous";
+  else if (operation === "database-read" && typeof error?.message === "string" &&
+      /^Project A inspection (returned|JSON shape|row is)/.test(error.message)) category = "cli-output-invalid";
+  else if (operation === "database-read" && (typeof error?.code === "number" || error?.signal)) category = "cli-failed";
+  else if (REASONS.has(error?.message)) category = "validation-failed";
+  return { operation: stages.has(operation) ? operation : "unknown-operation", category,
+    progressAttemptedPhase: progressAttempted === true };
+}
 
 // Only runPreparation's fresh verification path may mint a capability. It is
 // consumed once in Node, never serialized/persisted or used as a future lease.
 const verifiedSeeds = new WeakMap();
+const verifiedResumes = new WeakMap();
 function consumeVerifiedFixtureSeed(capability) {
   if (!object(capability)) return null;
   const input = verifiedSeeds.get(capability);
   verifiedSeeds.delete(capability);
+  return input || null;
+}
+function consumeVerifiedFixtureResume(capability) {
+  if (!object(capability)) return null;
+  const input = verifiedResumes.get(capability);
+  verifiedResumes.delete(capability);
   return input || null;
 }
 
@@ -105,16 +137,25 @@ function verifyState(raw, def, articleExpected, progressExpected) {
       h.articleSetupReceipt !== (articleExpected ? "1" : "0") ||
       h.progressChanges !== (progressExpected ? "1" : "0") || h.progressReceipts !== (progressExpected ? "1" : "0") ||
       h.progressSetupReceipt !== (progressExpected ? "1" : "0")) fail("fixture-history-collision");
-  // The exact setup receipt must agree with current, not just its row count.
-  if (a) verifyResult(raw.articleResult, "article", def, a);
+  // Article receipts keep the core result, unlike the enriched RPC response.
+  // Verify their row identity and immutable change independently of current.
+  if (a) verifyArticleReceipt(raw.articleReceipt, raw.articleResult, raw.articleChange, def, a);
+  else if (raw.articleReceipt !== null || raw.articleResult !== null || raw.articleChange !== null) fail("article-result-invalid");
   if (p) verifyResult(raw.progressResult, "progress", def, p);
   return { article: a, progress: p };
 }
 
-function verifyResult(raw, kind, def, current = null) {
+function verifyResultIdentity(raw, kind, def, current = null) {
   if (!object(raw) || raw.status !== "applied" || raw.articleId !== def.articleId ||
       raw.mutationId !== def[`${kind}MutationId`] || raw.revision !== "revision:1" ||
-      !ordinal(raw.cursor, "cursor") || raw.contentFingerprint !== DIGEST) fail(`${kind}-result-invalid`);
+      !ordinal(raw.cursor, "cursor") ||
+      (current && (raw.revision !== current.revision || raw.cursor !== current.cursor))) fail(`${kind}-result-invalid`);
+}
+
+function verifyResult(raw, kind, def, current = null) {
+  verifyResultIdentity(raw, kind, def, current);
+  // RPC responses (and Progress receipts) still require server context.
+  if (raw.contentFingerprint !== DIGEST) fail(`${kind}-result-invalid`);
   if (kind === "article" ? raw.operation !== "put" || !UUID.test(raw.readingEpoch)
     : !UUID.test(raw.parentReadingEpoch) || raw.progress !== def.progress || raw.paragraphIndex !== def.paragraphIndex ||
       !date(raw.serverUpdatedAt)) fail(`${kind}-result-invalid`);
@@ -123,14 +164,34 @@ function verifyResult(raw, kind, def, current = null) {
     : raw.parentReadingEpoch !== current.parentReadingEpoch || raw.serverUpdatedAt !== current.serverUpdatedAt))) fail(`${kind}-result-invalid`);
 }
 
+function verifyArticleReceipt(receipt, result, change, def, current) {
+  verifyResultIdentity(result, "article", def, current);
+  if (!object(receipt) || receipt.ownerId !== OWNER || receipt.articleId !== def.articleId ||
+      receipt.mutationId !== def.articleMutationId || receipt.operation !== "put" ||
+      receipt.revision !== current.revision || receipt.cursor !== current.cursor || result.operation !== "put") fail("article-result-invalid");
+  // This change is SELECTed by the receipt's exact owner/article/cursor/revision.
+  // Never synthesize its epoch/fingerprint from the RPC or the current row.
+  const fields = ["ownerId", "articleId", "title", "revision", "cursor", "readingEpoch",
+    "contentFingerprint", "computedFingerprint", "contentBytes", "lifecycle", "deletedAt", "createdAt", "updatedAt"];
+  if (!object(change) || change.operation !== "put" || change.sourceType !== "paste" ||
+      change.projectionArticleId !== def.articleId || fields.some(key => change[key] !== current[key])) fail("article-result-invalid");
+  // Context is normally absent from the persisted core result. If supplied,
+  // contradictory context must still fail closed rather than being ignored.
+  for (const key of ["readingEpoch", "contentFingerprint"]) {
+    if (Object.hasOwn(result, key) && result[key] !== change[key]) fail("article-result-invalid");
+  }
+}
+
 function newJournal(def) {
   return { version: 1, ownerId: OWNER, definition: def, stage: "planned", completedStage: "planned",
     articleAttempted: false, progressAttempted: false, article: null, progress: null, reason: null };
 }
 
 function validateJournal(raw) {
-  if (!exact(raw, ["version", "ownerId", "definition", "stage", "completedStage", "articleAttempted",
-    "progressAttempted", "article", "progress", "reason"]) || raw.version !== 1 || raw.ownerId !== OWNER ||
+  const fields = ["version", "ownerId", "definition", "stage", "completedStage", "articleAttempted",
+    "progressAttempted", "article", "progress", "reason"];
+  const reconciled = object(raw) && Object.hasOwn(raw, "articleReconciliation");
+  if (!exact(raw, reconciled ? [...fields, "articleReconciliation"] : fields) || raw.version !== 1 || raw.ownerId !== OWNER ||
     ![...STAGES, "attention", "partial"].includes(raw.stage) || !STAGES.includes(raw.completedStage) ||
     typeof raw.articleAttempted !== "boolean" || typeof raw.progressAttempted !== "boolean" ||
     (raw.reason !== null && !REASONS.has(raw.reason))) fail("invalid-preparation-journal");
@@ -141,7 +202,65 @@ function validateJournal(raw) {
   if ((rank >= 1) !== Boolean(a) || (rank >= 2) !== Boolean(p) ||
       (a && !raw.articleAttempted) || (raw.progressAttempted && !a) ||
       (p && !raw.progressAttempted) || (STAGES.includes(raw.stage) && raw.stage !== raw.completedStage)) fail("invalid-preparation-journal");
+  if (reconciled) {
+    const audit = raw.articleReconciliation;
+    if (!a || !exact(audit, ["version", "previousFailure"]) || audit.version !== 1 ||
+        !exact(audit.previousFailure, ["stage", "completedStage", "reason"]) ||
+        audit.previousFailure.stage !== "attention" || audit.previousFailure.completedStage !== "planned" ||
+        !REASONS.has(audit.previousFailure.reason)) fail("invalid-preparation-journal");
+  }
   return { ...raw, definition: def, article: a, progress: p };
+}
+
+// Separate journal-only operation: no Auth HTTP, runtime, setup, seed or
+// production dispatcher capability. Evidence/validation failures never write;
+// a local atomic-writer failure is UNKNOWN, not proof that rename did not occur.
+async function reconcileArticleJournal(env, options = {}, io = null) {
+  const counts = { articleSetup: 0, progressSeed: 0, productionClientUpdate: 0, productionClientCreate: 0 };
+  const no = reason => ({ status: "NO-GO", reason, ...counts });
+  if (options.reconcileArticleOnly !== true) return { status: "DRY-RUN", reason: "explicit-reconciliation-required", ...counts };
+  if (env.LF_PROGRESS_LIVE_TEST !== "1") return no("live-gate-disabled");
+  if (env.LF_PROGRESS_FIXTURE_PREPARE !== "1") return no("fixture-gate-disabled");
+  if (options.dedicatedTestAccount !== true) return no("dedicated-test-account-not-confirmed");
+  if (env.LF_PROGRESS_OWNER_A !== OWNER) return no("dedicated-owner-mismatch");
+  if (["DEBUG", "NODE_DEBUG", "PWDEBUG"].some(key => Boolean(env[key]))) return no("debug-recording-env-enabled");
+  const methods = ["acquireJournalLock", "releaseJournalLock", "readJournal", "writeJournal", "inspectServer"];
+  if (!exact(io, methods) || methods.some(key => typeof io[key] !== "function")) return no("invalid-reconciliation-io");
+  let locked = false;
+  try {
+    await io.acquireJournalLock(); locked = true;
+    const raw = await io.readJournal();
+    if (!raw) return no("existing-journal-required"); // Never generate IDs/a fresh journal.
+    const journal = validateJournal(raw), before = JSON.stringify(journal);
+    const already = Boolean(journal.articleReconciliation);
+    if (journal.articleAttempted !== true || journal.progressAttempted !== false || journal.progress !== null ||
+        (already ? journal.stage !== "article_created" || journal.completedStage !== "article_created" || journal.reason !== null
+          : journal.stage !== "attention" || journal.completedStage !== "planned" || journal.article !== null || journal.reason === null)) {
+      return no("journal-not-reconcilable");
+    }
+    const scope = Object.freeze({ ownerId: journal.ownerId, articleId: journal.definition.articleId });
+    const server = await io.inspectServer(scope, journal.definition);
+    const verified = verifyState(server, journal.definition, true, false);
+    if (server.progressResult !== null) return no("fixture-history-collision");
+    if (already && !same(journal.article, verified.article)) return no("journal-server-mismatch");
+    // Keep the lease across the await, and reject an external journal change
+    // rather than overwrite it. Cloud evidence is one exact SELECT snapshot.
+    const latest = await io.readJournal();
+    if (!latest || JSON.stringify(validateJournal(latest)) !== before) return no("journal-changed-during-reconciliation");
+    if (already) return { status: "reconciled", mode: "verify-only", completedStage: "article_created", ...counts };
+    const next = validateJournal({ ...journal, article: verified.article,
+      stage: "article_created", completedStage: "article_created", reason: null,
+      articleReconciliation: { version: 1, previousFailure: {
+        stage: journal.stage, completedStage: journal.completedStage, reason: journal.reason } } });
+    try { await io.writeJournal(next); }
+    catch { return { status: "UNKNOWN", reason: "journal-write-outcome-unknown", ...counts }; }
+    return { status: "reconciled", mode: "journal-only", completedStage: "article_created", ...counts };
+  } catch (error) {
+    const allowed = new Set([...REASONS, "invalid-preparation-journal", "linked-project-mismatch", "invalid-fixture-scope"]);
+    return no(allowed.has(error?.message) ? error.message : "reconciliation-evidence-unavailable");
+  } finally {
+    if (locked) { try { await io.releaseJournalLock(); } catch { /* Preserve a failed/stale lease; never retry. */ } }
+  }
 }
 
 function localArticleError(local, server, baseline) {
@@ -164,8 +283,9 @@ const observation = p => ({ kind: "revision", revision: p.revision, cursor: p.cu
   checkpoint: { progress: p.progress, paragraphIndex: p.paragraphIndex } });
 
 async function runPreparation(env, options = {}, io = null) {
-  const report = (reason, journal = null) => ({ status: "NO-GO", reason, safety: preflight.SAFETY,
+  const report = (reason, journal = null, diagnostic = null) => ({ status: "NO-GO", reason, safety: preflight.SAFETY,
     ...(journal ? { articleId: journal.definition.articleId, stage: journal.stage, completedStage: journal.completedStage } : {}),
+    ...(diagnostic ? { diagnostic } : {}),
     productionClientUpdate: 0, productionClientCreate: 0 });
   const error = environmentError(env, options);
   if (error) return report(error);
@@ -176,33 +296,45 @@ async function runPreparation(env, options = {}, io = null) {
   if (!io || ["verifyOwner", "inspectServer", "articleSetup", "progressSeed", "openRuntime", "readJournal", "writeJournal",
     "acquireJournalLock", "releaseJournalLock"]
     .some(k => typeof io[k] !== "function")) return report("fixture-transport-not-injected");
-  let journal, runtime, locked = false;
+  let journal, runtime, locked = false, operation = "journal-lock";
   try {
     await io.acquireJournalLock(); locked = true;
+    operation = "journal-read";
     journal = await io.readJournal();
+    operation = "journal-validation";
     if (journal) journal = validateJournal(journal);
     else {
       const def = definition(options.articleId || `b3-2b-live-fixture-a-${randomUUID()}`,
         randomUUID(), randomUUID(), new Date().toISOString());
       journal = newJournal(def);
+      operation = "journal-persistence";
       await io.writeJournal(journal);
     }
     if (options.articleId && options.articleId !== journal.definition.articleId) fail("invalid-fixture-definition");
     const def = journal.definition;
     const scope = { ownerId: OWNER, articleId: def.articleId };
+    operation = "runtime-open";
     runtime = await io.openRuntime(scope);
+    operation = "runtime-inspection";
     const baseline = Object.freeze({ ...await runtime.captureScope() });
     if (!scopeReady(baseline)) fail("runtime-scope-changed");
     const check = async () => {
+      operation = "runtime-inspection";
       const current = await runtime.captureScope();
       if (!scopeReady(current) || ["ownerId", "bindingId", "generation", "scopeToken", "runtimeIdentity"]
         .some(k => current[k] !== baseline[k])) fail("runtime-scope-changed");
     };
-    const save = async (patch = {}) => { journal = { ...journal, ...patch }; await io.writeJournal(journal); };
+    const save = async (patch = {}) => {
+      journal = { ...journal, ...patch }; operation = "journal-persistence"; await io.writeJournal(journal);
+    };
     const advance = stage => save({ stage, completedStage: stage, reason: null });
+    operation = "auth-verification";
     if (await io.verifyOwner(env) !== OWNER) return report("authenticated-owner-mismatch", journal);
     await check();
-    const read = async () => { const state = await io.inspectServer(scope, def); await check(); return state; };
+    const read = async () => {
+      operation = "database-read"; const state = await io.inspectServer(scope, def);
+      await check(); operation = "database-validation"; return state;
+    };
     let server = await read(); // ALWAYS verify before continuing a journal.
     if (journal.article) {
       const verified = verifyState(server, def, true, Boolean(journal.progress));
@@ -212,6 +344,7 @@ async function runPreparation(env, options = {}, io = null) {
       verifyState(server, def, false, false);
       await save({ articleAttempted: true }); // Durable BEFORE the request.
       await check();
+      operation = "article-setup";
       const result = await io.articleSetup(def);
       verifyResult(result, "article", def);
       await check();
@@ -227,6 +360,7 @@ async function runPreparation(env, options = {}, io = null) {
       if (!same(verified.article, journal.article)) fail("journal-server-mismatch");
       await save({ progressAttempted: true });
       await check();
+      operation = "progress-seed";
       const result = await io.progressSeed(def, journal.article);
       verifyResult(result, "progress", def);
       await check();
@@ -237,15 +371,34 @@ async function runPreparation(env, options = {}, io = null) {
       await save({ progress: seeded.progress, stage: "progress_seeded", completedStage: "progress_seeded", reason: null });
     }
     const inspectLocal = async () => {
+      operation = "runtime-inspection";
       const local = await runtime.inspectRuntime(); await check();
       const reason = localArticleError(local, { article: journal.article, progress: journal.progress }, baseline);
       if (reason) fail(reason);
       return local;
     };
     let local = await inspectLocal(); // No hydrate/create/repair capability.
+    const restore = async verifyOnly => {
+      // A separate one-shot capability; observation alone never authorizes Resume.
+      server = await read();
+      const fresh = verifyState(server, def, true, true);
+      if (!same(fresh.article, journal.article) || !same(fresh.progress, journal.progress)) fail("journal-server-mismatch");
+      await inspectLocal();
+      if (typeof runtime.restoreResume !== "function") fail("resume-restore-blocked");
+      const capability = Object.freeze({});
+      verifiedResumes.set(capability, structuredClone({ gates: { live: true, fixture: true, dedicated: true },
+        baseline, server: fresh, definition: def, verifyOnly }));
+      let restored;
+      try { operation = "resume-restore"; restored = await runtime.restoreResume(capability); }
+      finally { verifiedResumes.delete(capability); }
+      await check();
+      if (!["restored", "unchanged"].includes(restored?.status) || (verifyOnly && restored.status !== "unchanged")) fail("resume-restore-blocked");
+    };
     if (journal.completedStage === "ready") {
       if (!same(local.observation, observation(journal.progress))) fail("local-article-not-ready");
+      if (options.restoreResume === true) await restore(true);
       return { status: "ready", mode: "verify-only", articleId: def.articleId,
+        ...(options.restoreResume === true ? { resumeRestored: true } : {}),
         productionClientUpdate: 0, productionClientCreate: 0, safety: preflight.SAFETY };
     }
     await advance("local_article_ready");
@@ -258,23 +411,28 @@ async function runPreparation(env, options = {}, io = null) {
     verifiedSeeds.set(capability, structuredClone({ gates: { live: true, fixture: true, dedicated: true },
       baseline, server: fresh, definition: def }));
     let seeded;
-    try { seeded = await runtime.seedObservation(capability); }
+    try { operation = "observation-seed"; seeded = await runtime.seedObservation(capability); }
     finally { verifiedSeeds.delete(capability); }
     await check();
     if (!["recorded", "unchanged"].includes(seeded?.status)) fail("observation-seed-failed");
     await advance("observation_seeded");
     local = await inspectLocal();
     if (!same(local.observation, observation(fresh.progress))) fail("observation-seed-failed");
+    if (options.restoreResume === true) await restore(false);
     await advance("ready");
     return { status: "ready", articleId: def.articleId, stage: "ready", safety: preflight.SAFETY,
+      ...(options.restoreResume === true ? { resumeRestored: true } : {}),
       productionClientUpdate: 0, productionClientCreate: 0, requiresSeparateUpdateAuthorization: true };
   } catch (error) {
     const reason = REASONS.has(error?.message) ? error.message : "preparation-io-failed";
+    // Snapshot attribution before the unchanged error-journal write. Diagnostic
+    // attempted phase is conservative, not proof of persistence/request send.
+    const diagnostic = preparationDiagnostic(error, operation, journal?.progressAttempted);
     if (journal) {
       journal = { ...journal, stage: journal.article ? "partial" : "attention", reason };
       try { await io.writeJournal(validateJournal(journal)); } catch { /* Keep the last durable journal. */ }
     }
-    return report(reason, journal);
+    return report(reason, journal, diagnostic);
   } finally {
     try { await runtime?.close(); } catch { /* No cleanup of fixture or browser. */ }
     if (locked) { try { await io.releaseJournalLock(); } catch { /* A stale lock fails closed on restart. */ } }
@@ -338,6 +496,22 @@ function inspectionSQL(def) {
       'articleSetupReceipt',(select count(*)::text from public.article_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.articleMutationId}'),
       'progressSetupReceipt',(select count(*)::text from public.progress_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.progressMutationId}')),
     'articleResult',(select mutation_result from public.article_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.articleMutationId}'),
+    'articleReceipt',(select jsonb_build_object('ownerId',owner_id::text,'articleId',article_id,
+      'mutationId',mutation_id,'operation',operation,'revision','revision:'||resulting_revision::text,
+      'cursor','cursor:'||resulting_cursor::text)
+      from public.article_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.articleMutationId}'),
+    'articleChange',(select jsonb_build_object('ownerId',c.owner_id::text,'articleId',c.article_id,
+      'operation',c.operation,'revision','revision:'||c.revision::text,'cursor','cursor:'||c.cursor::text,
+      'readingEpoch',c.reading_epoch::text,'contentFingerprint',c.content_fingerprint,
+      'computedFingerprint','sha256:'||encode(sha256(convert_to(c.projection->>'content','UTF8')),'hex'),
+      'contentBytes',octet_length(c.projection->>'content'),'projectionArticleId',c.projection->>'id',
+      'title',c.projection->>'title','sourceType',c.projection->>'sourceType',
+      'lifecycle',case when c.projection->>'deletedAt' is null then 'active' else 'deleted' end,
+      'deletedAt',c.projection->>'deletedAt','createdAt',c.projection->>'createdAt','updatedAt',c.projection->>'updatedAt')
+      from public.article_sync_changes c join public.article_sync_mutations m
+        on c.owner_id=m.owner_id and c.article_id=m.article_id
+        and c.cursor=m.resulting_cursor and c.revision=m.resulting_revision
+      where m.owner_id='${OWNER}'::uuid and m.mutation_id='${def.articleMutationId}' and m.article_id='${def.articleId}'),
     'progressResult',(select mutation_result from public.progress_sync_mutations where owner_id='${OWNER}'::uuid and mutation_id='${def.progressMutationId}')
   ) as state`;
 }
@@ -358,5 +532,7 @@ async function inspectFixtureServer(scope, def, options = {}) {
 }
 
 module.exports = { OWNER, ID, TITLE, TEMPLATE, CONTENT, DIGEST, BYTES, STAGES, environmentError, definition,
-  validateDefinition, newJournal, validateJournal, articleFacts, progressFacts, verifyState, observation,
-  localArticleError, runPreparation, serverContractAdapter, scopeReady, inspectionSQL, inspectFixtureServer, consumeVerifiedFixtureSeed };
+  validateDefinition, newJournal, validateJournal, reconcileArticleJournal, articleFacts, progressFacts, verifyState, observation,
+  preparationDiagnostic,
+  localArticleError, runPreparation, serverContractAdapter, scopeReady, inspectionSQL, inspectFixtureServer,
+  consumeVerifiedFixtureSeed, consumeVerifiedFixtureResume };

@@ -187,7 +187,8 @@ test("Settings describes the exact sync scope and shows the signed-out Article s
   const account = page.locator("#settingsModal").getByRole("region", { name: "账户与同步" });
   await expect(page.locator("#settingsArticleSyncStatus")).toHaveText("登录后同步");
   await expect(page.locator(".settingsScopeNote")).toContainText("支持同步收藏、收藏学习状态与文章");
-  await expect(page.locator(".settingsScopeNote")).toContainText("阅读进度、阅读位置、查询记录和阅读偏好暂不同步");
+  await expect(page.locator(".settingsScopeNote")).toContainText("查询记录和阅读偏好保存在本机");
+  await expect(page.locator("#progressSyncEnabled")).not.toBeChecked();
   expect(await account.count()).toBeGreaterThanOrEqual(0);
 });
 

@@ -7,6 +7,7 @@
   const sync = window.LingoFlowFavoriteAppSync;
   let mode = "sign-in";
   let busy = false;
+  let authenticatingFeedback = false;
   let confirmationDismissed = false;
   let passwordUpdateAcknowledged = false;
   let accountSwitchConfirming = false;
@@ -23,11 +24,12 @@
     if (target) target.hidden = hidden;
   }
 
-  function setFeedback(message, kind = "") {
+  function setFeedback(message, kind = "", isAuthenticatingFeedback = false) {
     const target = element("authFeedback");
     if (!target) return;
     target.textContent = message || "";
     target.dataset.kind = kind;
+    authenticatingFeedback = isAuthenticatingFeedback;
   }
 
   function maskAccountLabel(value) {
@@ -444,7 +446,7 @@
       );
       const articleMessage = articleCount > 0
         ? articleSyncEnabled
-          ? "文章会在 Workspace 确认后通过独立 Article Sync 安全同步；阅读进度与阅读位置仍只保存在本机。"
+          ? "文章会在 Workspace 确认后安全同步。阅读进度云同步默认关闭，可在设置中开启。"
           : "文章同步能力尚未向普通用户启用，因此文章目前仍只保存在本设备。"
         : "";
       activationMessage.textContent = assets.length
@@ -505,7 +507,13 @@
       ["otp-required", "verifying"].includes(authState.status)
       ? ""
       : authMessage(authState);
-    if (message) setFeedback(message, authFeedbackKind(authState));
+    if (message) {
+      setFeedback(message, authFeedbackKind(authState),
+        authState.status === "authenticating" && authState.reason !== "signing-up");
+    } else if (authState.status !== "authenticating" && authenticatingFeedback) {
+      // Clear only our temporary status; operation feedback replaces its ownership.
+      setFeedback("");
+    }
     maybePromptForActivation(syncState);
   }
 
