@@ -35,7 +35,7 @@ async function loadPushScripts(page) {
 
 async function openApp(page) {
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await loadPushScripts(page);
 }
 

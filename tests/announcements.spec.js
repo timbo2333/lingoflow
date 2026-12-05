@@ -39,7 +39,7 @@ async function openPage(page, rows, options = {}) {
     if (seen !== undefined) localStorage.setItem("lingoflow_announcements_seen_v1", seen);
   }, { seen: options.seen });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect.poll(() => calls.length).toBeGreaterThan(0);
   return calls;
 }
@@ -148,7 +148,7 @@ test("unavailable announcements do not block Home or show an error badge", async
   await page.locator("#announcementsButton").click();
   await expect(page.locator("#announcementsList")).toHaveText("暂时无法获取公告。");
   await expect(page.locator("#announcementsBadge")).toBeHidden();
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
 });
 
 test("editing the same ID does not re-notify, but a new ID does", async ({ page }) => {

@@ -79,7 +79,7 @@ async function loadCaptureScripts(page) {
 
 async function openApp(page) {
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await loadCaptureScripts(page);
 }
 

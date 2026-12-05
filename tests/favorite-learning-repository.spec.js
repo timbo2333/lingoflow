@@ -36,7 +36,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   expect(await page.evaluate(() => typeof window.LingoFlowFavoriteLearningRepository)).toBe("object");
 });
 
@@ -339,7 +339,7 @@ test("Learning State 在页面刷新后保持独立持久化", async ({ page }) 
   ), favoriteId);
 
   await page.reload();
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   expect(await page.evaluate(() => typeof window.LingoFlowFavoriteLearningRepository)).toBe("object");
 
   const afterReload = await page.evaluate(id => (

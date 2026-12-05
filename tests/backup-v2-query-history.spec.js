@@ -117,7 +117,7 @@ async function loadBackupEnvironment(page) {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.waitForFunction(() => Boolean(
     window.LingoFlowBackupV2 &&
     window.LingoFlowBackupV2Export &&

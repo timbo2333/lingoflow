@@ -3,7 +3,7 @@ const { test, expect } = require("@playwright/test");
 const projectErrors = new WeakMap();
 
 async function waitForAppReady(page) {
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#dictionarySetupStatus")).not.toHaveAttribute(
     "data-state",
     "checking"

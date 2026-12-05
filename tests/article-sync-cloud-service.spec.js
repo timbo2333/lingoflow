@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
 });
 
 test("A2 ready mutation maps to dedicated Article RPC without reading or owner payload", async ({ page }) => {

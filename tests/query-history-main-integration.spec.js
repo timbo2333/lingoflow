@@ -34,7 +34,7 @@ function makeBaseline(id, records, overrides = {}) {
 }
 
 async function waitForAppReady(page) {
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#dictionarySetupStatus")).not.toHaveAttribute(
     "data-state",
     "checking"

@@ -1,4 +1,5 @@
 const { test, expect } = require("./progress-strict-test");
+const { openArticleImport } = require("./learning-space-support");
 
 const projectErrors = new WeakMap();
 
@@ -23,7 +24,7 @@ test.beforeEach(async ({ page }) => {
     }
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expectNavigationView(page, "home");
 });
 
@@ -48,6 +49,7 @@ function makeArticle(title, paragraphCount = 16) {
 }
 
 async function startReading(page, title = "Navigation article", paragraphCount = 16) {
+  await openArticleImport(page);
   await page.locator("#inputText").fill(makeArticle(title, paragraphCount));
   await page.getByRole("button", { name: "开始阅读", exact: true }).click();
   await expect(page.locator("#readerLayout")).toHaveClass(/show/);
@@ -85,18 +87,18 @@ async function openLibraryArticle(page, title) {
   await expect(page.locator("#readerArticleTitle")).toHaveText(title);
 }
 
-test("Home → Reader 支持真实 Back / Forward 并从存储恢复文章", async ({ page }) => {
+test("Home → Import → Reader 支持真实 Back / Forward 并从存储恢复文章", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const initialLength = await page.evaluate(() => history.length);
   const articleId = await startReading(page, "Home reader history");
 
-  expect(await page.evaluate(() => history.length)).toBe(initialLength + 1);
+  expect(await page.evaluate(() => history.length)).toBe(initialLength + 2);
   await expectNavigationView(page, "reader", articleId);
 
   await page.goBack();
   await expect(page.locator("#inputText")).toBeVisible();
   await expect(page.locator("#readerLayout")).not.toHaveClass(/show/);
-  await expectNavigationView(page, "home");
+  await expectNavigationView(page, "import");
 
   await page.goForward();
   await expect(page.locator("#readerLayout")).toHaveClass(/show/);
@@ -117,7 +119,7 @@ test("Home → Article Library → Reader 按上下文 Back / Forward", async ({
 
   await page.goBack();
   await expect(page.locator("#myArticlesModal")).not.toHaveClass(/show/);
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expectNavigationView(page, "home");
 
   await page.goForward();
@@ -137,7 +139,7 @@ test("Reader Header 返回与 Browser Back 一致，390px 保持正常", async (
   await page.getByRole("button", { name: "返回上一页" }).click();
   await expect(page.locator("#inputText")).toBeVisible();
   await expect(page.locator("#readerLayout")).not.toHaveClass(/show/);
-  await expectNavigationView(page, "home");
+  await expectNavigationView(page, "import");
 
   await page.goForward();
   await expect(page.locator("#readerLayout")).toHaveClass(/show/);
@@ -194,13 +196,13 @@ test("Reader reload 只 restore 当前 state，不新增重复 history entry", a
 test("历史中的文章不存在时安全 fallback Home", async ({ page }) => {
   const articleId = await startReading(page, "Deleted history article");
   await page.goBack();
-  await expectNavigationView(page, "home");
+  await expectNavigationView(page, "import");
   await page.evaluate(id => window.LingoFlowArticleLibrary.updateArticle(id, {
     deletedAt: new Date().toISOString()
   }), articleId);
 
   await page.goForward();
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#readerLayout")).not.toHaveClass(/show/);
   await expectNavigationView(page, "home");
 });

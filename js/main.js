@@ -4817,14 +4817,6 @@ function dismissBackupReminder() {
 document.addEventListener("keydown", event => {
   const cmd = event.ctrlKey || event.metaKey;
 
-  if (cmd && event.key.toLowerCase() === "k") {
-    if (getTopOpenModal()) return;
-    event.preventDefault();
-    const input = document.getElementById("directSearchInput");
-    input?.focus();
-    input?.select();
-  }
-
   if (cmd && event.key.toLowerCase() === "f") {
     const readerShown = document.getElementById("readerLayout")?.classList.contains("show");
     if (readerShown) {
@@ -5694,6 +5686,9 @@ function finishModalClose(id, options = {}) {
   if (wasOpen) cancelReadingInput();
   const focusState = modalFocusState.get(id);
   modal.classList.remove("show");
+  if (id === "learningSidebar" && wasOpen) {
+    document.getElementById("learningMenuButton").setAttribute("aria-expanded", "false");
+  }
   modal.setAttribute("aria-hidden", "true");
   modalFocusState.delete(id);
   const stackIndex = modalOpenStack.lastIndexOf(id);
@@ -7006,10 +7001,12 @@ function getContinueReadingArticle(articles) {
 
 async function refreshHomeContinueReading(articles = null) {
   const container = document.getElementById("homeContinueReading");
+  const start = document.getElementById("learningStartCard");
+  const progress = document.getElementById("homeContinueProgress");
   const button = document.getElementById("homeContinueButton");
   const titleElement = document.getElementById("homeContinueTitle");
   const metaElement = document.getElementById("homeContinueMeta");
-  if (!container || !button || !titleElement || !metaElement) return false;
+  if (!container || !start || !progress || !button || !titleElement || !metaElement) return false;
 
   try {
     const library = window.LingoFlowArticleLibrary;
@@ -7021,6 +7018,7 @@ async function refreshHomeContinueReading(articles = null) {
 
     if (!article) {
       container.hidden = true;
+      start.hidden = false;
       button.disabled = false;
       delete button.dataset.articleId;
       button.removeAttribute("aria-label");
@@ -7032,14 +7030,17 @@ async function refreshHomeContinueReading(articles = null) {
     const title = article.title || "未命名文章";
     const status = getArticleReadingStatus(article);
     container.hidden = false;
+    start.hidden = true;
     button.disabled = false;
     button.dataset.articleId = article.id;
     button.setAttribute("aria-label", `继续阅读文章：${title}，已阅读 ${status.percent}%`);
     titleElement.textContent = title;
     metaElement.textContent = `已阅读 ${status.percent}%`;
+    progress.value = status.percent;
     return true;
   } catch (_) {
     container.hidden = true;
+    start.hidden = false;
     delete button.dataset.articleId;
     return false;
   }
@@ -7149,10 +7150,10 @@ function getAppNavigationState(state = history.state) {
     return null;
   }
 
-  if (navigation.view === "home") {
+  if (navigation.view === "home" || navigation.view === "import") {
     return {
       version: APP_NAVIGATION_HISTORY_VERSION,
-      view: "home",
+      view: navigation.view,
       depth: navigation.depth
     };
   }
@@ -7183,7 +7184,8 @@ function getAppNavigationState(state = history.state) {
       depth: navigation.depth,
       libraryView: navigation.libraryView,
       libraryDepth: expectedLibraryDepth,
-      sessionId: navigation.sessionId
+      sessionId: navigation.sessionId,
+      ...(navigation.workspaceView === "import" ? { workspaceView: "import" } : {})
     };
   }
 
@@ -7259,7 +7261,8 @@ function pushMyArticlesHistoryState(view) {
     depth: (currentNavigation?.depth || 0) + 1,
     libraryView: view,
     libraryDepth,
-    sessionId: myArticlesHistorySessionId
+    sessionId: myArticlesHistorySessionId,
+    ...(document.getElementById("inputPanel").dataset.view === "import" ? { workspaceView: "import" } : {})
   };
 
   pushAppNavigationState(navigation);
@@ -7337,6 +7340,9 @@ function closeTransientNavigationUI() {
   closeWordCard();
   hidePhraseSelectionToolbar(true);
   hideSearchSuggestions();
+  if (document.getElementById("learningSidebar")?.classList.contains("show")) {
+    closeModal("learningSidebar", { restoreFocus: false });
+  }
   TRANSIENT_NAVIGATION_MODAL_IDS.forEach(id => {
     finishModalClose(id, { restoreFocus: false });
   });
@@ -7353,7 +7359,65 @@ function isReaderViewActive() {
     document.getElementById("readerLayout")?.classList.contains("show");
 }
 
-async function restoreHomeView() {
+function showLearningView(view) {
+  const panel = document.getElementById("inputPanel");
+  panel.dataset.view = view;
+  document.getElementById("learningHome").hidden = view !== "home";
+  document.getElementById("learningImport").hidden = view !== "import";
+  document.getElementById("learningImportTitle").textContent = articleDraftMode === "editing" ? "编辑文章" : "导入文章";
+  document.querySelectorAll(".learningNav [data-learning-view]").forEach(button => {
+    if (button.dataset.learningView === view) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+}
+
+async function openLearningView(view, { focus = true } = {}) {
+  if (articleSavePromise) return false;
+  if (view === "import" && !isReaderViewActive() && document.getElementById("inputPanel").dataset.view !== "import" &&
+      (articleDraftMode === "active" || articleDraftMode === "editing" && !hasUnsavedArticleDraft())) {
+    await startNewArticleDraft();
+  } else {
+    pushLearningHistoryState(view);
+    await restoreHomeView(view);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  if (focus) document.getElementById(view === "import" ? "learningImportTitle" : "learningHome").focus();
+  return true;
+}
+
+function initializeLearningSpace() {
+  const sidebar = document.getElementById("learningSidebar");
+  const menu = document.getElementById("learningMenuButton");
+  const mobile = matchMedia("(max-width: 720px)");
+  function updateDrawerMode() {
+    if (sidebar.classList.contains("show")) closeModal(sidebar.id, { restoreFocus: false });
+    sidebar.classList.toggle("modalOverlay", mobile.matches);
+    if (!mobile.matches) ["aria-hidden", "aria-modal", "role", "tabindex"].forEach(name => sidebar.removeAttribute(name));
+  }
+  updateDrawerMode();
+  mobile.addEventListener("change", updateDrawerMode);
+  menu.addEventListener("click", () => {
+    if (!mobile.matches) return;
+    menu.setAttribute("aria-expanded", "true");
+    openModal(sidebar.id, { trigger: menu });
+  });
+  sidebar.querySelector("nav").addEventListener("click", event => {
+    if (!sidebar.classList.contains("show") || !event.target.closest("button")) return;
+    closeModal(sidebar.id, { restoreFocus: false });
+    menu.focus({ preventScroll: true });
+  }, true);
+  document.getElementById("inputPanel").addEventListener("click", event => {
+    const link = event.target.closest("[data-learning-view], [data-learning-example]");
+    if (!link) return;
+    void (async () => {
+      if (link.hasAttribute("data-learning-example")) {
+        if (await openLearningView("import") && !document.getElementById("inputText").value.trim()) insertArticleExample();
+      } else await openLearningView(link.dataset.learningView);
+    })();
+  });
+}
+
+async function restoreHomeView(view = "home") {
   myArticlesHistoryNavigationPending = false;
   if (document.getElementById("myArticlesModal")?.classList.contains("show")) {
     hideMyArticlesModalUI();
@@ -7361,24 +7425,27 @@ async function restoreHomeView() {
   closeTransientNavigationUI();
 
   if (isReaderViewActive()) {
-    await editArticle();
+    await editArticle(view);
     return true;
   }
 
   document.getElementById("inputPanel").style.display = "block";
+  showLearningView(view);
   setReaderShellActive(false);
   void refreshHomeContinueReading();
   return true;
 }
 
 async function restoreViewFromHistory(navigation, options = {}) {
-  if (!navigation || navigation.view === "home") {
-    return restoreHomeView();
+  if (!navigation || navigation.view === "home" || navigation.view === "import") {
+    return restoreHomeView(navigation?.view);
   }
 
   if (navigation.view === "article-library") {
     closeTransientNavigationUI();
-    if (isReaderViewActive()) await editArticle();
+    const view = navigation.workspaceView || "home";
+    if (isReaderViewActive()) await editArticle(view);
+    else showLearningView(view);
     const marker = getMyArticlesHistoryMarker({
       [APP_NAVIGATION_HISTORY_KEY]: navigation
     });
@@ -7504,13 +7571,11 @@ function pushReaderHistoryState(articleId) {
   });
 }
 
-function pushHomeHistoryState() {
+function pushLearningHistoryState(view) {
   const currentNavigation = getAppNavigationState();
-  if (currentNavigation?.view === "home") return currentNavigation;
+  if (currentNavigation?.view === view) return currentNavigation;
 
-  return pushAppNavigationState(
-    createHomeNavigationState((currentNavigation?.depth || 0) + 1)
-  );
+  return pushAppNavigationState({ ...createHomeNavigationState((currentNavigation?.depth || 0) + 1), view });
 }
 
 async function returnFromReader() {
@@ -7989,7 +8054,7 @@ async function renderMyArticles() {
       setMyArticlesMessage(
         deletedView
           ? "最近删除中没有文章。"
-          : "还没有保存的文章。回到首页粘贴一篇英文文章开始阅读。",
+          : "还没有保存的文章。导入一篇英文文章开始阅读。",
         "empty"
       );
       return;
@@ -8384,7 +8449,7 @@ function generateArticle() {
   return savePromise;
 }
 
-async function editArticle() {
+async function editArticle(view = "import") {
   cancelReadingInput();
   cancelCloudResumeRestore();
   await flushReadingProgress();
@@ -8402,6 +8467,7 @@ async function editArticle() {
   }
 
   document.getElementById("inputPanel").style.display = "block";
+  showLearningView(view);
   setReaderShellActive(false);
   void refreshHomeContinueReading();
 
@@ -8432,11 +8498,12 @@ async function startNewArticleDraft(source = { sourceType: "paste" }, options = 
   document.getElementById("inputText").value = "";
   updateStartReadingButtonState();
   document.getElementById("inputPanel").style.display = "block";
+  showLearningView("import");
   setReaderShellActive(false);
   updateReadingProgress();
   void refreshHomeContinueReading();
 
-  if (options.updateHistory !== false) pushHomeHistoryState();
+  if (options.updateHistory !== false) pushLearningHistoryState("import");
 
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -8486,6 +8553,7 @@ async function initializeAfterWorkspaceRecovery() {
     return;
   }
   initializeModalSystem();
+  initializeLearningSpace();
   window.LingoFlowAnnouncements?.initialize();
   updateLegacyImportModePresentation();
   window.addEventListener("lingoflow:auth-state", updateSettingsAccountSummary);
@@ -8519,9 +8587,7 @@ document.addEventListener("keydown", function(event) {
     event.preventDefault();
     const search = document.getElementById("directSearchInput");
     void (async () => {
-      if (document.getElementById("inputPanel").style.display === "none") {
-        await returnFromReader();
-      }
+      if (!await openLearningView("home", { focus: false })) return;
       search.focus();
       search.select();
       search.scrollIntoView({ behavior: "smooth", block: "center" });

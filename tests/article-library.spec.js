@@ -1,4 +1,5 @@
 const { test, expect } = require("./progress-strict-test");
+const { openArticleImport } = require("./learning-space-support");
 
 const projectErrors = new WeakMap();
 
@@ -24,7 +25,7 @@ test.beforeEach(async ({ page }) => {
   });
 
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#dictionarySetupStatus")).not.toHaveAttribute(
     "data-state",
     "checking"
@@ -42,6 +43,7 @@ async function getArticles(page) {
 }
 
 async function fillDraft(page, text) {
+  await openArticleImport(page);
   await page.locator("#inputText").fill(text);
 }
 
@@ -89,7 +91,8 @@ test("V0.8 发布信息在主要用户入口保持一致", async ({ page }) => {
 
 async function openMyArticles(page) {
   const inputButton = page.locator("#myArticlesInputButton");
-  if (await inputButton.isVisible()) {
+  if (await page.locator("#inputPanel").isVisible()) {
+    if (!await inputButton.isVisible()) await page.locator("#learningMenuButton").click();
     await inputButton.click();
   } else {
     const menu = await openReaderMore(page);

@@ -1,37 +1,26 @@
 const { test, expect } = require("@playwright/test");
+const { openArticleImport } = require("./learning-space-support");
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#dictionarySetupStatus")).not.toHaveAttribute(
     "data-state",
     "checking"
   );
 });
 
-test("Home 首屏以文章输入和开始阅读为主，次级功能仍可到达", async ({ page }) => {
+test("首页提供新用户导入入口和快速查词，原有功能从导航到达", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "LingoFlow", level: 1 })).toBeVisible();
-  await expect(page.locator(".description")).toHaveText("阅读英文，点一下就懂。");
-
-  const composer = page.locator("#articleInputSurface");
-  await expect(composer).toBeVisible();
-  const startButton = composer.getByRole("button", { name: "开始阅读" });
-  const input = page.locator("#inputText");
-  await expect(startButton).toBeVisible();
-  await expect(startButton).toBeDisabled();
-  await expect(input).toHaveAttribute("placeholder", "粘贴英文文章…");
-  await expect(input).not.toHaveAttribute("placeholder", /Example|I felt nervous/);
-
-  await page.getByRole("button", { name: "插入示例" }).click();
-  await expect(input).toHaveValue(/I felt nervous/);
-  await expect(startButton).toBeEnabled();
-  await input.fill("");
-  await expect(startButton).toBeDisabled();
+  await expect(page.locator("#learningStartCard")).toBeVisible();
+  await expect(page.locator("#articleInputSurface")).toBeHidden();
   await expect(page.locator("#directSearchInput")).toBeVisible();
   await expect(page.locator("#myArticlesInputButton")).toBeVisible();
+  await expect(page.getByText(/待复习|连续学习/)).toHaveCount(0);
+
   const favoritesButton = page.getByRole("button", { name: /我的收藏/ });
   const historyButton = page.getByRole("button", { name: /查询记录/ });
   const settingsButton = page.locator("#homeSettingsButton");
@@ -40,8 +29,6 @@ test("Home 首屏以文章输入和开始阅读为主，次级功能仍可到达
   await expect(page.locator("#accountButton")).toBeVisible();
   await expect(settingsButton).toBeVisible();
   await expect(settingsButton).toHaveText("⚙ 设置");
-  await expect(page.locator(".homeQuickActions button")).toHaveCount(2);
-  await expect(page.locator(".homeQuickActions")).not.toContainText("设置");
 
   await favoritesButton.click();
   await expect(page.locator("#favoritesModal")).toHaveClass(/show/);
@@ -93,6 +80,57 @@ test("Mobile Account 与 Settings 保持 44px 点击区域且不挤压 Desktop h
   }
 });
 
+test("新用户可试读真实示例，首页与导入页之间保留未保存草稿", async ({ page }) => {
+  const input = page.locator("#inputText");
+  const start = page.locator("#startReadingButton");
+  await openArticleImport(page);
+  await expect(input).toHaveAttribute("placeholder", "粘贴英文文章…");
+  await expect(start).toBeDisabled();
+  await page.locator("#insertArticleExampleButton").click();
+  await expect(input).toHaveValue(/I felt nervous/);
+  await expect(start).toBeEnabled();
+  await input.fill("");
+  await expect(start).toBeDisabled();
+
+  await page.getByRole("button", { name: "首页", exact: true }).click();
+  await page.getByRole("button", { name: "试读示例" }).click();
+  await expect(input).toHaveValue(/I felt nervous/);
+  await expect.poll(() => page.evaluate(() => window.LingoFlowArticleLibrary.listArticles()))
+    .toHaveLength(0);
+
+  await input.fill("Draft to keep\nSwitching views preserves this text.");
+  await page.getByRole("button", { name: "首页", exact: true }).click();
+  await expect(input).toBeHidden();
+  await page.keyboard.press("Control+k");
+  await expect(page.locator("#directSearchInput")).toBeFocused();
+  await openArticleImport(page);
+  await expect(input).toHaveValue(/Switching views preserves this text/);
+});
+
+test("移动端使用可键盘关闭的抽屉，进入导入页后返回首页", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = page.locator("#learningMenuButton");
+  const sidebar = page.locator("#learningSidebar");
+  await menu.click();
+  await expect(sidebar.getByRole("navigation")).toBeVisible();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await expect(sidebar.getByRole("button", { name: "关闭导航菜单" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(sidebar.getByRole("button", { name: /查询记录/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sidebar).toBeHidden();
+  await expect(menu).toBeFocused();
+
+  await openArticleImport(page);
+  await expect(sidebar).toBeHidden();
+  await expect(page.locator("#learningImportTitle")).toBeFocused();
+  await page.goBack();
+  await expect(page.locator("#learningHome")).toBeVisible();
+  await expect(page.locator("#learningImport")).toBeHidden();
+  await expect(sidebar.getByRole("button", { name: "首页", exact: true, includeHidden: true }))
+    .toHaveAttribute("aria-current", "page");
+});
+
 test("Home Footer 降低工程数据集曝光并在 About 保留完整 attribution", async ({ page }) => {
   const footer = page.locator(".appFooter");
   await expect(footer).toContainText("词典数据来源与版权说明");
@@ -106,6 +144,7 @@ test("Home Footer 降低工程数据集曝光并在 About 保留完整 attributi
 });
 
 test("整个文章输入区域接受 TXT drop 并保留既有导入来源", async ({ page }) => {
+  await openArticleImport(page);
   const surface = page.locator("#articleInputSurface");
   await page.evaluate(() => {
     const dataTransfer = new DataTransfer();
@@ -169,6 +208,7 @@ test("Home 继续阅读复用文章库的候选与真实打开链路", async ({ 
   await expect(card).toBeVisible();
   await expect(page.locator("#homeContinueTitle")).toHaveText("Continue from Home");
   await expect(page.locator("#homeContinueMeta")).toHaveText("已阅读 42%");
+  await expect(page.locator("#homeContinueProgress")).toHaveAttribute("value", "42");
   await expect(page.locator("#homeContinueButton")).toHaveAttribute("data-article-id", id);
 
   await page.locator("#homeContinueButton").click();
@@ -200,12 +240,14 @@ test("文章列表以打开为主操作，编辑和删除收进更多菜单", as
 
 test("文章库空状态、390px 与 Dark Mode 保持清晰", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#learningMenuButton").click();
   await page.locator("#myArticlesInputButton").click();
   await expect(page.locator("#myArticlesList")).toContainText(
-    "还没有保存的文章。回到首页粘贴一篇英文文章开始阅读。"
+    "还没有保存的文章。导入一篇英文文章开始阅读。"
   );
   await page.getByRole("button", { name: "关闭我的文章" }).click();
 
+  await openArticleImport(page);
   const mobileLayout = await page.evaluate(() => {
     const composer = document.getElementById("articleInputSurface").getBoundingClientRect();
     const controls = document.querySelector(".articleInputSurface .controls").getBoundingClientRect();

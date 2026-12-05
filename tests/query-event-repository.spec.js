@@ -49,7 +49,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.evaluate(({ storageKey, deviceKey }) => {
     localStorage.removeItem(storageKey);
     localStorage.removeItem(deviceKey);

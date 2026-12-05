@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
 });
 
 test("1 MiB UTF-8 boundary is inclusive for ASCII, Chinese and emoji", async ({ page }) => {

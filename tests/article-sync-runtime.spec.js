@@ -75,7 +75,7 @@ async function openRuntimeDevice(browser, server, owner) {
   await page.exposeFunction("__sharedArticlePull", (cursor, limit) => server.pull(cursor, limit));
   await page.exposeFunction("__sharedArticleSnapshot", articleId => server.snapshot(articleId));
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.evaluate(async currentOwner => {
     const cloud = {
       pushArticleMutation: async (_owner, mutation) => window.__sharedArticlePush(mutation),
@@ -110,7 +110,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.evaluate(() => {
     window.__createArticleRuntimeHarness = async (owner, seed = []) => {
       const records = new Map();

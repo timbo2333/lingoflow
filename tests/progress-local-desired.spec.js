@@ -1,4 +1,5 @@
 const { test, expect } = require("./progress-strict-test");
+const { openArticleImport } = require("./learning-space-support");
 
 const owner = { ownerId: "progress-owner", bindingId: "progress-binding" };
 // Exercise the actual native scrollbar, which headless Chromium hides by default.
@@ -50,6 +51,7 @@ test("Reader restore alone creates no desired; real scroll creates one without A
   const paragraphs = Array.from({ length: 48 }, (_, index) =>
     `Paragraph ${index + 1} has enough English words to make the reading position stable across lines. ` +
     `Only a real scroll after initial restore should create a durable Progress action.`);
+  await openArticleImport(page);
   await page.locator("#inputText").fill(["Progress Reader", ...paragraphs].join("\n"));
   await page.getByRole("button", { name: "开始阅读", exact: true }).click();
   await expect(page.locator("#readerLayout")).toHaveClass(/show/);

@@ -1,9 +1,10 @@
 const { test, expect } = require("@playwright/test");
+const { openArticleImport } = require("./learning-space-support");
 
 const projectErrors = new WeakMap();
 
 async function waitForAppReady(page) {
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#dictionarySetupStatus")).not.toHaveAttribute(
     "data-state",
     "checking"
@@ -20,6 +21,7 @@ async function installLookup(page, lookup) {
 }
 
 async function startReading(page) {
+  await openArticleImport(page);
   await page.locator("#inputText").fill(
     "Presentation test\n\nReaders develop strong habits through calm daily practice."
   );
