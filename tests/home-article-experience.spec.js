@@ -15,7 +15,10 @@ test.beforeEach(async ({ page }) => {
 
 test("首页提供新用户导入入口和快速查词，原有功能从导航到达", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "LingoFlow", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "我的英语学习空间" })).toBeVisible();
   await expect(page.locator("#learningStartCard")).toBeVisible();
+  await expect(page.locator("#homeRecentReading")).toBeHidden();
+  await expect(page.locator("#homeRecentFavorites")).toBeHidden();
   await expect(page.locator("#articleInputSurface")).toBeHidden();
   await expect(page.locator("#directSearchInput")).toBeVisible();
   await expect(page.locator("#myArticlesInputButton")).toBeVisible();
@@ -28,7 +31,8 @@ test("首页提供新用户导入入口和快速查词，原有功能从导航�
   await expect(historyButton).toBeVisible();
   await expect(page.locator("#accountButton")).toBeVisible();
   await expect(settingsButton).toBeVisible();
-  await expect(settingsButton).toHaveText("⚙ 设置");
+  await expect(settingsButton).toHaveText("设置");
+  await expect(page.locator("#accountButton svg")).toBeVisible();
 
   await favoritesButton.click();
   await expect(page.locator("#favoritesModal")).toHaveClass(/show/);
@@ -40,16 +44,17 @@ test("首页提供新用户导入入口和快速查词，原有功能从导航�
 
   await settingsButton.click();
   await expect(page.locator("#settingsModal")).toHaveClass(/show/);
+  await expect(page.locator("#dictionarySetupStatus")).toBeHidden();
+  await page.locator("#settingsAdvancedDisclosure > summary").click();
+  await expect(page.locator("#settingsModal #dictionarySetupStatus")).toBeVisible();
+  await page.locator("#offlineTechnicalDisclosure > summary").click();
+  await expect(page.getByRole("button", { name: "重新导入 ECDICT" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "重新导入 Lemma" })).toBeVisible();
   await page.locator("#settingsModal .iconClose").click();
 
   await page.locator("#accountButton").click();
   await expect(page.locator("#authModal")).toHaveClass(/show/);
   await page.locator("#authModalClose").click();
-
-  const offline = page.locator(".homeOfflineDisclosure");
-  await expect(offline).not.toHaveAttribute("open", "");
-  await offline.locator("summary").click();
-  await expect(page.locator("#dictionarySetupStatus")).toBeVisible();
 });
 
 test("Mobile Account 与 Settings 保持 44px 点击区域且不挤压 Desktop header", async ({ page }) => {
@@ -143,6 +148,21 @@ test("Home Footer 降低工程数据集曝光并在 About 保留完整 attributi
   await expect(attribution).toContainText("原项目及各自数据来源所有");
 });
 
+test("设置里的完整离线词典可打开下载指引和手动文件选择器", async ({ page }) => {
+  await page.locator("#homeSettingsButton").click();
+  await page.locator("#settingsAdvancedDisclosure > summary").click();
+  await page.locator("#dictionaryPrepareButton").click();
+  await expect(page.locator("#dictionaryGuideModal")).toHaveClass(/show/);
+  await page.keyboard.press("Escape");
+  await page.locator("#homeSettingsButton").click();
+  await page.locator("#offlineTechnicalDisclosure > summary").click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "重新导入 ECDICT" }).click()
+  ]);
+  expect(await chooser.element().getAttribute("id")).toBe("dictFileInput");
+});
+
 test("整个文章输入区域接受 TXT drop 并保留既有导入来源", async ({ page }) => {
   await openArticleImport(page);
   const surface = page.locator("#articleInputSurface");
@@ -191,7 +211,7 @@ test("Home 继续阅读复用文章库的候选与真实打开链路", async ({ 
     const library = window.LingoFlowArticleLibrary;
     const article = await library.createArticle({
       title: "Continue from Home",
-      content: "Continue from Home\nA saved article remains available for reading.",
+      content: "Continue from Home\nA saved article <stays> available for reading.",
       sourceType: "paste"
     });
     await library.updateArticleReading(article.id, {
@@ -208,12 +228,53 @@ test("Home 继续阅读复用文章库的候选与真实打开链路", async ({ 
   await expect(card).toBeVisible();
   await expect(page.locator("#homeContinueTitle")).toHaveText("Continue from Home");
   await expect(page.locator("#homeContinueMeta")).toHaveText("已阅读 42%");
+  await expect(page.locator("#homeContinueExcerpt")).toHaveText("A saved article <stays> available for reading.");
   await expect(page.locator("#homeContinueProgress")).toHaveAttribute("value", "42");
   await expect(page.locator("#homeContinueButton")).toHaveAttribute("data-article-id", id);
+  await expect(card.getByRole("button", { name: "导入文章" })).toBeVisible();
 
   await page.locator("#homeContinueButton").click();
   await expect(page.locator("#readerLayout")).toHaveClass(/show/);
   await expect(page.locator("#readerArticleTitle")).toHaveText("Continue from Home");
+});
+
+test("最近阅读只显示四篇真实读过的文章，按阅读时间排序并直接打开 Reader", async ({ page }) => {
+  await page.evaluate(async () => {
+    const library = window.LingoFlowArticleLibrary;
+    for (let day = 1; day <= 6; day += 1) {
+      const title = `Reading item ${day}`;
+      const article = await library.createArticle({ title, content: `${title}\nA test passage.` });
+      const lastReadAt = `2026-09-0${day}T12:00:00.000Z`;
+      await library.updateArticleReading(article.id, { progress: .3, updatedAt: lastReadAt, lastReadAt });
+      if (day === 6) await library.updateArticle(article.id, { deletedAt: lastReadAt });
+    }
+    await library.createArticle({ title: "Unread item", content: "No movement or elapsed reading time." });
+    await refreshHomeContinueReading();
+  });
+
+  await expect(page.locator("#homeRecentList .learningRecentName")).toHaveText([
+    "Reading item 5", "Reading item 4", "Reading item 3", "Reading item 2"
+  ]);
+  await page.locator("#homeRecentList").getByRole("button", { name: /Reading item 3/ }).click();
+  await expect(page.locator("#readerArticleTitle")).toHaveText("Reading item 3");
+});
+
+test("最近收藏使用已有单词收藏并随取消收藏更新", async ({ page }) => {
+  const id = await page.evaluate(() => {
+    const repo = window.LingoFlowFavoriteRepository;
+    repo.create({ type: "phrase", text: "keep learning", meaning: "坚持学习" });
+    const word = repo.create({ type: "word", text: "curiosity", meaning: "好奇心" });
+    refreshFavoriteUi();
+    return word.id;
+  });
+  await expect(page.locator("#homeFavoriteList > li")).toHaveCount(1);
+  await expect(page.locator("#homeFavoriteList")).toContainText("curiosity");
+  await expect(page.locator("#homeFavoriteList")).toContainText("好奇心");
+  await page.evaluate(favoriteId => {
+    window.LingoFlowFavoriteRepository.softDelete(favoriteId);
+    refreshFavoriteUi();
+  }, id);
+  await expect(page.locator("#homeRecentFavorites")).toBeHidden();
 });
 
 test("文章列表以打开为主操作，编辑和删除收进更多菜单", async ({ page }) => {

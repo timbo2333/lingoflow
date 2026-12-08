@@ -8,21 +8,33 @@
 
 
  <link rel="stylesheet" href="css/style.css?v=reader-typography-v1">
- <link rel="stylesheet" href="css/learning-space.css?v=1">
+ <link rel="stylesheet" href="css/learning-space.css?v=2">
 
 
 </head>
 
 <body>
 <div class="page">
+  <svg width="0" height="0" class="learningIconDefinitions" aria-hidden="true" focusable="false">
+    <symbol id="learningIcon-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="learningIcon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="learningIcon-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+    <symbol id="learningIcon-account" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a4 4 0 0 1 4-4h7a4 4 0 0 1 4 4v2"/></symbol>
+    <symbol id="learningIcon-settings" viewBox="0 0 24 24"><path d="m9 3-.7 2.6-2 .9-2.5-.7L2 9l1.9 1.9v2.2L2 15l1.8 3.2 2.5-.7 2 .9L9 21h4l.7-2.6 2-.9 2.5.7L20 15l-1.9-1.9v-2.2L20 9l-1.8-3.2-2.5.7-2-.9L13 3Z"/><circle cx="11" cy="12" r="3"/></symbol>
+    <symbol id="learningIcon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3ZM9 20v-7h6v7"/></symbol>
+    <symbol id="learningIcon-import" viewBox="0 0 24 24"><path d="M12 3v11m-4-4 4 4 4-4M4 15v5h16v-5"/></symbol>
+    <symbol id="learningIcon-library" viewBox="0 0 24 24"><path d="M4 4h4v16H4zm7 0h4v16h-4zm7 1 2-.5 3 14.5-2 .5Z"/></symbol>
+    <symbol id="learningIcon-bookmark" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4Z"/></symbol>
+    <symbol id="learningIcon-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="learningIcon-article" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5ZM14 3v5h5M8 12h8m-8 4h6"/></symbol>
+    <symbol id="learningIcon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  </svg>
 
   <header class="learningHeader">
     <div class="learningBrand">
       <button id="learningMenuButton" class="learningMenuButton" type="button"
               aria-label="打开导航菜单" aria-expanded="false" aria-controls="learningSidebar">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M4 7h16M4 12h16M4 17h16"/>
-        </svg>
+        <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-menu"/></svg>
       </button>
       <h1>LingoFlow</h1>
     </div>
@@ -30,16 +42,14 @@
     <div class="topActions">
       <button id="announcementsButton" class="announcementBell" type="button"
               aria-label="公告，暂无未读" aria-haspopup="dialog" aria-controls="announcementsModal">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
-        </svg>
+        <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bell"/></svg>
         <span id="announcementsBadge" class="announcementBadge" aria-hidden="true" hidden></span>
       </button>
       <button id="accountButton" class="secondary compactButton" type="button">
-        登录 / 注册
+        <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-account"/></svg><span id="homeAccountLabel">登录 / 注册</span>
       </button>
       <button id="homeSettingsButton" class="secondary compactButton topSettingsButton"
-              type="button" onclick="openSettings()">⚙ 设置</button>
+              type="button" onclick="openSettings()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-settings"/></svg><span>设置</span></button>
       <span id="favoriteSyncStatusBadge" class="syncStatusBadge" data-state="local"
             role="status" aria-live="polite">收藏仅保存在当前设备</span>
     </div>
@@ -269,125 +279,108 @@
              onpointercancel="modalBackdropPointerCancel(event, 'learningSidebar')">
         <div class="learningSidebarCard">
           <button class="learningDrawerClose" type="button" aria-label="关闭导航菜单"
-                  onclick="closeModal('learningSidebar')">×</button>
+                  onclick="closeModal('learningSidebar')"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
           <nav class="learningNav" aria-label="主导航">
-            <button type="button" data-learning-view="home" aria-current="page">首页</button>
-            <button id="learningImportNav" type="button" data-learning-view="import">导入文章</button>
-            <button id="myArticlesInputButton" type="button" onclick="openMyArticles()">我的文章</button>
-            <button type="button" onclick="openFavorites()">我的收藏 <span id="favoriteCountBadge"></span></button>
-            <button type="button" onclick="openVocabBook()">查询记录 <span id="vocabCountBadge"></span></button>
+            <button type="button" data-learning-view="home" aria-current="page"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-home"/></svg>首页</button>
+            <button id="learningImportNav" type="button" data-learning-view="import"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-import"/></svg>导入文章</button>
+            <button id="myArticlesInputButton" type="button" onclick="openMyArticles()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg>我的文章</button>
+            <button type="button" onclick="openFavorites()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>我的收藏 <span id="favoriteCountBadge"></span></button>
+            <button type="button" onclick="openVocabBook()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-history"/></svg>查询记录 <span id="vocabCountBadge"></span></button>
           </nav>
         </div>
       </aside>
 
       <main class="learningMain">
         <section id="learningHome" aria-label="首页" tabindex="-1">
-          <div class="learningCards">
-            <div id="homeContinueReading" hidden>
-              <button id="homeContinueButton" class="learningCard learningContinueCard" type="button"
-                      onclick="continueReadingFromHome()">
-                <span class="learningEyebrow">继续阅读</span>
-                <strong id="homeContinueTitle" class="learningTitle"></strong>
-                <span class="learningProgress">
+          <header class="learningIntro">
+            <h2>我的英语学习空间</h2>
+            <p>Your English learning space</p>
+          </header>
+
+          <div class="learningPrimary">
+            <section id="homeContinueReading" class="learningCard learningContinueCard"
+                     aria-labelledby="homeContinueTitle" hidden>
+              <div class="learningContinueInfo">
+                <div class="learningEyebrow">继续阅读</div>
+                <h3 id="homeContinueTitle" class="learningTitle"></h3>
+                <div class="learningProgress">
                   <progress id="homeContinueProgress" max="100" value="0" aria-hidden="true"></progress>
                   <span id="homeContinueMeta"></span>
-                </span>
-              </button>
-            </div>
-            <section id="learningStartCard" class="learningCard learningStartCard" aria-labelledby="learningStartTitle">
-              <span class="learningEyebrow">开始阅读</span>
-              <h2 id="learningStartTitle" class="learningTitle">读一篇英文文章</h2>
-              <p>粘贴英文内容、导入 TXT，或先试读一篇示例。</p>
-              <div class="learningCardActions">
-                <button class="secondary" type="button" data-learning-example>试读示例</button>
-                <button type="button" data-learning-view="import">导入文章</button>
+                </div>
+                <div class="learningCardActions">
+                  <button id="homeContinueButton" type="button" onclick="continueReadingFromHome()">
+                    继续阅读 <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-arrow"/></svg>
+                  </button>
+                  <button class="secondary" type="button" data-learning-view="import">
+                    <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-import"/></svg>导入文章
+                  </button>
+                </div>
+              </div>
+              <div id="homeContinuePreview" class="learningPreview" lang="en" hidden>
+                <p id="homeContinueExcerpt"></p>
               </div>
             </section>
-            <div class="searchPanel learningCard learningLookupCard">
-              <div class="homeSecondaryHeading">
-                <div>
-                  <h2 id="directSearchTitle" class="searchTitle learningTitle">快速查词</h2>
-                  <div class="homeSecondaryHint">查询英文单词的释义、发音和词形。</div>
-                </div>
-                <span class="shortcutHint">⌘/Ctrl + K</span>
-              </div>
-              <div class="searchRow searchRowWithSuggest">
-                <div class="searchInputWrap">
-                  <input id="directSearchInput" type="text"
-                         placeholder="输入英文单词"
-                         aria-labelledby="directSearchTitle"
-                         aria-controls="directSearchResult searchSuggestions"
-                         autocomplete="off">
-                  <div id="searchSuggestions" class="searchSuggestions"></div>
-                </div>
-                <button class="directSearchButton" type="button" onclick="directSearch()">查询</button>
-              </div>
 
-              <div id="directSearchResult" class="directSearchResult"
-                   role="status" aria-live="polite" aria-atomic="true"></div>
+            <section id="learningStartCard" class="learningCard learningStartCard" aria-labelledby="learningStartTitle">
+              <h3 id="learningStartTitle" class="learningTitle">读一篇英文文章</h3>
+              <p>粘贴你想读的英文内容，或导入 TXT 文件。</p>
+              <div class="learningCardActions">
+                <button type="button" data-learning-view="import"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-import"/></svg>导入文章</button>
+                <button class="secondary" type="button" data-learning-example>试读示例</button>
+              </div>
+            </section>
+          </div>
+
+          <div class="learningHomeDetails">
+            <section id="homeRecentReading" class="learningCard learningRecent" aria-labelledby="homeRecentTitle" hidden>
+              <div class="learningSectionHeading">
+                <h3 id="homeRecentTitle">最近阅读</h3>
+                <button class="homeTextButton" type="button" onclick="openMyArticles()" aria-label="查看全部文章">查看全部 <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-arrow"/></svg></button>
+              </div>
+              <ul id="homeRecentList"></ul>
+              <template id="homeRecentRow">
+                <li>
+                  <button class="learningRecentButton" type="button">
+                    <span class="learningArticleIcon"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-article"/></svg></span>
+                    <span class="learningRecentName"></span>
+                    <span class="learningRecentStatus"></span>
+                    <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg>
+                  </button>
+                </li>
+              </template>
+            </section>
+
+            <div class="learningTools">
+              <section id="homeRecentFavorites" class="learningCard learningFavorites" aria-labelledby="homeFavoritesTitle" hidden>
+                <div class="learningSectionHeading">
+                  <h3 id="homeFavoritesTitle">最近收藏</h3>
+                  <button class="homeTextButton" type="button" onclick="openFavorites()" aria-label="查看全部收藏">查看全部 <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-arrow"/></svg></button>
+                </div>
+                <ul id="homeFavoriteList"></ul>
+              </section>
+
+              <section class="searchPanel learningCard learningLookupCard" aria-labelledby="directSearchTitle">
+                <div class="learningSectionHeading">
+                  <h3 id="directSearchTitle">快速查词</h3>
+                  <span class="shortcutHint">⌘/Ctrl + K</span>
+                </div>
+                <div class="searchRow searchRowWithSuggest">
+                  <div class="searchInputWrap">
+                    <input id="directSearchInput" type="text"
+                           placeholder="输入英文单词"
+                           aria-labelledby="directSearchTitle"
+                           aria-controls="directSearchResult searchSuggestions"
+                           autocomplete="off">
+                    <div id="searchSuggestions" class="searchSuggestions"></div>
+                  </div>
+                  <button class="directSearchButton secondary" type="button" onclick="directSearch()">查询</button>
+                </div>
+                <div id="directSearchResult" class="directSearchResult"
+                     role="status" aria-live="polite" aria-atomic="true"></div>
+              </section>
             </div>
           </div>
           <div class="learningUtilities">
-            <details class="homeOfflineDisclosure">
-              <summary>完整离线词典（可选）</summary>
-              <div class="dictionaryPanel">
-                <div class="dictionaryRow">
-                  <button id="manualECDICTButton" class="secondary" type="button"
-                          onclick="requestManualDictionaryFile('ecdict')">
-                    📚 导入完整 ECDICT（可选）
-                  </button>
-
-                  <button id="manualLemmaButton" class="secondary" type="button"
-                          onclick="requestManualDictionaryFile('lemma')">
-                    🔤 导入 Legacy Lemma（可选）
-                  </button>
-
-                  <input type="file" id="dictFileInput" accept=".csv,text/csv" hidden>
-                  <input type="file" id="lemmaFileInput" accept=".txt,text/plain" hidden>
-                </div>
-
-                <div id="dictionarySetupStatus" class="dictionarySetupStatus" data-state="optional"
-                     role="status" aria-live="polite">
-                  <div id="dictionarySetupTitle" class="dictionarySetupTitle">在线词典已可使用</div>
-                  <div id="dictionarySetupDetail" class="dictionarySetupDetail">完整离线词典是可选项，已安装时会在后台读取其状态。</div>
-                  <div class="dictionarySetupActions">
-                    <button id="dictionaryRetryButton" class="secondary compactButton dictionarySetupAction"
-                            type="button" onclick="retryAutomaticDictionarySetup()">
-                      重试
-                    </button>
-                    <button id="dictionaryCancelButton" class="secondary compactButton dictionarySetupAction"
-                            type="button" onclick="cancelAutomaticDictionarySetup()">
-                      取消加载
-                    </button>
-                    <button id="dictionaryManualButton" class="secondary compactButton dictionarySetupAction"
-                            type="button" onclick="showDictionaryManualChoices()">
-                      手动导入
-                    </button>
-                    <button id="dictionaryPrepareButton" class="secondary compactButton dictionarySetupAction"
-                            type="button" onclick="openDictionaryGuide()">
-                      下载完整离线词典
-                    </button>
-                  </div>
-                </div>
-
-                <div class="dictStatusGrid">
-                  <div id="dictImportStatus">完整 ECDICT：未检查（可选）</div>
-                  <div id="lemmaImportStatus">Legacy Lemma：未检查（可选）</div>
-                </div>
-
-                <div id="dictProgressWrap" class="dictProgressWrap" role="progressbar"
-                     aria-label="离线词典准备进度" aria-valuemin="0" aria-valuemax="100"
-                     aria-valuenow="0">
-                  <div id="dictProgressBar" class="dictProgressBar"></div>
-                </div>
-
-                <div class="dictHint">
-                  普通查词默认使用在线 Core Dictionary，无需先下载。
-                  完整离线词典约 68 MB，下载后断网也可查询更多词汇。
-                </div>
-              </div>
-            </details>
-
             <div class="homeMetaActions" aria-label="帮助与版本">
               <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
               <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
@@ -1073,9 +1066,44 @@
             <h3 id="settingsOfflineTitle">完整离线词典</h3>
             <p>在线查词默认可直接使用。如需要完全离线使用，可安装完整词典。</p>
             <div id="settingsOfflineSummary" class="settingsInlineStatus">正在检查安装状态…</div>
-            <div class="settingsButtons settingsNormalActions">
-              <button class="secondary" type="button"
-                      onclick="openOfflineDictionaryFromSettings()">安装或更新</button>
+            <div id="dictionarySetupStatus" class="dictionarySetupStatus" data-state="optional"
+                 role="status" aria-live="polite">
+              <div id="dictionarySetupTitle" class="dictionarySetupTitle">在线词典已可使用</div>
+              <div id="dictionarySetupDetail" class="dictionarySetupDetail">完整离线词典是可选项，已安装时会在后台读取其状态。</div>
+              <div class="dictionarySetupActions">
+                <button id="dictionaryRetryButton" class="secondary compactButton dictionarySetupAction"
+                        type="button" onclick="retryAutomaticDictionarySetup()">
+                  重试
+                </button>
+                <button id="dictionaryCancelButton" class="secondary compactButton dictionarySetupAction"
+                        type="button" onclick="cancelAutomaticDictionarySetup()">
+                  取消加载
+                </button>
+                <button id="dictionaryManualButton" class="secondary compactButton dictionarySetupAction"
+                        type="button" onclick="showDictionaryManualChoices()">
+                  手动导入
+                </button>
+                <button id="dictionaryPrepareButton" class="secondary compactButton dictionarySetupAction"
+                        type="button" onclick="openOfflineDictionaryFromSettings()">
+                  下载完整离线词典
+                </button>
+              </div>
+            </div>
+
+            <div class="dictStatusGrid">
+              <div id="dictImportStatus">完整 ECDICT：未检查（可选）</div>
+              <div id="lemmaImportStatus">Legacy Lemma：未检查（可选）</div>
+            </div>
+
+            <div id="dictProgressWrap" class="dictProgressWrap" role="progressbar"
+                 aria-label="离线词典准备进度" aria-valuemin="0" aria-valuemax="100"
+                 aria-valuenow="0">
+              <div id="dictProgressBar" class="dictProgressBar"></div>
+            </div>
+
+            <div class="dictHint">
+              普通查词默认使用在线 Core Dictionary，无需先下载。
+              完整离线词典约 68 MB，下载后断网也可查询更多词汇。
             </div>
 
             <details id="offlineTechnicalDisclosure" class="settingsDisclosure settingsNestedDisclosure">
@@ -1130,6 +1158,8 @@
                           onclick="requestManualDictionaryFile('ecdict', true)">重新导入 ECDICT</button>
                   <button class="secondary" type="button"
                           onclick="requestManualDictionaryFile('lemma', true)">重新导入 Lemma</button>
+                  <input type="file" id="dictFileInput" accept=".csv,text/csv" hidden>
+                  <input type="file" id="lemmaFileInput" accept=".txt,text/plain" hidden>
                 </div>
               </div>
             </details>
@@ -1487,7 +1517,7 @@
 <script src="js/supabase-sync-service.js"></script>
 <script src="js/sync-favorite-app-coordinator.js"></script>
 <script src="js/account-switch-service.js"></script>
-<script src="js/sync-favorite-auth-ui.js"></script>
+<script src="js/sync-favorite-auth-ui.js?v=learning-space-v2"></script>
 <script src="js/query-history-projector.js"></script>
 <script src="js/query-history-migration-coordinator.js"></script>
 <script src="js/favorite-backup-export.js"></script>
@@ -1505,7 +1535,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=learning-space-v1"></script>
+<script src="js/main.js?v=learning-space-v2"></script>
 
 </body>
 </html>

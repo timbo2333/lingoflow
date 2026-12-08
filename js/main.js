@@ -3080,6 +3080,7 @@ function getFavoriteOrigin(source) {
 function refreshFavoriteUi() {
   updateVocabBadges();
   updateFavoriteButton();
+  renderHomeRecentFavorites();
 }
 
 function getFavoriteStorageBytes() {
@@ -6999,6 +7000,55 @@ function getContinueReadingArticle(articles) {
     || null;
 }
 
+function renderHomeRecentReading(articles) {
+  const section = document.getElementById("homeRecentReading");
+  const list = document.getElementById("homeRecentList");
+  const template = document.getElementById("homeRecentRow");
+  const recent = articles.filter(article => !article.deletedAt && (
+    article.reading?.updatedAt || article.lastReadAt > article.createdAt
+  )).slice(0, 4);
+
+  list.replaceChildren(...recent.map(article => {
+    const entry = template.content.firstElementChild.cloneNode(true);
+    const button = entry.querySelector("button");
+    entry.querySelector(".learningRecentName").textContent = article.title || "未命名文章";
+    entry.querySelector(".learningRecentStatus").textContent = getArticleReadingLabel(article);
+    button.addEventListener("click", () => void openSavedArticle(article.id));
+    return entry;
+  }));
+  section.hidden = !recent.length;
+}
+
+function renderHomeRecentFavorites() {
+  const section = document.getElementById("homeRecentFavorites");
+  const list = document.getElementById("homeFavoriteList");
+  if (!section || !list) return;
+  const favorites = getFavoriteRepository()?.list().filter(favorite => favorite.type === "word").slice(0, 3) || [];
+  list.replaceChildren(...favorites.map(favorite => {
+    const entry = document.createElement("li");
+    const word = document.createElement("strong");
+    const meaning = document.createElement("span");
+    entry.className = "learningFavoriteRow";
+    word.textContent = favorite.displayText || favorite.text;
+    meaning.className = "learningFavoriteMeaning";
+    meaning.textContent = favorite.meaning || "";
+    entry.append(word, meaning);
+    return entry;
+  }));
+  section.hidden = !favorites.length;
+}
+
+function getHomeArticleExcerpt(content, title) {
+  const text = String(content || "").trimStart();
+  const firstBreak = text.indexOf("\n");
+  const body = firstBreak > 0 && text.slice(0, firstBreak).trim() === title
+    ? text.slice(firstBreak + 1).trimStart()
+    : text;
+  const excerpt = body.slice(0, 310).replace(/\s+/g, " ").trimEnd();
+  return body.length > 310 ? excerpt + "…" : excerpt;
+}
+
+let homeReadingRenderVersion = 0;
 async function refreshHomeContinueReading(articles = null) {
   const container = document.getElementById("homeContinueReading");
   const start = document.getElementById("learningStartCard");
@@ -7006,14 +7056,19 @@ async function refreshHomeContinueReading(articles = null) {
   const button = document.getElementById("homeContinueButton");
   const titleElement = document.getElementById("homeContinueTitle");
   const metaElement = document.getElementById("homeContinueMeta");
+  const preview = document.getElementById("homeContinuePreview");
+  const excerptElement = document.getElementById("homeContinueExcerpt");
   if (!container || !start || !progress || !button || !titleElement || !metaElement) return false;
 
+  const renderVersion = ++homeReadingRenderVersion;
   try {
     const library = window.LingoFlowArticleLibrary;
     if (!library) throw new Error("article_library_unavailable");
     const availableArticles = Array.isArray(articles)
       ? articles
       : await library.listArticles();
+    if (renderVersion !== homeReadingRenderVersion) return false;
+    renderHomeRecentReading(availableArticles);
     const article = getContinueReadingArticle(availableArticles);
 
     if (!article) {
@@ -7037,8 +7092,12 @@ async function refreshHomeContinueReading(articles = null) {
     titleElement.textContent = title;
     metaElement.textContent = `已阅读 ${status.percent}%`;
     progress.value = status.percent;
+    excerptElement.textContent = getHomeArticleExcerpt(article.content, title);
+    preview.hidden = !excerptElement.textContent;
     return true;
   } catch (_) {
+    if (renderVersion !== homeReadingRenderVersion) return false;
+    renderHomeRecentReading([]);
     container.hidden = true;
     start.hidden = false;
     delete button.dataset.articleId;
@@ -7365,6 +7424,7 @@ function showLearningView(view) {
   document.getElementById("learningHome").hidden = view !== "home";
   document.getElementById("learningImport").hidden = view !== "import";
   document.getElementById("learningImportTitle").textContent = articleDraftMode === "editing" ? "编辑文章" : "导入文章";
+  if (view === "home") renderHomeRecentFavorites();
   document.querySelectorAll(".learningNav [data-learning-view]").forEach(button => {
     if (button.dataset.learningView === view) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
@@ -8564,6 +8624,7 @@ async function initializeAfterWorkspaceRecovery() {
   initializeArticleSync();
   initializeDictionaryOnStartup();
   updateVocabBadges();
+  renderHomeRecentFavorites();
   applyReadingPreferences();
   initializeSpeechPreferences();
   setupTextDropZone();
