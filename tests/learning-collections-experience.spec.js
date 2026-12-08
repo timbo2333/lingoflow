@@ -55,6 +55,7 @@ test("Favorites presents words, phrases, learning state, notes, and tags as a re
   await pronunciation.click();
   await expect(pronunciation).toBeDisabled();
   await expect(pronunciation).toBeEnabled({ timeout: 1500 });
+  await expect(pronunciation.locator("svg")).toBeVisible();
 
   const phraseCard = page.locator(`[data-favorite-id="${favorites.phraseId}"]`);
   await expect(phraseCard).toContainText("词组");
@@ -165,6 +166,7 @@ test("Query History switches between recent and high-frequency learning views", 
   await historyPronunciation.click();
   await expect(historyPronunciation).toBeDisabled();
   await expect(historyPronunciation).toBeEnabled({ timeout: 1500 });
+  await expect(historyPronunciation.locator("svg")).toBeVisible();
 
   await page.locator('[data-history-view="high"]').click();
   const first = page.locator(".vocabItem").first();

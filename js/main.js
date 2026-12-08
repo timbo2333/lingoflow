@@ -464,16 +464,17 @@ function previewSpeechSettings(button) {
 function flashSpeechButton(button, success = true) {
   if (!button) return;
 
-  const original = button.dataset.originalLabel || button.textContent.trim();
-  const quietIconOnly = button.classList.contains("quietIconButton");
-  button.dataset.originalLabel = original;
-  button.textContent = quietIconOnly
-    ? (success ? "🔊" : "⚠️")
-    : (success ? "🔊 播放中" : "⚠️ 播放失败");
+  const label = button.querySelector(".speechControlLabel");
+  const original = label?.textContent;
+  if (label) label.textContent = success ? "播放中" : "播放失败";
+  button.classList.toggle("speechFeedbackError", !success);
+  button.setAttribute("aria-busy", String(success));
   button.disabled = true;
 
   setTimeout(() => {
-    button.textContent = button.dataset.originalLabel || original;
+    if (label) label.textContent = original;
+    button.classList.remove("speechFeedbackError");
+    button.removeAttribute("aria-busy");
     button.disabled = false;
   }, success ? 850 : 1300);
 }
@@ -2817,11 +2818,11 @@ function renderVocabBook() {
             <button class="quietIconButton historySpeakButton"
                     onclick="speakHistoryWord('${escapeJs(word)}', this)"
                     aria-label="朗读 ${escapeHtml(word)}" title="朗读 ${escapeHtml(word)}">
-              ${learningCollectionIcon("speaker")}
+              ${learningIconMarkup("speaker")}
             </button>
             <details class="itemMore historyItemMore"
                      ontoggle="handleContextualPopoverToggle(event)">
-              <summary aria-label="更多关于 ${escapeHtml(word)} 的操作">${learningCollectionIcon("more")}</summary>
+              <summary aria-label="更多关于 ${escapeHtml(word)} 的操作">${learningIconMarkup("more")}</summary>
               <div class="itemMoreMenu">
                 <button class="removeTiny" onclick="removeVocabWord('${escapeJs(word)}')">删除记录</button>
               </div>
@@ -2995,7 +2996,7 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
-function learningCollectionIcon(name) {
+function learningIconMarkup(name) {
   return `<svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-${name}"/></svg>`;
 }
 
@@ -3102,7 +3103,7 @@ function updateFavoriteButton() {
   if (!btn) return;
 
   if (!currentLookupState.word) {
-    btn.textContent = "☆ 收藏";
+    btn.innerHTML = learningIconMarkup("bookmark") + "收藏";
     btn.classList.remove("favoriteCardActive");
     btn.setAttribute("aria-pressed", "false");
     btn.setAttribute("aria-label", "收藏当前单词");
@@ -3320,7 +3321,7 @@ function renderFavorites() {
                     onclick="event.stopPropagation(); speakFavoriteWord('${escapeJs(item.displayText || item.text || "")}', this)"
                     aria-label="朗读 ${escapeHtml(item.displayText || item.text || "")}"
                     title="朗读 ${escapeHtml(item.displayText || item.text || "")}">
-              ${learningCollectionIcon("speaker")}
+              ${learningIconMarkup("speaker")}
             </button>
 
             <button class="secondary compactButton favoriteCancelEditButton"
@@ -3330,7 +3331,7 @@ function renderFavorites() {
 
             <details class="itemMore favoriteMore"
                      ontoggle="handleContextualPopoverToggle(event)">
-              <summary aria-label="更多关于 ${escapeHtml(item.displayText || item.text || "")} 的操作">${learningCollectionIcon("more")}</summary>
+              <summary aria-label="更多关于 ${escapeHtml(item.displayText || item.text || "")} 的操作">${learningIconMarkup("more")}</summary>
               <div class="itemMoreMenu">
                 <button class="secondary compactButton editFavoriteButton"
                         onclick="editFavorite('${escapeJs(favoriteId)}', this)">
@@ -5043,7 +5044,7 @@ function renderDictionaryPrepareAction(container, reason = "") {
   button.type = "button";
   button.className = "secondary dictionaryActionButton";
   button.textContent = "查看完整离线词典";
-  button.addEventListener("click", () => openSettings());
+  button.addEventListener("click", () => openSettings("offline"));
   container.appendChild(button);
 }
 
@@ -5069,7 +5070,7 @@ function createDictionaryActionButton({
 function setDictionaryFavoriteAction(button, word, result) {
   if (!button) return;
   const active = isFavorite(word, result);
-  button.textContent = active ? "★ 已收藏" : "☆ 收藏";
+  button.innerHTML = active ? learningIconMarkup("check") + "已收藏" : learningIconMarkup("bookmark") + "收藏";
   button.setAttribute("aria-pressed", String(active));
   button.setAttribute(
     "aria-label",
@@ -5100,11 +5101,12 @@ function createDirectSearchCard(word, status = "loading") {
   phonetic.className = "searchResultPhonetic dictionaryPhonetic";
 
   const pronunciation = createDictionaryActionButton({
-    label: "🔊",
+    label: "",
     ariaLabel: `朗读 ${word}`,
     className: "dictionaryPronunciationButton",
     onClick: () => speakWord(word)
   });
+  pronunciation.innerHTML = learningIconMarkup("speaker");
 
   const pos = document.createElement("span");
   pos.className = "searchResultPos dictionaryPos";
@@ -5869,15 +5871,17 @@ function formatBytes(bytes) {
 async function openSettings(section = "") {
   applyReadingPreferences();
   loadVoices();
-  if (section === "compatibility") {
-    const disclosure = document.getElementById("settingsCompatibilityDisclosure");
-    if (disclosure) disclosure.open = true;
-  }
+  const disclosureId = section === "compatibility" ? "settingsCompatibilityDisclosure"
+    : section === "offline" ? "settingsAdvancedDisclosure" : "";
+  const disclosure = disclosureId && document.getElementById(disclosureId);
+  if (disclosure) disclosure.open = true;
   openModal("settingsModal", {
-    initialFocus: section === "compatibility"
-      ? "#settingsCompatibilityDisclosure > summary"
-      : "#readerFontSize"
+    initialFocus: disclosure ? `#${disclosureId} > summary` : "#readerFontSize"
   });
+  if (section === "offline" && disclosure) {
+    const body = disclosure.closest(".modalBody");
+    if (body) body.scrollTop += disclosure.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+  }
   updateSettingsAccountSummary();
   window.LingoFlowProgressSettings?.refresh();
   void window.LingoFlowProgressTrialUI?.refresh();
@@ -7944,7 +7948,7 @@ function createMyArticleListItem(article, options = {}) {
 
   const icon = document.createElement("span");
   icon.className = "learningArticleIcon";
-  icon.innerHTML = learningCollectionIcon("article");
+  icon.innerHTML = learningIconMarkup("article");
 
   const summary = document.createElement("div");
   summary.className = "myArticleSummary";
@@ -8084,7 +8088,7 @@ function createMyArticleListItem(article, options = {}) {
   more.addEventListener("toggle", handleContextualPopoverToggle);
 
   const moreSummary = document.createElement("summary");
-  moreSummary.innerHTML = learningCollectionIcon("more");
+  moreSummary.innerHTML = learningIconMarkup("more");
   moreSummary.setAttribute("aria-label", `更多文章操作：${article.title || "未命名文章"}`);
 
   const moreMenu = document.createElement("div");

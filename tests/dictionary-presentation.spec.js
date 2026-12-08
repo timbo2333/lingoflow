@@ -179,7 +179,9 @@ test("not_found 与 unavailable 保持不同的用户状态", async ({ page }) =
   await expect(page.locator("#directSearchResult .dictionaryResultCard"))
     .toHaveAttribute("data-lookup-status", "unavailable");
   await expect(page.locator("#directSearchResult")).toContainText("在线词典暂时不可用");
-  await expect(page.getByRole("button", { name: "查看完整离线词典" })).toBeVisible();
+  await page.getByRole("button", { name: "查看完整离线词典" }).click();
+  await expect(page.locator("#settingsAdvancedDisclosure")).toHaveAttribute("open", "");
+  await expect(page.locator("#settingsAdvancedDisclosure > summary")).toBeFocused();
 });
 
 test("Direct Search 深色模式的词形关系不再出现硬编码白底", async ({ page }) => {
@@ -230,7 +232,7 @@ test("Word Card 收藏状态与发音按钮保留清晰的键盘行为", async (
   await expect(favorite).toHaveAttribute("aria-pressed", "false");
   await favorite.click();
   await expect(favorite).toHaveAttribute("aria-pressed", "true");
-  await expect(favorite).toHaveText("★ 已收藏");
+  await expect(favorite).toHaveText("已收藏");
 
   const pronunciation = page.locator("#wordCardPronunciation");
   await expect(pronunciation).toHaveAttribute("aria-label", "朗读 Develop");
@@ -244,6 +246,65 @@ test("Word Card 收藏状态与发音按钮保留清晰的键盘行为", async (
   }));
   expect(target.width).toBeGreaterThanOrEqual(40);
   expect(target.height).toBeGreaterThanOrEqual(40);
+});
+
+test.describe("移动端词组选区", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("选区内的朗读和收藏保留原句语境", async ({ page }) => {
+    await startReading(page);
+    await expect.poll(() => page.evaluate(() => getAppNavigationState()?.view)).toBe("reader");
+
+    await page.evaluate(() => {
+      const words = [...document.querySelectorAll("#article .word")];
+      const start = words.find(word => word.textContent === "strong");
+      const end = words.find(word => word.textContent === "habits");
+      const range = document.createRange();
+      range.setStartBefore(start);
+      range.setEndAfter(end);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+    });
+
+    const toolbar = page.getByRole("toolbar", { name: "词组选区操作" });
+    await expect(toolbar).toBeInViewport();
+    await toolbar.getByRole("button", { name: "朗读" }).tap();
+    await expect(toolbar.getByRole("button", { name: "播放中" })).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "朗读" }).locator("svg")).toBeVisible();
+    await toolbar.getByRole("button", { name: "收藏词组" }).tap();
+    await expect(toolbar).toBeHidden();
+    const favorite = await page.evaluate(() => window.LingoFlowFavoriteRepository.list()[0]);
+    expect(favorite).toMatchObject({
+      type: "phrase",
+      text: "strong habits",
+      context: "Readers develop strong habits through calm daily practice."
+    });
+  });
+});
+
+test("移动端底部释义面板容纳多个词性与长释义，收藏仍可触达", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startReading(page);
+  await installLookup(page, async ({ word }) => ({
+    status: "found",
+    query: word,
+    headword: word,
+    phonetic: "/rɪˈkɔːrd/",
+    pos: "n. / v.",
+    translation: Array.from({ length: 22 }, (_, i) => `${i + 1}. 记录、记载或保存供日后使用的信息。`).join("\n"),
+    source: "presentation_test"
+  }));
+  await page.evaluate(() => showWordCard("record", "", "article"));
+  await expect(page.locator("#partOfSpeech")).toHaveText("n. / v.");
+  await expect(page.locator("#meaning .dictionaryDefinitionLine")).toHaveCount(22);
+
+  const card = page.locator("#wordCard");
+  expect(await card.evaluate(element => (
+    element.scrollHeight > element.clientHeight && element.scrollWidth <= element.clientWidth
+  ))).toBe(true);
+  const favorite = card.getByRole("button", { name: "收藏 record" });
+  await favorite.scrollIntoViewIfNeeded();
+  await expect(favorite).toBeInViewport();
 });
 
 test("1440 rail、1024 overlay 与 390 bottom sheet 保持 Reader 阅读轴", async ({ page }) => {
