@@ -48,6 +48,7 @@ test("Favorites presents words, phrases, learning state, notes, and tags as a re
   await expect(wordCard).toContainText("有韧性的；适应力强的");
   await expect(wordCard).toContainText("常用于描述人或系统。");
   await expect(wordCard).toContainText("#IELTS");
+  await expect(wordCard.locator(".favoriteContextLine q")).toHaveText("A resilient system can recover quickly.");
   await expect(wordCard.locator(".masterBadge")).toHaveText("学习中");
   const pronunciation = wordCard.getByRole("button", { name: "朗读 resilient" });
   await expect(pronunciation).toBeVisible();
@@ -65,6 +66,9 @@ test("Favorites presents words, phrases, learning state, notes, and tags as a re
   await expect(wordCard).toHaveCount(0);
   await page.locator('[data-master-filter="all"]').click();
   await expect(wordCard).toBeVisible();
+  await page.getByRole("searchbox", { name: "搜索收藏" }).fill("system can recover");
+  await expect(wordCard).toBeVisible();
+  await expect(phraseCard).toHaveCount(0);
 });
 
 test("Favorites keeps learning direct while edit and delete stay in More", async ({ page }) => {
@@ -167,6 +171,8 @@ test("Query History switches between recent and high-frequency learning views", 
   await expect(first.locator(".vocabWord")).toHaveText("environment");
   await expect(first.locator(".historyLookupCount")).toHaveText("查过 8 次");
   await expect(first).toContainText("最近查询");
+  await page.getByRole("searchbox", { name: "搜索查询记录" }).fill("最近的");
+  await expect(page.locator(".vocabWord")).toHaveText(["recent"]);
 });
 
 test("Query History favorites in place without creating another query event", async ({ page }) => {

@@ -2817,11 +2817,11 @@ function renderVocabBook() {
             <button class="quietIconButton historySpeakButton"
                     onclick="speakHistoryWord('${escapeJs(word)}', this)"
                     aria-label="朗读 ${escapeHtml(word)}" title="朗读 ${escapeHtml(word)}">
-              🔊
+              ${learningCollectionIcon("speaker")}
             </button>
             <details class="itemMore historyItemMore"
                      ontoggle="handleContextualPopoverToggle(event)">
-              <summary aria-label="更多关于 ${escapeHtml(word)} 的操作">•••</summary>
+              <summary aria-label="更多关于 ${escapeHtml(word)} 的操作">${learningCollectionIcon("more")}</summary>
               <div class="itemMoreMenu">
                 <button class="removeTiny" onclick="removeVocabWord('${escapeJs(word)}')">删除记录</button>
               </div>
@@ -2993,6 +2993,10 @@ function escapeHtml(text) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function learningCollectionIcon(name) {
+  return `<svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-${name}"/></svg>`;
 }
 
 function escapeJs(text) {
@@ -3299,8 +3303,8 @@ function renderFavorites() {
         <div class="favoriteTop">
           <div class="favoritePrimary">
             <div class="favoriteIdentityRow">
+              <div class="favoriteWord" lang="en">${escapeHtml(item.displayText || item.text || "")}</div>
               <span class="favoriteTypeBadge ${favoriteType}">${favoriteType === "phrase" ? "词组" : "单词"}</span>
-              <div class="favoriteWord">${escapeHtml(item.displayText || item.text || "")}</div>
               ${item.phonetic ? `<span class="favoritePhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
             </div>
             <div class="favoriteMeaning">
@@ -3316,7 +3320,7 @@ function renderFavorites() {
                     onclick="event.stopPropagation(); speakFavoriteWord('${escapeJs(item.displayText || item.text || "")}', this)"
                     aria-label="朗读 ${escapeHtml(item.displayText || item.text || "")}"
                     title="朗读 ${escapeHtml(item.displayText || item.text || "")}">
-              🔊
+              ${learningCollectionIcon("speaker")}
             </button>
 
             <button class="secondary compactButton favoriteCancelEditButton"
@@ -3326,7 +3330,7 @@ function renderFavorites() {
 
             <details class="itemMore favoriteMore"
                      ontoggle="handleContextualPopoverToggle(event)">
-              <summary aria-label="更多关于 ${escapeHtml(item.displayText || item.text || "")} 的操作">•••</summary>
+              <summary aria-label="更多关于 ${escapeHtml(item.displayText || item.text || "")} 的操作">${learningCollectionIcon("more")}</summary>
               <div class="itemMoreMenu">
                 <button class="secondary compactButton editFavoriteButton"
                         onclick="editFavorite('${escapeJs(favoriteId)}', this)">
@@ -3342,6 +3346,13 @@ function renderFavorites() {
         </div>
 
         <div class="favoritePreviewArea">
+          ${sentence ? `
+            <div class="favoriteContextLine">
+              <span>原文语境</span>
+              <q lang="en">${escapeHtml(sentence)}</q>
+            </div>
+          ` : ""}
+
           ${note ? `
             <div class="favoritePreviewBlock favoriteNotePreview">
               <div class="favoritePreviewLabel">备注</div>
@@ -3352,13 +3363,6 @@ function renderFavorites() {
           ${(item.tags || []).length ? `
             <div class="favoriteTagRow">
               ${(item.tags || []).map(tag => `<span class="tagBadge">#${escapeHtml(tag)}</span>`).join("")}
-            </div>
-          ` : ""}
-
-          ${sentence ? `
-            <div class="favoriteContextLine">
-              <span>上下文</span>
-              <q>${escapeHtml(sentence)}</q>
             </div>
           ` : ""}
 
@@ -7762,7 +7766,7 @@ function confirmReplacingUnsavedDraft() {
 
 function updateMyArticlesViewUI() {
   const deletedView = myArticlesView === "deleted";
-  const title = document.getElementById("myArticlesTitle");
+  const title = document.getElementById("myArticlesViewTitle");
   const subtitle = document.getElementById("myArticlesSubtitle");
   const viewButton = document.getElementById("myArticlesViewButton");
   const newDraftButton = document.getElementById("newDraftFromArticlesButton");
@@ -7771,7 +7775,7 @@ function updateMyArticlesViewUI() {
   if (subtitle) {
     subtitle.textContent = deletedView
       ? "这里保留已删除的文章，可以随时恢复。"
-      : "继续上次阅读，或从列表中选择一篇文章。";
+      : "按最近阅读排序";
   }
   if (viewButton) viewButton.textContent = deletedView ? "← 我的文章" : "最近删除";
   if (newDraftButton) newDraftButton.hidden = deletedView;
@@ -7938,6 +7942,10 @@ function createMyArticleListItem(article, options = {}) {
   const main = document.createElement("div");
   main.className = "myArticleMain";
 
+  const icon = document.createElement("span");
+  icon.className = "learningArticleIcon";
+  icon.innerHTML = learningCollectionIcon("article");
+
   const summary = document.createElement("div");
   summary.className = "myArticleSummary";
 
@@ -7951,12 +7959,29 @@ function createMyArticleListItem(article, options = {}) {
   readingMeta.className = "myArticleReadingMeta";
   readingMeta.textContent = deletedView
     ? `删除于：${formatLearningDate(article.deletedAt)}`
-    : `${getArticleReadingLabel(article)} · 最近阅读：${formatLearningDate(article.lastReadAt)}`;
+    : getArticleReadingLabel(article);
   const sourceMeta = document.createElement("span");
   sourceMeta.className = "myArticleSourceMeta";
   sourceMeta.textContent = getArticleSourceLabel(article);
-  meta.append(readingMeta, sourceMeta);
-  summary.append(title, meta);
+  sourceMeta.title = sourceMeta.textContent;
+  if (!deletedView && readingStatus.key !== "not-started") {
+    const meter = document.createElement("progress");
+    meter.className = "myArticleProgress";
+    meter.max = 100;
+    meter.value = readingStatus.percent;
+    meter.setAttribute("aria-hidden", "true");
+    readingMeta.append(meter);
+  }
+  meta.append(readingMeta);
+  if (!deletedView) {
+    const lastRead = document.createElement("span");
+    lastRead.textContent = `最近阅读：${formatLearningDate(article.lastReadAt)}`;
+    meta.append(lastRead);
+  }
+  meta.append(sourceMeta);
+  const overview = document.createElement("div");
+  overview.append(title, meta);
+  summary.append(icon, overview);
 
   if (deletedView) {
     main.append(summary);
@@ -8055,10 +8080,11 @@ function createMyArticleListItem(article, options = {}) {
   });
 
   const more = document.createElement("details");
-  more.className = "myArticleMore";
+  more.className = "myArticleMore itemMore";
+  more.addEventListener("toggle", handleContextualPopoverToggle);
 
   const moreSummary = document.createElement("summary");
-  moreSummary.textContent = "•••";
+  moreSummary.innerHTML = learningCollectionIcon("more");
   moreSummary.setAttribute("aria-label", `更多文章操作：${article.title || "未命名文章"}`);
 
   const moreMenu = document.createElement("div");

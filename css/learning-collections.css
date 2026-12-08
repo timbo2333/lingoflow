@@ -1,0 +1,316 @@
+.learningLibraryDialog {
+  background: rgba(29, 29, 31, .3);
+}
+
+.learningLibraryDialog .learningLibraryPanel {
+  width: min(900px, 100%);
+  min-height: min(575px, calc(100dvh - 56px));
+  max-height: calc(100dvh - 56px);
+  padding: 0;
+  border-radius: 22px;
+  background: var(--color-page);
+}
+
+.learningLibraryPanel .modalHeader {
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 18px 24px;
+}
+
+.learningLibraryPanel .modalTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 25px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.learningLibraryPanel .modalTitle .learningIcon { width: 22px; height: 22px; }
+.learningLibraryPanel .modalSub { margin-top: 4px; }
+
+.learningLibraryPanel .iconClose {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  box-shadow: none;
+}
+
+.learningLibraryPanel .iconClose:hover { background: var(--color-surface-subtle); }
+.learningLibraryPanel .modalBody { padding: 18px 24px 22px; scrollbar-gutter: auto; }
+
+.learningLibraryPanel .myArticlesSummary,
+.learningLibraryPanel .collectionSummary {
+  margin: 0 0 11px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.learningLibraryPanel .collectionToolbar {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 9px;
+  margin-bottom: 14px;
+  padding: 0;
+  border: 0;
+}
+
+.learningLibraryPanel .collectionSearch { position: relative; display: block; min-width: 0; }
+.learningLibraryPanel .collectionSearch[hidden] { display: none; }
+.learningLibraryPanel .collectionSearch .learningIcon {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 12px;
+  width: 17px;
+  height: 17px;
+  transform: translateY(-50%);
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}
+
+.learningLibraryPanel .collectionSearch input {
+  width: 100%;
+  height: 46px;
+  margin: 0;
+  padding-inline: 38px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 16px;
+}
+
+.learningLibraryPanel .collectionSearch input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.learningLibraryPanel .collectionFilters { padding: 2px; background: var(--color-surface-subtle); }
+.learningLibraryPanel .collectionFilter { min-height: 42px; }
+.learningLibraryPanel .collectionFilter.isActive { box-shadow: none; }
+
+.learningLibraryPanel .collectionManage > summary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  background: var(--color-surface);
+}
+
+.learningLibraryPanel .collectionManageMenu,
+.learningLibraryList .itemMoreMenu,
+.learningLibraryList .myArticleMoreMenu {
+  top: 0;
+  right: calc(100% + 7px);
+}
+
+.learningLibraryPanel .learningLibraryList {
+  gap: 0;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 15px;
+  background: var(--color-surface);
+}
+
+.learningLibraryList .myArticleItem,
+.learningLibraryList .favoriteItem,
+.learningLibraryList .vocabItem {
+  min-width: 0;
+  padding: 15px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.learningLibraryList > :last-child { border-bottom: 0; }
+.learningLibraryList .collectionEmpty, .learningLibraryList .searchEmpty {
+  min-height: 132px;
+  align-content: center;
+  justify-items: center;
+  margin: 0;
+  padding: 22px 18px;
+  border: 0;
+  background: transparent;
+  text-align: center;
+}
+
+.learningLibraryPanel .articleLibraryHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 14px;
+  margin-bottom: 12px;
+}
+
+.learningLibraryPanel .articleLibraryHeading .myArticlesSummary { margin: 0; }
+.learningLibraryPanel .myArticlesActions {
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 0 0 auto;
+}
+
+.learningLibraryPanel .myArticlesActions button { min-height: 44px; }
+.learningLibraryPanel #newDraftFromArticlesButton { display: inline-flex; gap: 7px; align-items: center; }
+.learningLibraryPanel .myArticlesActions #newDraftFromArticlesButton[hidden] { display: none; }
+
+.learningLibraryPanel .myArticlesContinue { margin-bottom: 12px; }
+.learningLibraryPanel .myArticlesContinueButton {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: 12px;
+}
+
+.learningLibraryPanel .myArticlesSearch { margin-bottom: 8px; }
+.learningLibraryPanel .myArticlesFilters { margin-bottom: 12px; gap: 5px; }
+.learningLibraryPanel .myArticlesFilterButton {
+  min-height: 38px;
+  border-color: transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.learningLibraryPanel .myArticlesFilterButton[aria-pressed="true"],
+.learningLibraryPanel .myArticlesFilterButton:hover {
+  color: var(--color-text);
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+
+.learningLibraryList .myArticleSummary {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: start;
+  gap: 11px;
+}
+
+.learningLibraryList .myArticleTitle { font-size: 16px; line-height: 1.4; }
+.learningLibraryList .myArticleMeta { gap: 3px 13px; margin-top: 5px; }
+.learningLibraryList .myArticleMeta > span { color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.learningLibraryList .myArticleReadingMeta { display: inline-flex; gap: 7px; align-items: center; font-weight: 650; }
+.myArticleProgress {
+  width: 52px;
+  height: 5px;
+  border: 0;
+  appearance: none;
+  background: var(--color-border);
+  border-radius: 999px;
+  accent-color: var(--color-text);
+}
+.myArticleProgress::-webkit-progress-bar { background: var(--color-border); border-radius: 999px; }
+.myArticleProgress::-webkit-progress-value { background: var(--color-text); border-radius: 999px; }
+.myArticleProgress::-moz-progress-bar { background: var(--color-text); border-radius: 999px; }
+
+.learningLibraryList .myArticleMore > summary {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+}
+
+.learningLibraryList .myArticleOpenButton { min-height: 44px; }
+.learningLibraryList .favoriteTop { gap: 9px; }
+.learningLibraryList .favoriteWord, .learningLibraryList .vocabWord {
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.learningLibraryList .favoriteTypeBadge {
+  order: 0;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--color-surface-subtle);
+  letter-spacing: 0;
+}
+
+.learningLibraryList .favoriteMeaning,
+.learningLibraryList .historyMeaning {
+  margin-top: 5px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.learningLibraryList .favoriteContextLine {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 8px 11px;
+  border-left: 2px solid var(--color-border);
+  border-radius: 0 8px 8px 0;
+  background: var(--color-surface-subtle);
+}
+
+.learningLibraryList .favoriteContextLine q {
+  color: var(--color-text);
+  font: 15px/1.5 Georgia, "Times New Roman", serif;
+  overflow-wrap: anywhere;
+}
+
+.learningLibraryList .favoritePreviewText { overflow-wrap: anywhere; }
+.learningLibraryList .favoriteCompactBottom { gap: 6px 10px; margin-top: 7px; padding-top: 0; border: 0; }
+.learningLibraryList .favoriteLearningQuickButton { padding-inline: 10px; }
+.learningLibraryList .favoriteItem.editing { background: var(--color-surface-subtle); }
+.learningLibraryList .historyItemActions { column-gap: 4px; }
+
+@media (max-width: 680px) {
+  .learningLibraryDialog.modalOverlay { padding: 0; }
+  .learningLibraryDialog .learningLibraryPanel {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .learningLibraryPanel .modalHeader { padding: max(10px, env(safe-area-inset-top)) 14px 10px; }
+  .learningLibraryPanel .modalTitle { font-size: 22px; }
+  .learningLibraryPanel .modalBody { padding: 12px 12px max(16px, env(safe-area-inset-bottom)); }
+
+  .learningLibraryPanel .collectionToolbar { grid-template-columns: minmax(0, 1fr) auto; row-gap: 7px; }
+  .learningLibraryPanel .collectionManage { grid-column: 2; grid-row: 1; }
+  .learningLibraryPanel .collectionManageMenu { width: min(220px, calc(100vw - 112px)); }
+  .learningLibraryPanel .collectionFilters { grid-column: 1 / -1; }
+
+  .learningLibraryPanel .myArticlesActions { order: -1; width: 100%; justify-content: space-between; }
+  .learningLibraryPanel .myArticlesFilters {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .learningLibraryPanel .myArticlesFilters[hidden] { display: none; }
+  .learningLibraryPanel .myArticlesFilterButton { min-height: 44px; padding: 6px 8px; }
+  .learningLibraryList .myArticleItem, .learningLibraryList .favoriteItem, .learningLibraryList .vocabItem {
+    padding: 12px;
+  }
+
+  .learningLibraryList .myArticleSummary { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
+  .learningLibraryList .myArticleSummary .learningArticleIcon { width: 28px; height: 28px; }
+  .learningLibraryList .myArticleSourceMeta {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .learningLibraryList .myArticleButtons { justify-content: flex-end; gap: 4px; }
+  .learningLibraryList .favoriteCompactMeta { min-width: 0; }
+  .learningLibraryList .favoriteLearningQuickButton { width: auto; margin-left: auto; }
+}
+
+@media (max-width: 360px) {
+  .learningLibraryList .myArticleSummary { grid-template-columns: minmax(0, 1fr); }
+  .learningLibraryList .myArticleSummary .learningArticleIcon { display: none; }
+  .learningLibraryList .favoriteDate { font-size: 11px; }
+}

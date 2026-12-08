@@ -9,6 +9,7 @@
 
  <link rel="stylesheet" href="css/style.css?v=reader-typography-v1">
  <link rel="stylesheet" href="css/learning-space.css?v=2">
+ <link rel="stylesheet" href="css/learning-collections.css?v=1">
 
 
 </head>
@@ -28,6 +29,10 @@
     <symbol id="learningIcon-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="learningIcon-article" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5ZM14 3v5h5M8 12h8m-8 4h6"/></symbol>
     <symbol id="learningIcon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="learningIcon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
+    <symbol id="learningIcon-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
+    <symbol id="learningIcon-speaker" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4Zm12-.5a4.5 4.5 0 0 1 0 7m2-9a7 7 0 0 1 0 11"/></symbol>
+    <symbol id="learningIcon-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
   </svg>
 
   <header class="learningHeader">
@@ -643,29 +648,30 @@
   </footer>
 
   <!-- 我的文章 -->
-  <div id="myArticlesModal" class="modalOverlay" role="dialog" aria-modal="true"
+  <div id="myArticlesModal" class="modalOverlay learningLibraryDialog" role="dialog" aria-modal="true"
        aria-labelledby="myArticlesTitle"
        onpointerdown="modalBackdropPointerDown(event, 'myArticlesModal')"
        onpointerup="modalBackdropPointerUp(event, 'myArticlesModal')"
        onpointercancel="modalBackdropPointerCancel(event, 'myArticlesModal')">
-    <div class="modalCard myArticlesModalCard">
+    <div class="modalCard myArticlesModalCard learningLibraryPanel">
       <div class="modalHeader">
         <div>
-          <div id="myArticlesTitle" class="modalTitle">我的文章</div>
-          <div id="myArticlesSubtitle" class="modalSub">继续上次阅读，或从列表中选择一篇文章。</div>
+          <h2 id="myArticlesTitle" class="modalTitle"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg><span id="myArticlesViewTitle">我的文章</span></h2>
+          <div id="myArticlesSubtitle" class="modalSub">按最近阅读排序</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭我的文章"
-                onclick="closeModal('myArticlesModal')">×</button>
+                onclick="closeModal('myArticlesModal')"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
       </div>
 
-      <div class="myArticlesActions">
-        <button id="myArticlesViewButton" class="secondary" type="button"
-                onclick="toggleMyArticlesView()">最近删除</button>
-        <button id="newDraftFromArticlesButton" type="button"
-                onclick="startNewDraftFromMyArticles()">＋ 新草稿</button>
+      <div class="articleLibraryHeading">
+        <div id="myArticlesSummary" class="myArticlesSummary" hidden></div>
+        <div class="myArticlesActions">
+          <button id="myArticlesViewButton" class="secondary" type="button"
+                  onclick="toggleMyArticlesView()">最近删除</button>
+          <button id="newDraftFromArticlesButton" type="button"
+                  onclick="startNewDraftFromMyArticles()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-plus"/></svg>新草稿</button>
+        </div>
       </div>
-
-      <div id="myArticlesSummary" class="myArticlesSummary" hidden></div>
 
       <div id="myArticlesContinue" class="myArticlesContinue" hidden>
         <button id="myArticlesContinueButton" class="secondary myArticlesContinueButton"
@@ -676,7 +682,8 @@
         </button>
       </div>
 
-      <div id="myArticlesSearch" class="myArticlesSearch">
+      <div id="myArticlesSearch" class="myArticlesSearch collectionSearch">
+        <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-search"/></svg>
         <input id="myArticlesSearchInput" class="smallInput" type="search"
                placeholder="搜索文章标题或来源文件名…"
                aria-label="搜索文章标题或来源文件名"
@@ -704,7 +711,7 @@
                 onclick="setMyArticlesFilter('completed')">已读完</button>
       </div>
 
-      <div id="myArticlesList" class="myArticlesList" role="status"
+      <div id="myArticlesList" class="myArticlesList learningLibraryList" role="status"
            aria-live="polite" data-state="loading">
         <div class="searchEmpty">正在读取文章…</div>
       </div>
@@ -712,23 +719,27 @@
   </div>
 
   <!-- 查询记录 -->
-  <div id="vocabModal" class="modalOverlay" role="dialog" aria-modal="true"
+  <div id="vocabModal" class="modalOverlay learningLibraryDialog" role="dialog" aria-modal="true"
        aria-labelledby="vocabModalTitle"
        onpointerdown="modalBackdropPointerDown(event, 'vocabModal')"
        onpointerup="modalBackdropPointerUp(event, 'vocabModal')"
        onpointercancel="modalBackdropPointerCancel(event, 'vocabModal')">
-    <div class="modalCard learningCollectionModal">
+    <div class="modalCard learningCollectionModal learningLibraryPanel">
       <div class="modalHeader">
         <div>
-          <div id="vocabModalTitle" class="modalTitle">查询记录</div>
-          <div class="modalSub">看看最近查过、或反复查询的词。</div>
+          <h2 id="vocabModalTitle" class="modalTitle"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-history"/></svg>查询记录</h2>
         </div>
-        <button class="iconClose" type="button" aria-label="关闭查询记录" onclick="closeModal('vocabModal')">×</button>
+        <button class="iconClose" type="button" aria-label="关闭查询记录" onclick="closeModal('vocabModal')"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
       </div>
 
       <div id="vocabSummary" class="collectionSummary" aria-live="polite"></div>
 
       <div class="collectionToolbar">
+        <label class="collectionSearch">
+          <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-search"/></svg>
+          <input id="vocabFilterInput" class="smallInput" type="search"
+                 aria-label="搜索查询记录" placeholder="搜索查询记录…" oninput="renderVocabBook()">
+        </label>
         <div class="collectionFilters historyViewFilters" role="group" aria-label="查询记录视图">
           <button type="button" class="collectionFilter isActive" data-history-view="recent"
                   aria-pressed="true" onclick="setVocabSortMode('recent')">最近</button>
@@ -736,11 +747,8 @@
                   aria-pressed="false" onclick="setVocabSortMode('high')">高频</button>
         </div>
 
-        <input id="vocabFilterInput" class="smallInput" type="text"
-               aria-label="搜索查询记录" placeholder="搜索查询记录…" oninput="renderVocabBook()">
-
         <details class="collectionManage" ontoggle="handleContextualPopoverToggle(event)">
-          <summary aria-label="更多查询记录操作">管理</summary>
+          <summary aria-label="更多查询记录操作"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-more"/></svg><span>管理</span></summary>
           <div class="collectionManageMenu">
             <label class="collectionManageLabel" for="vocabSortSelect">排序</label>
             <select id="vocabSortSelect" class="historySortSelect" onchange="renderVocabBook()">
@@ -755,28 +763,32 @@
         </details>
       </div>
 
-      <div id="vocabList" class="vocabList"></div>
+      <div id="vocabList" class="vocabList learningLibraryList"></div>
     </div>
   </div>
 
   <!-- 我的收藏 -->
-  <div id="favoritesModal" class="modalOverlay" role="dialog" aria-modal="true"
+  <div id="favoritesModal" class="modalOverlay learningLibraryDialog" role="dialog" aria-modal="true"
        aria-labelledby="favoritesModalTitle"
        onpointerdown="modalBackdropPointerDown(event, 'favoritesModal')"
        onpointerup="modalBackdropPointerUp(event, 'favoritesModal')"
        onpointercancel="modalBackdropPointerCancel(event, 'favoritesModal')">
-    <div class="modalCard favoritesModalCard learningCollectionModal">
+    <div class="modalCard favoritesModalCard learningCollectionModal learningLibraryPanel">
       <div class="modalHeader">
         <div>
-          <div id="favoritesModalTitle" class="modalTitle">我的收藏</div>
-          <div class="modalSub">值得继续复习的词和词组。</div>
+          <h2 id="favoritesModalTitle" class="modalTitle"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>我的收藏</h2>
         </div>
-        <button class="iconClose" type="button" aria-label="关闭我的收藏" onclick="closeModal('favoritesModal')">×</button>
+        <button class="iconClose" type="button" aria-label="关闭我的收藏" onclick="closeModal('favoritesModal')"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
       </div>
 
       <div id="favoritesSummary" class="collectionSummary" aria-live="polite"></div>
 
       <div class="collectionToolbar">
+        <label class="collectionSearch">
+          <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-search"/></svg>
+          <input id="favoriteFilterInput" class="smallInput" type="search"
+                 aria-label="搜索收藏" placeholder="搜索收藏…" oninput="renderFavorites()">
+        </label>
         <div class="collectionFilters favoriteStateFilters" role="group" aria-label="收藏学习状态">
           <button type="button" class="collectionFilter isActive" data-master-filter="all"
                   aria-pressed="true" onclick="setFavoriteMasterFilter('all')">全部</button>
@@ -786,12 +798,10 @@
                   aria-pressed="false" onclick="setFavoriteMasterFilter('mastered')">已掌握</button>
         </div>
 
-        <input id="favoriteFilterInput" class="smallInput" type="text"
-               aria-label="搜索收藏" placeholder="搜索收藏…" oninput="renderFavorites()">
         <input id="favoriteMasterFilter" type="hidden" value="all">
 
         <details class="collectionManage" ontoggle="handleContextualPopoverToggle(event)">
-          <summary aria-label="更多收藏操作">管理</summary>
+          <summary aria-label="更多收藏操作"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-more"/></svg><span>管理</span></summary>
           <div class="collectionManageMenu">
             <label class="collectionManageLabel" for="favoriteSortSelect">排序</label>
             <select id="favoriteSortSelect" class="historySortSelect" onchange="renderFavorites()">
@@ -805,7 +815,7 @@
         </details>
       </div>
 
-      <div id="favoritesList" class="favoritesList"></div>
+      <div id="favoritesList" class="favoritesList learningLibraryList"></div>
     </div>
   </div>
 
@@ -1535,7 +1545,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=learning-space-v2"></script>
+<script src="js/main.js?v=learning-collections-v1"></script>
 
 </body>
 </html>

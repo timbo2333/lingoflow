@@ -1280,10 +1280,12 @@ test("我的文章显示统一阅读状态和实际百分比", async ({ page }) 
     .toContainText("未开始");
   await expect(reading.locator(".myArticleMeta"))
     .toContainText("阅读中 · 42%");
+  await expect(reading.locator(".myArticleProgress")).toHaveAttribute("value", "42");
   await expect(nearComplete.locator(".myArticleMeta"))
     .toContainText("接近读完 · 88%");
   await expect(completed.locator(".myArticleMeta"))
     .toContainText("已读完 · 97%");
+  await expect(notStarted.locator(".myArticleProgress")).toHaveCount(0);
   await expect(notStarted).toHaveAttribute("data-reading-status", "not-started");
   await expect(reading).toHaveAttribute("data-reading-status", "reading");
   await expect(nearComplete).toHaveAttribute("data-reading-status", "near-complete");
