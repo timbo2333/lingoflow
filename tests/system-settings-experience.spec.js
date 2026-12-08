@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
 });
 
 test.afterEach(async ({ page }) => {
@@ -141,15 +141,32 @@ test("Settings appearance updates its own modal surface in Light and Dark modes"
   await page.click("#homeSettingsButton");
   await page.selectOption("#appearanceMode", "dark");
   await expect(page.locator("body")).toHaveClass(/darkMode/);
-  const darkSurface = await page.locator("#settingsModal .settingsModalCard")
+  const darkSurface = await page.locator("#settingsModal .settingsPrimarySection")
     .evaluate(card => getComputedStyle(card).backgroundColor);
   expect(darkSurface).not.toBe("rgb(255, 255, 255)");
 
   await page.selectOption("#appearanceMode", "light");
   await expect(page.locator("body")).not.toHaveClass(/darkMode/);
-  const lightSurface = await page.locator("#settingsModal .settingsModalCard")
+  const lightSurface = await page.locator("#settingsModal .settingsPrimarySection")
     .evaluate(card => getComputedStyle(card).backgroundColor);
   expect(lightSurface).toBe("rgb(255, 255, 255)");
+});
+
+test("Settings keeps reading, speech and sync separate and follows system appearance live", async ({ page }) => {
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "设置" });
+  await expect(settings.getByRole("region", { name: "阅读与显示" }).locator("#appearanceMode")).toBeVisible();
+  await expect(settings.getByRole("region", { name: "朗读设置" }).locator("#settingsSpeechRate")).toBeVisible();
+  await expect(settings.getByRole("region", { name: "账户与同步" }).locator("#settingsArticleSyncStatus")).toBeVisible();
+  await expect(settings.locator("#progressSyncEnabled")).not.toBeChecked();
+  await expect(settings.getByRole("region", { name: "数据与备份" }).locator("#currentBackupExportButton")).toBeVisible();
+
+  await page.selectOption("#appearanceMode", "system");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("body")).toHaveClass(/darkMode/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("body")).not.toHaveClass(/darkMode/);
+  await expect(settings.locator("#appearanceMode")).toHaveValue("system");
 });
 
 test("Settings disclosure controls stay clear of the scrollbar when collapsed or expanded", async ({ page }) => {

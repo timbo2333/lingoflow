@@ -391,11 +391,11 @@
         : "验证码已发送";
     }
 
-    const accountButton = element("accountButton");
-    if (accountButton) {
-      accountButton.textContent = recoveryActive
-        ? "👤 设置新密码"
-        : authenticated ? "👤 已登录" : "👤 登录 / 注册";
+    const accountLabel = element("homeAccountLabel") || element("accountButton");
+    if (accountLabel) {
+      accountLabel.textContent = recoveryActive
+        ? "设置新密码"
+        : authenticated ? "已登录" : "登录 / 注册";
     }
     const email = element("authUserEmail");
     if (email) email.textContent = authState.user?.email || "已登录";

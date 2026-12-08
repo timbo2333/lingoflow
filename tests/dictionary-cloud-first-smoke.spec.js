@@ -8,7 +8,7 @@ async function openApp(page) {
     localStorage.removeItem("lingoflow_dictionary_cloud_first_smoke");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#dictionarySetupStatus")).not.toHaveAttribute(
     "data-state",
     "checking"

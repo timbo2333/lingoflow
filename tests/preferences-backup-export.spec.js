@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.evaluate(storageKey => localStorage.removeItem(storageKey), STORAGE_KEY);
   await page.addScriptTag({ url: "/js/preferences-backup-schema.js" });
   await page.addScriptTag({ url: "/js/preferences-repository.js" });

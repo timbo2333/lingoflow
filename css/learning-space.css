@@ -1,0 +1,390 @@
+body:not(.readerActive) .page {
+  max-width: 1480px;
+  padding: 0 36px 26px;
+}
+
+.learningHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 72px;
+}
+
+.readerActive .learningHeader { display: none; }
+.learningIconDefinitions { position: absolute; pointer-events: none; }
+
+.learningIcon {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.learningHeader .announcementBell .learningIcon { width: 19px; height: 19px; }
+.learningHeader #accountButton, .learningHeader #homeSettingsButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.learningBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.learningBrand h1 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -.02em;
+}
+
+.learningHeader .topActions {
+  min-height: 0;
+  margin: 0;
+  gap: 14px;
+  flex-wrap: nowrap;
+}
+
+.learningHeader .topActions button {
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.learningHeader .topActions button:hover { background: var(--color-surface-subtle); }
+.learningMenuButton, .learningDrawerClose { display: none; }
+
+#inputPanel.learningWorkspace { width: 100%; }
+
+.learningShell {
+  display: grid;
+  grid-template-columns: 192px minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
+}
+
+.learningSidebarCard, .learningCard, #learningImport .articleInputSurface {
+  border: 0;
+  border-radius: 20px;
+  background: var(--color-surface);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .04), 0 1px 3px rgba(0, 0, 0, .03);
+}
+
+.learningSidebarCard { padding: 16px 12px; }
+.learningNav { display: grid; gap: 6px; }
+
+.learningNav button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  box-shadow: none;
+  font-weight: 500;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.learningNav button[aria-current="page"] {
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+.learningNav button:hover {
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  opacity: 1;
+}
+
+.learningNav button span { margin-inline-start: auto; font-size: 12px; }
+
+.learningIntro { margin: 3px 0 20px; }
+.learningIntro h2 {
+  margin: 0;
+  font-size: clamp(24px, 2.2vw, 32px);
+  line-height: 1.28;
+  letter-spacing: -.025em;
+}
+
+.learningIntro p {
+  margin: 5px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.learningCard, #learningImport .articleInputSurface { padding: 26px; min-width: 0; }
+.learningMain [hidden] { display: none; }
+
+.learningStartCard { padding-block: 30px; }
+.learningCard p { margin: 0; color: var(--color-text-secondary); }
+.learningStartCard p { margin-top: 8px; font-size: 15px; }
+.learningEyebrow { margin-bottom: 10px; color: var(--color-text-secondary); font-size: 13px; font-weight: 650; }
+
+.learningTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+
+.learningContinueCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  min-height: 217px;
+}
+
+.learningContinueCard:has(.learningPreview:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+}
+
+.learningContinueCard .learningTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.learningContinueInfo { display: flex; flex-direction: column; min-width: 0; }
+.learningCardActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 17px; }
+.learningCardActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding-inline: 14px;
+}
+.learningCardActions .learningIcon { width: 16px; height: 16px; }
+.learningCardActions .secondary { border-color: var(--color-border); }
+
+.learningPreview {
+  min-width: 0;
+  align-self: stretch;
+  display: grid;
+  align-items: center;
+  padding: 22px;
+  border-radius: 14px;
+  background: var(--color-surface-subtle);
+}
+
+.learningPreview p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  line-height: 1.65;
+}
+
+.learningProgress {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-top: 19px;
+  margin-top: auto;
+  max-width: 450px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.learningProgress progress {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  border: 0;
+  appearance: none;
+  accent-color: var(--color-text);
+  border-radius: 999px;
+  background: var(--color-border);
+}
+
+.learningProgress progress::-webkit-progress-bar { background: var(--color-border); border-radius: 999px; }
+.learningProgress progress::-webkit-progress-value { background: var(--color-text); border-radius: 999px; }
+.learningProgress progress::-moz-progress-bar { background: var(--color-text); border-radius: 999px; }
+
+.learningHomeDetails {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  margin-top: 18px;
+}
+.learningHomeDetails:has(.learningRecent[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.learningHomeDetails:has(.learningRecent[hidden]) .learningTools:has(.learningFavorites:not([hidden])) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.learningTools { display: grid; gap: 14px; min-width: 0; }
+.learningHomeDetails .learningCard { padding: 17px 20px; }
+
+.learningSectionHeading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+}
+.learningSectionHeading h3 { margin: 0; font-size: 16px; color: var(--color-text); }
+.learningSectionHeading .homeTextButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  color: var(--color-text-secondary);
+}
+.learningSectionHeading .learningIcon { width: 14px; height: 14px; }
+.learningHomeDetails ul { margin: 7px 0 0; padding: 0; list-style: none; }
+.learningHomeDetails li + li { border-top: 1px solid var(--color-border); }
+
+.learningRecentButton {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto 16px;
+  gap: 11px;
+  align-items: center;
+  width: 100%;
+  min-height: 54px;
+  padding: 7px 5px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  box-shadow: none;
+  transition: background-color 160ms ease;
+}
+
+.learningRecentButton:hover { background: var(--color-surface-subtle); opacity: 1; }
+.learningArticleIcon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
+}
+.learningRecentName, .learningFavoriteMeaning { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.learningRecentStatus { color: var(--color-text-secondary); font-size: 12px; white-space: nowrap; }
+.learningRecentButton > .learningIcon { width: 15px; height: 15px; color: var(--color-text-secondary); }
+
+.learningFavoriteRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; padding: 9px 0; }
+.learningFavoriteRow strong { overflow-wrap: anywhere; }
+.learningFavoriteMeaning { color: var(--color-text-secondary); font-size: 13px; align-self: center; text-align: end; }
+.learningLookupCard { margin: 0; }
+.learningLookupCard .searchRow { margin-top: 10px; }
+.learningLookupCard .directSearchButton { min-height: 44px; }
+.learningLookupCard .directSearchResult:empty { display: none; }
+.learningHomeDetails:has(.learningRecent[hidden]) .learningLookupCard .searchRow { max-width: 540px; }
+.learningUtilities { margin-top: 18px; }
+body:not(.readerActive) .appFooter { margin-top: 24px; padding-top: 16px; }
+
+#learningImport .controls { display: flex; width: auto; }
+
+.learningHeader button:focus-visible, .learningShell button:focus-visible,
+.learningShell #inputText:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .learningHomeDetails, .learningHomeDetails:has(.learningRecent[hidden]) .learningTools:has(.learningFavorites:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  body:not(.readerActive) .page { padding: 0 16px 16px; }
+  .learningHeader { gap: 4px; min-height: 58px; }
+  .learningHeader .topActions { gap: 1px; }
+  .learningHeader .topActions button { min-width: 44px; min-height: 44px; padding-inline: 3px; }
+  .learningHeader #favoriteSyncStatusBadge { display: none; }
+  .learningBrand { gap: 4px; }
+  .learningMenuButton, .learningDrawerClose {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: transparent;
+    color: var(--color-text);
+  }
+  .learningDrawerClose { align-self: flex-end; font-size: 22px; }
+  .learningShell { grid-template-columns: minmax(0, 1fr); }
+  .learningSidebar { display: none; }
+  .learningSidebar.modalOverlay { padding: 0; justify-content: flex-start; align-items: stretch; }
+  .learningSidebar.modalOverlay.show { display: flex; }
+  .learningSidebarCard {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: min(280px, 82vw);
+    height: 100%;
+    padding: max(10px, env(safe-area-inset-top)) 18px 18px;
+    overflow-y: auto;
+    border-radius: 0;
+  }
+  .learningSidebar.show .learningSidebarCard { animation: learningDrawerIn 220ms ease-out; }
+  .learningIntro { margin-bottom: 14px; }
+  .learningCard, #learningImport .articleInputSurface { padding: 18px; }
+  .learningContinueCard:has(.learningPreview:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .learningContinueCard { gap: 14px; min-height: 0; }
+  .learningTitle { font-size: 21px; }
+  .learningPreview { padding: 13px 15px; }
+  .learningPreview p { font-size: 15px; -webkit-line-clamp: 2; }
+  .learningProgress { padding-top: 13px; }
+  .learningCardActions { margin-top: 14px; }
+  .learningHomeDetails { margin-top: 14px; gap: 14px; }
+  .learningSectionHeading .homeTextButton { min-height: 44px; }
+  .learningRecentName {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .learningLookupCard .searchRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .learningHeader #accountButton, .learningHeader #homeSettingsButton { gap: 3px; }
+  .learningLookupCard .shortcutHint { display: none; }
+  #learningImport .controls { width: 100%; }
+}
+
+@keyframes learningDrawerIn { from { transform: translateX(-100%); } }
+
+@media (max-width: 360px) {
+  .learningHeader #accountButton, .learningHeader #homeSettingsButton { justify-content: center; }
+  .learningHeader #accountButton span, .learningHeader #homeSettingsButton span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .learningSidebar.show .learningSidebarCard { animation: none; }
+  .learningNav button, .learningRecentButton { transition: none; }
+}

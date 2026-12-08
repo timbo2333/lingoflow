@@ -464,16 +464,17 @@ function previewSpeechSettings(button) {
 function flashSpeechButton(button, success = true) {
   if (!button) return;
 
-  const original = button.dataset.originalLabel || button.textContent.trim();
-  const quietIconOnly = button.classList.contains("quietIconButton");
-  button.dataset.originalLabel = original;
-  button.textContent = quietIconOnly
-    ? (success ? "🔊" : "⚠️")
-    : (success ? "🔊 播放中" : "⚠️ 播放失败");
+  const label = button.querySelector(".speechControlLabel");
+  const original = label?.textContent;
+  if (label) label.textContent = success ? "播放中" : "播放失败";
+  button.classList.toggle("speechFeedbackError", !success);
+  button.setAttribute("aria-busy", String(success));
   button.disabled = true;
 
   setTimeout(() => {
-    button.textContent = button.dataset.originalLabel || original;
+    if (label) label.textContent = original;
+    button.classList.remove("speechFeedbackError");
+    button.removeAttribute("aria-busy");
     button.disabled = false;
   }, success ? 850 : 1300);
 }
@@ -2817,11 +2818,11 @@ function renderVocabBook() {
             <button class="quietIconButton historySpeakButton"
                     onclick="speakHistoryWord('${escapeJs(word)}', this)"
                     aria-label="朗读 ${escapeHtml(word)}" title="朗读 ${escapeHtml(word)}">
-              🔊
+              ${learningIconMarkup("speaker")}
             </button>
             <details class="itemMore historyItemMore"
                      ontoggle="handleContextualPopoverToggle(event)">
-              <summary aria-label="更多关于 ${escapeHtml(word)} 的操作">•••</summary>
+              <summary aria-label="更多关于 ${escapeHtml(word)} 的操作">${learningIconMarkup("more")}</summary>
               <div class="itemMoreMenu">
                 <button class="removeTiny" onclick="removeVocabWord('${escapeJs(word)}')">删除记录</button>
               </div>
@@ -2995,6 +2996,10 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
+function learningIconMarkup(name) {
+  return `<svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-${name}"/></svg>`;
+}
+
 function escapeJs(text) {
   return String(text ?? "")
     .replace(/\\/g, "\\\\")
@@ -3080,6 +3085,7 @@ function getFavoriteOrigin(source) {
 function refreshFavoriteUi() {
   updateVocabBadges();
   updateFavoriteButton();
+  renderHomeRecentFavorites();
 }
 
 function getFavoriteStorageBytes() {
@@ -3097,7 +3103,7 @@ function updateFavoriteButton() {
   if (!btn) return;
 
   if (!currentLookupState.word) {
-    btn.textContent = "☆ 收藏";
+    btn.innerHTML = learningIconMarkup("bookmark") + "收藏";
     btn.classList.remove("favoriteCardActive");
     btn.setAttribute("aria-pressed", "false");
     btn.setAttribute("aria-label", "收藏当前单词");
@@ -3298,8 +3304,8 @@ function renderFavorites() {
         <div class="favoriteTop">
           <div class="favoritePrimary">
             <div class="favoriteIdentityRow">
+              <div class="favoriteWord" lang="en">${escapeHtml(item.displayText || item.text || "")}</div>
               <span class="favoriteTypeBadge ${favoriteType}">${favoriteType === "phrase" ? "词组" : "单词"}</span>
-              <div class="favoriteWord">${escapeHtml(item.displayText || item.text || "")}</div>
               ${item.phonetic ? `<span class="favoritePhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
             </div>
             <div class="favoriteMeaning">
@@ -3315,7 +3321,7 @@ function renderFavorites() {
                     onclick="event.stopPropagation(); speakFavoriteWord('${escapeJs(item.displayText || item.text || "")}', this)"
                     aria-label="朗读 ${escapeHtml(item.displayText || item.text || "")}"
                     title="朗读 ${escapeHtml(item.displayText || item.text || "")}">
-              🔊
+              ${learningIconMarkup("speaker")}
             </button>
 
             <button class="secondary compactButton favoriteCancelEditButton"
@@ -3325,7 +3331,7 @@ function renderFavorites() {
 
             <details class="itemMore favoriteMore"
                      ontoggle="handleContextualPopoverToggle(event)">
-              <summary aria-label="更多关于 ${escapeHtml(item.displayText || item.text || "")} 的操作">•••</summary>
+              <summary aria-label="更多关于 ${escapeHtml(item.displayText || item.text || "")} 的操作">${learningIconMarkup("more")}</summary>
               <div class="itemMoreMenu">
                 <button class="secondary compactButton editFavoriteButton"
                         onclick="editFavorite('${escapeJs(favoriteId)}', this)">
@@ -3341,6 +3347,13 @@ function renderFavorites() {
         </div>
 
         <div class="favoritePreviewArea">
+          ${sentence ? `
+            <div class="favoriteContextLine">
+              <span>原文语境</span>
+              <q lang="en">${escapeHtml(sentence)}</q>
+            </div>
+          ` : ""}
+
           ${note ? `
             <div class="favoritePreviewBlock favoriteNotePreview">
               <div class="favoritePreviewLabel">备注</div>
@@ -3351,13 +3364,6 @@ function renderFavorites() {
           ${(item.tags || []).length ? `
             <div class="favoriteTagRow">
               ${(item.tags || []).map(tag => `<span class="tagBadge">#${escapeHtml(tag)}</span>`).join("")}
-            </div>
-          ` : ""}
-
-          ${sentence ? `
-            <div class="favoriteContextLine">
-              <span>上下文</span>
-              <q>${escapeHtml(sentence)}</q>
             </div>
           ` : ""}
 
@@ -4817,14 +4823,6 @@ function dismissBackupReminder() {
 document.addEventListener("keydown", event => {
   const cmd = event.ctrlKey || event.metaKey;
 
-  if (cmd && event.key.toLowerCase() === "k") {
-    if (getTopOpenModal()) return;
-    event.preventDefault();
-    const input = document.getElementById("directSearchInput");
-    input?.focus();
-    input?.select();
-  }
-
   if (cmd && event.key.toLowerCase() === "f") {
     const readerShown = document.getElementById("readerLayout")?.classList.contains("show");
     if (readerShown) {
@@ -5046,7 +5044,7 @@ function renderDictionaryPrepareAction(container, reason = "") {
   button.type = "button";
   button.className = "secondary dictionaryActionButton";
   button.textContent = "查看完整离线词典";
-  button.addEventListener("click", () => openSettings());
+  button.addEventListener("click", () => openSettings("offline"));
   container.appendChild(button);
 }
 
@@ -5072,7 +5070,7 @@ function createDictionaryActionButton({
 function setDictionaryFavoriteAction(button, word, result) {
   if (!button) return;
   const active = isFavorite(word, result);
-  button.textContent = active ? "★ 已收藏" : "☆ 收藏";
+  button.innerHTML = active ? learningIconMarkup("check") + "已收藏" : learningIconMarkup("bookmark") + "收藏";
   button.setAttribute("aria-pressed", String(active));
   button.setAttribute(
     "aria-label",
@@ -5103,11 +5101,12 @@ function createDirectSearchCard(word, status = "loading") {
   phonetic.className = "searchResultPhonetic dictionaryPhonetic";
 
   const pronunciation = createDictionaryActionButton({
-    label: "🔊",
+    label: "",
     ariaLabel: `朗读 ${word}`,
     className: "dictionaryPronunciationButton",
     onClick: () => speakWord(word)
   });
+  pronunciation.innerHTML = learningIconMarkup("speaker");
 
   const pos = document.createElement("span");
   pos.className = "searchResultPos dictionaryPos";
@@ -5694,6 +5693,9 @@ function finishModalClose(id, options = {}) {
   if (wasOpen) cancelReadingInput();
   const focusState = modalFocusState.get(id);
   modal.classList.remove("show");
+  if (id === "learningSidebar" && wasOpen) {
+    document.getElementById("learningMenuButton").setAttribute("aria-expanded", "false");
+  }
   modal.setAttribute("aria-hidden", "true");
   modalFocusState.delete(id);
   const stackIndex = modalOpenStack.lastIndexOf(id);
@@ -5869,15 +5871,17 @@ function formatBytes(bytes) {
 async function openSettings(section = "") {
   applyReadingPreferences();
   loadVoices();
-  if (section === "compatibility") {
-    const disclosure = document.getElementById("settingsCompatibilityDisclosure");
-    if (disclosure) disclosure.open = true;
-  }
+  const disclosureId = section === "compatibility" ? "settingsCompatibilityDisclosure"
+    : section === "offline" ? "settingsAdvancedDisclosure" : "";
+  const disclosure = disclosureId && document.getElementById(disclosureId);
+  if (disclosure) disclosure.open = true;
   openModal("settingsModal", {
-    initialFocus: section === "compatibility"
-      ? "#settingsCompatibilityDisclosure > summary"
-      : "#readerFontSize"
+    initialFocus: disclosure ? `#${disclosureId} > summary` : "#readerFontSize"
   });
+  if (section === "offline" && disclosure) {
+    const body = disclosure.closest(".modalBody");
+    if (body) body.scrollTop += disclosure.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+  }
   updateSettingsAccountSummary();
   window.LingoFlowProgressSettings?.refresh();
   void window.LingoFlowProgressTrialUI?.refresh();
@@ -7004,23 +7008,80 @@ function getContinueReadingArticle(articles) {
     || null;
 }
 
+function renderHomeRecentReading(articles) {
+  const section = document.getElementById("homeRecentReading");
+  const list = document.getElementById("homeRecentList");
+  const template = document.getElementById("homeRecentRow");
+  const recent = articles.filter(article => !article.deletedAt && (
+    article.reading?.updatedAt || article.lastReadAt > article.createdAt
+  )).slice(0, 4);
+
+  list.replaceChildren(...recent.map(article => {
+    const entry = template.content.firstElementChild.cloneNode(true);
+    const button = entry.querySelector("button");
+    entry.querySelector(".learningRecentName").textContent = article.title || "未命名文章";
+    entry.querySelector(".learningRecentStatus").textContent = getArticleReadingLabel(article);
+    button.addEventListener("click", () => void openSavedArticle(article.id));
+    return entry;
+  }));
+  section.hidden = !recent.length;
+}
+
+function renderHomeRecentFavorites() {
+  const section = document.getElementById("homeRecentFavorites");
+  const list = document.getElementById("homeFavoriteList");
+  if (!section || !list) return;
+  const favorites = getFavoriteRepository()?.list().filter(favorite => favorite.type === "word").slice(0, 3) || [];
+  list.replaceChildren(...favorites.map(favorite => {
+    const entry = document.createElement("li");
+    const word = document.createElement("strong");
+    const meaning = document.createElement("span");
+    entry.className = "learningFavoriteRow";
+    word.textContent = favorite.displayText || favorite.text;
+    meaning.className = "learningFavoriteMeaning";
+    meaning.textContent = favorite.meaning || "";
+    entry.append(word, meaning);
+    return entry;
+  }));
+  section.hidden = !favorites.length;
+}
+
+function getHomeArticleExcerpt(content, title) {
+  const text = String(content || "").trimStart();
+  const firstBreak = text.indexOf("\n");
+  const body = firstBreak > 0 && text.slice(0, firstBreak).trim() === title
+    ? text.slice(firstBreak + 1).trimStart()
+    : text;
+  const excerpt = body.slice(0, 310).replace(/\s+/g, " ").trimEnd();
+  return body.length > 310 ? excerpt + "…" : excerpt;
+}
+
+let homeReadingRenderVersion = 0;
 async function refreshHomeContinueReading(articles = null) {
   const container = document.getElementById("homeContinueReading");
+  const start = document.getElementById("learningStartCard");
+  const progress = document.getElementById("homeContinueProgress");
   const button = document.getElementById("homeContinueButton");
   const titleElement = document.getElementById("homeContinueTitle");
   const metaElement = document.getElementById("homeContinueMeta");
-  if (!container || !button || !titleElement || !metaElement) return false;
+  const preview = document.getElementById("homeContinuePreview");
+  const excerptElement = document.getElementById("homeContinueExcerpt");
+  if (!container || !start || !progress || !button || !titleElement || !metaElement) return false;
 
+  const renderVersion = ++homeReadingRenderVersion;
   try {
     const library = window.LingoFlowArticleLibrary;
     if (!library) throw new Error("article_library_unavailable");
     const availableArticles = Array.isArray(articles)
       ? articles
       : await library.listArticles();
+    if (renderVersion !== homeReadingRenderVersion) return false;
+    renderHomeRecentReading(availableArticles);
     const article = getContinueReadingArticle(availableArticles);
 
     if (!article) {
       container.hidden = true;
+      start.hidden = false;
       button.disabled = false;
       delete button.dataset.articleId;
       button.removeAttribute("aria-label");
@@ -7032,14 +7093,21 @@ async function refreshHomeContinueReading(articles = null) {
     const title = article.title || "未命名文章";
     const status = getArticleReadingStatus(article);
     container.hidden = false;
+    start.hidden = true;
     button.disabled = false;
     button.dataset.articleId = article.id;
     button.setAttribute("aria-label", `继续阅读文章：${title}，已阅读 ${status.percent}%`);
     titleElement.textContent = title;
     metaElement.textContent = `已阅读 ${status.percent}%`;
+    progress.value = status.percent;
+    excerptElement.textContent = getHomeArticleExcerpt(article.content, title);
+    preview.hidden = !excerptElement.textContent;
     return true;
   } catch (_) {
+    if (renderVersion !== homeReadingRenderVersion) return false;
+    renderHomeRecentReading([]);
     container.hidden = true;
+    start.hidden = false;
     delete button.dataset.articleId;
     return false;
   }
@@ -7149,10 +7217,10 @@ function getAppNavigationState(state = history.state) {
     return null;
   }
 
-  if (navigation.view === "home") {
+  if (navigation.view === "home" || navigation.view === "import") {
     return {
       version: APP_NAVIGATION_HISTORY_VERSION,
-      view: "home",
+      view: navigation.view,
       depth: navigation.depth
     };
   }
@@ -7183,7 +7251,8 @@ function getAppNavigationState(state = history.state) {
       depth: navigation.depth,
       libraryView: navigation.libraryView,
       libraryDepth: expectedLibraryDepth,
-      sessionId: navigation.sessionId
+      sessionId: navigation.sessionId,
+      ...(navigation.workspaceView === "import" ? { workspaceView: "import" } : {})
     };
   }
 
@@ -7259,7 +7328,8 @@ function pushMyArticlesHistoryState(view) {
     depth: (currentNavigation?.depth || 0) + 1,
     libraryView: view,
     libraryDepth,
-    sessionId: myArticlesHistorySessionId
+    sessionId: myArticlesHistorySessionId,
+    ...(document.getElementById("inputPanel").dataset.view === "import" ? { workspaceView: "import" } : {})
   };
 
   pushAppNavigationState(navigation);
@@ -7337,6 +7407,9 @@ function closeTransientNavigationUI() {
   closeWordCard();
   hidePhraseSelectionToolbar(true);
   hideSearchSuggestions();
+  if (document.getElementById("learningSidebar")?.classList.contains("show")) {
+    closeModal("learningSidebar", { restoreFocus: false });
+  }
   TRANSIENT_NAVIGATION_MODAL_IDS.forEach(id => {
     finishModalClose(id, { restoreFocus: false });
   });
@@ -7353,7 +7426,66 @@ function isReaderViewActive() {
     document.getElementById("readerLayout")?.classList.contains("show");
 }
 
-async function restoreHomeView() {
+function showLearningView(view) {
+  const panel = document.getElementById("inputPanel");
+  panel.dataset.view = view;
+  document.getElementById("learningHome").hidden = view !== "home";
+  document.getElementById("learningImport").hidden = view !== "import";
+  document.getElementById("learningImportTitle").textContent = articleDraftMode === "editing" ? "编辑文章" : "导入文章";
+  if (view === "home") renderHomeRecentFavorites();
+  document.querySelectorAll(".learningNav [data-learning-view]").forEach(button => {
+    if (button.dataset.learningView === view) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+}
+
+async function openLearningView(view, { focus = true } = {}) {
+  if (articleSavePromise) return false;
+  if (view === "import" && !isReaderViewActive() && document.getElementById("inputPanel").dataset.view !== "import" &&
+      (articleDraftMode === "active" || articleDraftMode === "editing" && !hasUnsavedArticleDraft())) {
+    await startNewArticleDraft();
+  } else {
+    pushLearningHistoryState(view);
+    await restoreHomeView(view);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  if (focus) document.getElementById(view === "import" ? "learningImportTitle" : "learningHome").focus();
+  return true;
+}
+
+function initializeLearningSpace() {
+  const sidebar = document.getElementById("learningSidebar");
+  const menu = document.getElementById("learningMenuButton");
+  const mobile = matchMedia("(max-width: 720px)");
+  function updateDrawerMode() {
+    if (sidebar.classList.contains("show")) closeModal(sidebar.id, { restoreFocus: false });
+    sidebar.classList.toggle("modalOverlay", mobile.matches);
+    if (!mobile.matches) ["aria-hidden", "aria-modal", "role", "tabindex"].forEach(name => sidebar.removeAttribute(name));
+  }
+  updateDrawerMode();
+  mobile.addEventListener("change", updateDrawerMode);
+  menu.addEventListener("click", () => {
+    if (!mobile.matches) return;
+    menu.setAttribute("aria-expanded", "true");
+    openModal(sidebar.id, { trigger: menu });
+  });
+  sidebar.querySelector("nav").addEventListener("click", event => {
+    if (!sidebar.classList.contains("show") || !event.target.closest("button")) return;
+    closeModal(sidebar.id, { restoreFocus: false });
+    menu.focus({ preventScroll: true });
+  }, true);
+  document.getElementById("inputPanel").addEventListener("click", event => {
+    const link = event.target.closest("[data-learning-view], [data-learning-example]");
+    if (!link) return;
+    void (async () => {
+      if (link.hasAttribute("data-learning-example")) {
+        if (await openLearningView("import") && !document.getElementById("inputText").value.trim()) insertArticleExample();
+      } else await openLearningView(link.dataset.learningView);
+    })();
+  });
+}
+
+async function restoreHomeView(view = "home") {
   myArticlesHistoryNavigationPending = false;
   if (document.getElementById("myArticlesModal")?.classList.contains("show")) {
     hideMyArticlesModalUI();
@@ -7361,24 +7493,27 @@ async function restoreHomeView() {
   closeTransientNavigationUI();
 
   if (isReaderViewActive()) {
-    await editArticle();
+    await editArticle(view);
     return true;
   }
 
   document.getElementById("inputPanel").style.display = "block";
+  showLearningView(view);
   setReaderShellActive(false);
   void refreshHomeContinueReading();
   return true;
 }
 
 async function restoreViewFromHistory(navigation, options = {}) {
-  if (!navigation || navigation.view === "home") {
-    return restoreHomeView();
+  if (!navigation || navigation.view === "home" || navigation.view === "import") {
+    return restoreHomeView(navigation?.view);
   }
 
   if (navigation.view === "article-library") {
     closeTransientNavigationUI();
-    if (isReaderViewActive()) await editArticle();
+    const view = navigation.workspaceView || "home";
+    if (isReaderViewActive()) await editArticle(view);
+    else showLearningView(view);
     const marker = getMyArticlesHistoryMarker({
       [APP_NAVIGATION_HISTORY_KEY]: navigation
     });
@@ -7504,13 +7639,11 @@ function pushReaderHistoryState(articleId) {
   });
 }
 
-function pushHomeHistoryState() {
+function pushLearningHistoryState(view) {
   const currentNavigation = getAppNavigationState();
-  if (currentNavigation?.view === "home") return currentNavigation;
+  if (currentNavigation?.view === view) return currentNavigation;
 
-  return pushAppNavigationState(
-    createHomeNavigationState((currentNavigation?.depth || 0) + 1)
-  );
+  return pushAppNavigationState({ ...createHomeNavigationState((currentNavigation?.depth || 0) + 1), view });
 }
 
 async function returnFromReader() {
@@ -7637,7 +7770,7 @@ function confirmReplacingUnsavedDraft() {
 
 function updateMyArticlesViewUI() {
   const deletedView = myArticlesView === "deleted";
-  const title = document.getElementById("myArticlesTitle");
+  const title = document.getElementById("myArticlesViewTitle");
   const subtitle = document.getElementById("myArticlesSubtitle");
   const viewButton = document.getElementById("myArticlesViewButton");
   const newDraftButton = document.getElementById("newDraftFromArticlesButton");
@@ -7646,7 +7779,7 @@ function updateMyArticlesViewUI() {
   if (subtitle) {
     subtitle.textContent = deletedView
       ? "这里保留已删除的文章，可以随时恢复。"
-      : "继续上次阅读，或从列表中选择一篇文章。";
+      : "按最近阅读排序";
   }
   if (viewButton) viewButton.textContent = deletedView ? "← 我的文章" : "最近删除";
   if (newDraftButton) newDraftButton.hidden = deletedView;
@@ -7813,6 +7946,10 @@ function createMyArticleListItem(article, options = {}) {
   const main = document.createElement("div");
   main.className = "myArticleMain";
 
+  const icon = document.createElement("span");
+  icon.className = "learningArticleIcon";
+  icon.innerHTML = learningIconMarkup("article");
+
   const summary = document.createElement("div");
   summary.className = "myArticleSummary";
 
@@ -7826,12 +7963,29 @@ function createMyArticleListItem(article, options = {}) {
   readingMeta.className = "myArticleReadingMeta";
   readingMeta.textContent = deletedView
     ? `删除于：${formatLearningDate(article.deletedAt)}`
-    : `${getArticleReadingLabel(article)} · 最近阅读：${formatLearningDate(article.lastReadAt)}`;
+    : getArticleReadingLabel(article);
   const sourceMeta = document.createElement("span");
   sourceMeta.className = "myArticleSourceMeta";
   sourceMeta.textContent = getArticleSourceLabel(article);
-  meta.append(readingMeta, sourceMeta);
-  summary.append(title, meta);
+  sourceMeta.title = sourceMeta.textContent;
+  if (!deletedView && readingStatus.key !== "not-started") {
+    const meter = document.createElement("progress");
+    meter.className = "myArticleProgress";
+    meter.max = 100;
+    meter.value = readingStatus.percent;
+    meter.setAttribute("aria-hidden", "true");
+    readingMeta.append(meter);
+  }
+  meta.append(readingMeta);
+  if (!deletedView) {
+    const lastRead = document.createElement("span");
+    lastRead.textContent = `最近阅读：${formatLearningDate(article.lastReadAt)}`;
+    meta.append(lastRead);
+  }
+  meta.append(sourceMeta);
+  const overview = document.createElement("div");
+  overview.append(title, meta);
+  summary.append(icon, overview);
 
   if (deletedView) {
     main.append(summary);
@@ -7930,10 +8084,11 @@ function createMyArticleListItem(article, options = {}) {
   });
 
   const more = document.createElement("details");
-  more.className = "myArticleMore";
+  more.className = "myArticleMore itemMore";
+  more.addEventListener("toggle", handleContextualPopoverToggle);
 
   const moreSummary = document.createElement("summary");
-  moreSummary.textContent = "•••";
+  moreSummary.innerHTML = learningIconMarkup("more");
   moreSummary.setAttribute("aria-label", `更多文章操作：${article.title || "未命名文章"}`);
 
   const moreMenu = document.createElement("div");
@@ -7989,7 +8144,7 @@ async function renderMyArticles() {
       setMyArticlesMessage(
         deletedView
           ? "最近删除中没有文章。"
-          : "还没有保存的文章。回到首页粘贴一篇英文文章开始阅读。",
+          : "还没有保存的文章。导入一篇英文文章开始阅读。",
         "empty"
       );
       return;
@@ -8384,7 +8539,7 @@ function generateArticle() {
   return savePromise;
 }
 
-async function editArticle() {
+async function editArticle(view = "import") {
   cancelReadingInput();
   cancelCloudResumeRestore();
   await flushReadingProgress();
@@ -8402,6 +8557,7 @@ async function editArticle() {
   }
 
   document.getElementById("inputPanel").style.display = "block";
+  showLearningView(view);
   setReaderShellActive(false);
   void refreshHomeContinueReading();
 
@@ -8432,11 +8588,12 @@ async function startNewArticleDraft(source = { sourceType: "paste" }, options = 
   document.getElementById("inputText").value = "";
   updateStartReadingButtonState();
   document.getElementById("inputPanel").style.display = "block";
+  showLearningView("import");
   setReaderShellActive(false);
   updateReadingProgress();
   void refreshHomeContinueReading();
 
-  if (options.updateHistory !== false) pushHomeHistoryState();
+  if (options.updateHistory !== false) pushLearningHistoryState("import");
 
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -8486,6 +8643,7 @@ async function initializeAfterWorkspaceRecovery() {
     return;
   }
   initializeModalSystem();
+  initializeLearningSpace();
   window.LingoFlowAnnouncements?.initialize();
   updateLegacyImportModePresentation();
   window.addEventListener("lingoflow:auth-state", updateSettingsAccountSummary);
@@ -8496,6 +8654,7 @@ async function initializeAfterWorkspaceRecovery() {
   initializeArticleSync();
   initializeDictionaryOnStartup();
   updateVocabBadges();
+  renderHomeRecentFavorites();
   applyReadingPreferences();
   initializeSpeechPreferences();
   setupTextDropZone();
@@ -8519,9 +8678,7 @@ document.addEventListener("keydown", function(event) {
     event.preventDefault();
     const search = document.getElementById("directSearchInput");
     void (async () => {
-      if (document.getElementById("inputPanel").style.display === "none") {
-        await returnFromReader();
-      }
+      if (!await openLearningView("home", { focus: false })) return;
       search.focus();
       search.select();
       search.scrollIntoView({ behavior: "smooth", block: "center" });

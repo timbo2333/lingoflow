@@ -34,7 +34,7 @@ async function openKernel(page) {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.addScriptTag({ url: "/js/fake-sync-service.js" });
   await page.evaluate(async owner => {
     await window.LingoFlowSyncFavoriteService.bindWorkspace(owner);

@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { openArticleImport } = require("./learning-space-support");
 
 const projectErrors = new WeakMap();
 
@@ -28,6 +29,7 @@ test.afterEach(async ({ page }) => {
 async function startReading(page, title = "A calm reader shell", repeatCount = 18) {
   const article = `${title}\n\nPeople develop useful reading habits through patient daily practice. ` +
     "A clear page helps readers stay focused on meaning instead of controls. ".repeat(repeatCount);
+  await openArticleImport(page);
   await page.locator("#inputText").fill(article);
   await page.getByRole("button", { name: "开始阅读", exact: true }).click();
   await expect(page.locator("#readerLayout")).toHaveClass(/show/);
@@ -66,7 +68,7 @@ test("移动端 Home 不显示空 Reader，进入阅读后显示标题与紧凑�
   await startReading(page, "Mobile reading title");
   await expect(page.locator("body")).toHaveClass(/readerActive/);
   await expect(page.locator("#readerArticleTitle")).toHaveText("Mobile reading title");
-  await expect(page.locator(".page > h1")).toBeHidden();
+  await expect(page.locator(".learningBrand h1")).toBeHidden();
 
   const readerState = await page.evaluate(() => {
     const toolbar = document.getElementById("readingToolbar").getBoundingClientRect();
@@ -337,6 +339,7 @@ test("Direct Search 与正文查词不会污染 Reader 标题，新正文会更�
   await page.getByRole("button", { name: "查询", exact: true }).click();
   await expect(page.locator("#directSearchResult")).toContainText("测试释义：read");
 
+  await openArticleImport(page);
   const firstTitle = "Generative AI and the Evolution of the Modern Workplace";
   await page.locator("#inputText").fill(
     `${firstTitle}\n\nModern developer teams improve products through careful review. `.repeat(28)

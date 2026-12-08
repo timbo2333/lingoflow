@@ -9,7 +9,7 @@ const READING_PREFS_KEY = "EnglishReaderV052ReadingPrefs";
 const projectErrors = new WeakMap();
 
 async function waitForAppReady(page) {
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#dictionarySetupStatus")).not.toHaveAttribute(
     "data-state",
     "checking"
@@ -100,7 +100,7 @@ test("Favorite UI 使用稳定 ID 创建和查询 word / phrase，并忽略旧�
     legacyValue: legacyRaw
   });
   await page.reload();
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#dictionarySetupStatus")).not.toHaveAttribute(
     "data-state",
     "checking"

@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.addScriptTag({ url: "/js/favorite-learning-backup-schema.js" });
   await page.addScriptTag({ url: "/js/favorite-learning-backup-export.js" });
   expect(await page.evaluate(() => (

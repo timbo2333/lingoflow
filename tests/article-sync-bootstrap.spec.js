@@ -85,7 +85,7 @@ async function openSharedDevice(browser, server, owner) {
   ));
   await page.exposeFunction("__a41SharedPush", mutation => server.push(mutation));
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.evaluate(currentOwner => {
     window.__a41SharedOwner = currentOwner;
     window.__a41SharedCloud = {
@@ -111,7 +111,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.evaluate(() => {
     const timestamp = index => `2026-09-21T00:${String(index).padStart(2, "0")}:00.000Z`;
 

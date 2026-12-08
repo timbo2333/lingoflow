@@ -37,7 +37,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   expect(await page.evaluate(() => typeof window.LingoFlowFavoriteRepository)).toBe("object");
 });
 
@@ -515,7 +515,7 @@ test("新 Favorite 在页面重新加载后仍可从 localStorage 读取", async
   ));
 
   await page.reload();
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   expect(await page.evaluate(() => typeof window.LingoFlowFavoriteRepository)).toBe("object");
 
   const restored = await page.evaluate(id => (

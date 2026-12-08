@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.removeItem("lingoflow_article_sync_runtime_dev");
   });
   await page.goto("/");
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await page.evaluate(() => {
     window.__createA51Harness = async ({
       localDeleted = false,

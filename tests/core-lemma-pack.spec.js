@@ -40,7 +40,7 @@ async function clearRetiredSmokeFlag(page) {
 }
 
 async function waitForApp(page) {
-  await expect(page.locator("#inputText")).toBeVisible();
+  await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#dictionarySetupStatus")).not.toHaveAttribute(
     "data-state",
     "checking"
