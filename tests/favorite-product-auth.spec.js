@@ -911,7 +911,9 @@ test("匿名设备只有 Article 时，首次登录必须确认归属", async ({
   await expect(page.locator("#workspaceActivationMessage"))
     .toContainText("5 篇本地文章");
   await expect(page.locator("#workspaceActivationMessage"))
-    .toContainText("文章会在 Workspace 确认后通过独立 Article Sync 安全同步");
+    .toContainText("文章会在 Workspace 确认后安全同步");
+  await expect(page.locator("#workspaceActivationMessage"))
+    .toContainText("阅读进度云同步默认关闭");
   await expect(page.locator("#workspaceActivateButton")).toHaveText("确认关联");
   const before = await page.evaluate(async () => ({
     state: window.LingoFlowFavoriteAppSync.getState(),

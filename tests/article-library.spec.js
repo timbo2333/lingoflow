@@ -70,23 +70,23 @@ async function startNewDraftFromReader(page) {
   await menu.getByRole("button", { name: /新草稿/ }).click();
 }
 
-test("V0.8 发布信息在主要用户入口保持一致", async ({ page }) => {
+test("V0.9 发布信息在主要用户入口保持一致", async ({ page }) => {
   await expect(page).toHaveTitle("LingoFlow");
-  await expect(page.locator(".versionBadge")).toHaveText("V0.8 · 正式版");
+  await expect(page.locator(".versionBadge")).toHaveText("V0.9 · 正式版");
 
   await page.locator('button[onclick="openSettings()"]:visible').first().click();
   const versionSetting = page.locator(".settingItem").filter({
     has: page.locator(".settingLabel", { hasText: "当前版本" })
   });
-  await expect(versionSetting.locator(".settingValue")).toHaveText("V0.8");
+  await expect(versionSetting.locator(".settingValue")).toHaveText("V0.9");
   await page.locator("#settingsModal .iconClose").click();
 
   await page.locator('button[onclick="openHelp()"]:visible').first().click();
-  await expect(page.locator("#helpModal .modalSub")).toHaveText("LingoFlow V0.8");
+  await expect(page.locator("#helpModal .modalSub")).toHaveText("LingoFlow V0.9");
   await page.locator("#helpModal .iconClose").click();
 
   await page.locator('button[onclick="openChangelog()"]:visible').first().click();
-  await expect(page.locator("#changelogModal .changeVersionTitle").first()).toHaveText("V0.8");
+  await expect(page.locator("#changelogModal .changeVersionTitle").first()).toHaveText("V0.9");
 });
 
 async function openMyArticles(page) {
