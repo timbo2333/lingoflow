@@ -7531,7 +7531,7 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=review-v1").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=source-v1").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       openArticle: openFeaturedArticle,
@@ -8789,7 +8789,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=review-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=source-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();

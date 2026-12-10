@@ -13,7 +13,7 @@
 
 每篇文章都要有正文及至少一句已审核的配套内容。用同一编辑稿核对英文原句、中文提示、出处和许可。直接交付 JSON 文件即可，简介、署名和版权说明一并写入字段。
 
-内容获准公开发布后，将审核过的 `catalog.json` 纳入 `data/featured/catalog.json`，并将交付句集的 `sentences` 数组合并至 `data/lingotype/sentences.json`，保留现有内置例句。直接使用交付文件的字段和 ID。目录示例与本地演示素材仅供说明。
+内容获准纳入发布范围后，将审核过的 `catalog.json` 纳入 `data/featured/catalog.json`，并将交付句集的 `sentences` 数组合并至 `data/lingotype/sentences.json`，保留现有内置例句。Batch 001 已纳入 V0.9.1 发布候选。完整学习资产与来源记录分别归档于 `data/featured/batch-001/` 和 `docs/content-lab/batch-001/`。目录示例与本地演示素材仅供说明。
 
 ## 候选内容本地审核
 
@@ -25,7 +25,7 @@ node scripts/preview-content-batch.cjs ../LingoType/ContentLab/Batch001
 
 审核服务仅监听 `127.0.0.1:4182`，读取 Content Lab 的原始文件，将配套句集与内置例句在内存中合并。访客可浏览、阅读和练习，个人副本、查词记录及收藏保存在此预览地址对应的本地存储。审核预览关闭云服务配置。可从设置安装现有离线词典进行查词。
 
-完整学习资产、来源版权和质量审核记录仍在交付目录。本地审核服务还可通过 `/__content-review/learning-assets.json`、`/__content-review/sources-and-rights.txt` 和 `/__content-review/quality-review.txt` 读取原文件。正式精选目录继续等待发布批准。
+完整学习资产、来源版权和质量审核记录仍在交付目录。本地审核服务还可通过 `/__content-review/learning-assets.json`、`/__content-review/sources-and-rights.txt` 和 `/__content-review/quality-review.txt` 读取原文件。预览时，同一文章用送审句集替换正式题库中的对应句集。
 
 ## 文章 JSON
 
@@ -64,6 +64,8 @@ node scripts/preview-content-batch.cjs ../LingoType/ContentLab/Batch001
 | `level`、`minutes` | 难度为 `A1` 至 `C2` 之一，阅读时间为 1–120 的整数分钟。 |
 | `content` | 首批文章必填，运行时也支持只有练习的条目。传 1–200,000 字符的纯文本，用 `\n\n` 分段，保持段落顺序。 |
 | `source.attribution`、`source.rights` | 必填的署名与版权或许可说明，各 1–240 字符。 |
+| `source.note` | 可选的来源说明，1–500 字符。如文章使用虚构场景或转述研究，可在此注明。 |
+| `source.references` | 可选的公开参考来源。最多 12 条，每条含 `title`（1–180 字符）与 `url`（不含账号信息的 HTTPS 地址，最多 512 字符）。 |
 
 以上字符限制按 JavaScript 字符串长度计。无效记录、重复 ID 或未知格式版本会使本次目录校验失败，页面提供重试。标题搜索支持中英文，可与主题和难度同时使用。
 

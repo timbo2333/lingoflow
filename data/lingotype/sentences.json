@@ -1,164 +1,937 @@
-[
-  {
-    "id": "sent_0001",
-    "english": "The policy has sparked widespread controversy.",
-    "chinese": "这项政策引发了广泛争议。",
-    "level": "B2",
-    "topic": "society",
-    "keywords": ["spark", "widespread", "controversy"],
-    "chunks": ["spark controversy"]
-  },
-  {
-    "id": "sent_0002",
-    "english": "She managed to keep calm under pressure.",
-    "chinese": "她设法在压力下保持冷静。",
-    "level": "B1",
-    "topic": "work",
-    "keywords": ["manage", "calm", "pressure"],
-    "chunks": ["keep calm", "under pressure"]
-  },
-  {
-    "id": "sent_0003",
-    "english": "The evidence points to a different conclusion.",
-    "chinese": "这些证据指向一个不同的结论。",
-    "level": "B2",
-    "topic": "research",
-    "keywords": ["evidence", "point", "conclusion"],
-    "chunks": ["point to a conclusion"]
-  },
-  {
-    "id": "sent_0004",
-    "english": "We need to take the long-term impact into account.",
-    "chinese": "我们需要考虑长期影响。",
-    "level": "B2",
-    "topic": "work",
-    "keywords": ["long-term", "impact", "account"],
-    "chunks": ["take into account", "long-term impact"]
-  },
-  {
-    "id": "sent_0005",
-    "english": "His remarks raised an important question.",
-    "chinese": "他的言论提出了一个重要问题。",
-    "level": "B1",
-    "topic": "communication",
-    "keywords": ["remark", "raise", "question"],
-    "chunks": ["raise a question"]
-  },
-  {
-    "id": "sent_0006",
-    "english": "The company is struggling to meet growing demand.",
-    "chinese": "这家公司正努力满足不断增长的需求。",
-    "level": "B2",
-    "topic": "business",
-    "keywords": ["struggle", "meet", "demand"],
-    "chunks": ["meet demand", "growing demand"]
-  },
-  {
-    "id": "sent_0007",
-    "english": "A brief conversation changed the course of her career.",
-    "chinese": "一次简短的谈话改变了她的职业道路。",
-    "level": "B2",
-    "topic": "life",
-    "keywords": ["brief", "course", "career"],
-    "chunks": ["change the course of"]
-  },
-  {
-    "id": "sent_0008",
-    "english": "The new system will gradually replace the old one.",
-    "chinese": "新系统将逐步取代旧系统。",
-    "level": "B1",
-    "topic": "technology",
-    "keywords": ["gradually", "replace", "system"],
-    "chunks": ["replace the old one"]
-  },
-  {
-    "id": "sent_0009",
-    "english": "Their decision came as a complete surprise to us.",
-    "chinese": "他们的决定让我们完全出乎意料。",
-    "level": "B1",
-    "topic": "life",
-    "keywords": ["decision", "complete", "surprise"],
-    "chunks": ["come as a surprise"]
-  },
-  {
-    "id": "sent_0010",
-    "english": "The report highlights a gap between policy and practice.",
-    "chinese": "这份报告凸显了政策与实践之间的差距。",
-    "level": "B2",
-    "topic": "society",
-    "keywords": ["highlight", "gap", "practice"],
-    "chunks": ["highlight a gap", "a gap between"]
-  },
-  {
-    "id": "sent_0011",
-    "english": "It takes time to build trust with a new team.",
-    "chinese": "与新团队建立信任需要时间。",
-    "level": "B1",
-    "topic": "work",
-    "keywords": ["build", "trust", "team"],
-    "chunks": ["build trust", "take time"]
-  },
-  {
-    "id": "sent_0012",
-    "english": "The results were consistent with our initial findings.",
-    "chinese": "这些结果与我们最初的发现一致。",
-    "level": "B2",
-    "topic": "research",
-    "keywords": ["consistent", "initial", "finding"],
-    "chunks": ["consistent with", "initial findings"]
-  },
-  {
-    "id": "sent_0013",
-    "english": "She was reluctant to make a promise she couldn't keep.",
-    "chinese": "她不愿许下自己无法兑现的承诺。",
-    "level": "B2",
-    "topic": "communication",
-    "keywords": ["reluctant", "promise", "keep"],
-    "chunks": ["reluctant to", "keep a promise"]
-  },
-  {
-    "id": "sent_0014",
-    "english": "Small changes can have a significant effect over time.",
-    "chinese": "随着时间推移，微小的改变也能产生显著影响。",
-    "level": "B2",
-    "topic": "life",
-    "keywords": ["significant", "effect", "time"],
-    "chunks": ["have a significant effect", "over time"]
-  },
-  {
-    "id": "sent_0015",
-    "english": "The proposal has received mixed reactions from the public.",
-    "chinese": "这项提议得到了公众褒贬不一的反应。",
-    "level": "B2",
-    "topic": "society",
-    "keywords": ["proposal", "mixed", "reaction"],
-    "chunks": ["receive mixed reactions"]
-  },
-  {
-    "id": "sent_0016",
-    "english": "We cannot rule out the possibility of further delays.",
-    "chinese": "我们不能排除进一步延误的可能性。",
-    "level": "C1",
-    "topic": "work",
-    "keywords": ["rule out", "possibility", "delay"],
-    "chunks": ["rule out the possibility", "further delays"]
-  },
-  {
-    "id": "sent_0017",
-    "english": "Her argument rests on a questionable assumption.",
-    "chinese": "她的论点建立在一个值得怀疑的假设之上。",
-    "level": "C1",
-    "topic": "research",
-    "keywords": ["argument", "rest", "assumption"],
-    "chunks": ["rest on an assumption"]
-  },
-  {
-    "id": "sent_0018",
-    "english": "The team found a practical way to reduce waste.",
-    "chinese": "团队找到了一种减少浪费的实用方法。",
-    "level": "B1",
-    "topic": "environment",
-    "keywords": ["practical", "reduce", "waste"],
-    "chunks": ["a practical way to", "reduce waste"]
-  }
-]
+{
+  "schemaVersion": 1,
+  "sentences": [
+    {
+      "id": "sent_0001",
+      "english": "The policy has sparked widespread controversy.",
+      "chinese": "这项政策引发了广泛争议。",
+      "level": "B2",
+      "topic": "society",
+      "keywords": [
+        "spark",
+        "widespread",
+        "controversy"
+      ],
+      "chunks": [
+        "spark controversy"
+      ]
+    },
+    {
+      "id": "sent_0002",
+      "english": "She managed to keep calm under pressure.",
+      "chinese": "她设法在压力下保持冷静。",
+      "level": "B1",
+      "topic": "work",
+      "keywords": [
+        "manage",
+        "calm",
+        "pressure"
+      ],
+      "chunks": [
+        "keep calm",
+        "under pressure"
+      ]
+    },
+    {
+      "id": "sent_0003",
+      "english": "The evidence points to a different conclusion.",
+      "chinese": "这些证据指向一个不同的结论。",
+      "level": "B2",
+      "topic": "research",
+      "keywords": [
+        "evidence",
+        "point",
+        "conclusion"
+      ],
+      "chunks": [
+        "point to a conclusion"
+      ]
+    },
+    {
+      "id": "sent_0004",
+      "english": "We need to take the long-term impact into account.",
+      "chinese": "我们需要考虑长期影响。",
+      "level": "B2",
+      "topic": "work",
+      "keywords": [
+        "long-term",
+        "impact",
+        "account"
+      ],
+      "chunks": [
+        "take into account",
+        "long-term impact"
+      ]
+    },
+    {
+      "id": "sent_0005",
+      "english": "His remarks raised an important question.",
+      "chinese": "他的言论提出了一个重要问题。",
+      "level": "B1",
+      "topic": "communication",
+      "keywords": [
+        "remark",
+        "raise",
+        "question"
+      ],
+      "chunks": [
+        "raise a question"
+      ]
+    },
+    {
+      "id": "sent_0006",
+      "english": "The company is struggling to meet growing demand.",
+      "chinese": "这家公司正努力满足不断增长的需求。",
+      "level": "B2",
+      "topic": "business",
+      "keywords": [
+        "struggle",
+        "meet",
+        "demand"
+      ],
+      "chunks": [
+        "meet demand",
+        "growing demand"
+      ]
+    },
+    {
+      "id": "sent_0007",
+      "english": "A brief conversation changed the course of her career.",
+      "chinese": "一次简短的谈话改变了她的职业道路。",
+      "level": "B2",
+      "topic": "life",
+      "keywords": [
+        "brief",
+        "course",
+        "career"
+      ],
+      "chunks": [
+        "change the course of"
+      ]
+    },
+    {
+      "id": "sent_0008",
+      "english": "The new system will gradually replace the old one.",
+      "chinese": "新系统将逐步取代旧系统。",
+      "level": "B1",
+      "topic": "technology",
+      "keywords": [
+        "gradually",
+        "replace",
+        "system"
+      ],
+      "chunks": [
+        "replace the old one"
+      ]
+    },
+    {
+      "id": "sent_0009",
+      "english": "Their decision came as a complete surprise to us.",
+      "chinese": "他们的决定让我们完全出乎意料。",
+      "level": "B1",
+      "topic": "life",
+      "keywords": [
+        "decision",
+        "complete",
+        "surprise"
+      ],
+      "chunks": [
+        "come as a surprise"
+      ]
+    },
+    {
+      "id": "sent_0010",
+      "english": "The report highlights a gap between policy and practice.",
+      "chinese": "这份报告凸显了政策与实践之间的差距。",
+      "level": "B2",
+      "topic": "society",
+      "keywords": [
+        "highlight",
+        "gap",
+        "practice"
+      ],
+      "chunks": [
+        "highlight a gap",
+        "a gap between"
+      ]
+    },
+    {
+      "id": "sent_0011",
+      "english": "It takes time to build trust with a new team.",
+      "chinese": "与新团队建立信任需要时间。",
+      "level": "B1",
+      "topic": "work",
+      "keywords": [
+        "build",
+        "trust",
+        "team"
+      ],
+      "chunks": [
+        "build trust",
+        "take time"
+      ]
+    },
+    {
+      "id": "sent_0012",
+      "english": "The results were consistent with our initial findings.",
+      "chinese": "这些结果与我们最初的发现一致。",
+      "level": "B2",
+      "topic": "research",
+      "keywords": [
+        "consistent",
+        "initial",
+        "finding"
+      ],
+      "chunks": [
+        "consistent with",
+        "initial findings"
+      ]
+    },
+    {
+      "id": "sent_0013",
+      "english": "She was reluctant to make a promise she couldn't keep.",
+      "chinese": "她不愿许下自己无法兑现的承诺。",
+      "level": "B2",
+      "topic": "communication",
+      "keywords": [
+        "reluctant",
+        "promise",
+        "keep"
+      ],
+      "chunks": [
+        "reluctant to",
+        "keep a promise"
+      ]
+    },
+    {
+      "id": "sent_0014",
+      "english": "Small changes can have a significant effect over time.",
+      "chinese": "随着时间推移，微小的改变也能产生显著影响。",
+      "level": "B2",
+      "topic": "life",
+      "keywords": [
+        "significant",
+        "effect",
+        "time"
+      ],
+      "chunks": [
+        "have a significant effect",
+        "over time"
+      ]
+    },
+    {
+      "id": "sent_0015",
+      "english": "The proposal has received mixed reactions from the public.",
+      "chinese": "这项提议得到了公众褒贬不一的反应。",
+      "level": "B2",
+      "topic": "society",
+      "keywords": [
+        "proposal",
+        "mixed",
+        "reaction"
+      ],
+      "chunks": [
+        "receive mixed reactions"
+      ]
+    },
+    {
+      "id": "sent_0016",
+      "english": "We cannot rule out the possibility of further delays.",
+      "chinese": "我们不能排除进一步延误的可能性。",
+      "level": "C1",
+      "topic": "work",
+      "keywords": [
+        "rule out",
+        "possibility",
+        "delay"
+      ],
+      "chunks": [
+        "rule out the possibility",
+        "further delays"
+      ]
+    },
+    {
+      "id": "sent_0017",
+      "english": "Her argument rests on a questionable assumption.",
+      "chinese": "她的论点建立在一个值得怀疑的假设之上。",
+      "level": "C1",
+      "topic": "research",
+      "keywords": [
+        "argument",
+        "rest",
+        "assumption"
+      ],
+      "chunks": [
+        "rest on an assumption"
+      ]
+    },
+    {
+      "id": "sent_0018",
+      "english": "The team found a practical way to reduce waste.",
+      "chinese": "团队找到了一种减少浪费的实用方法。",
+      "level": "B1",
+      "topic": "environment",
+      "keywords": [
+        "practical",
+        "reduce",
+        "waste"
+      ],
+      "chunks": [
+        "a practical way to",
+        "reduce waste"
+      ]
+    },
+    {
+      "id": "lf-b001-ai-boring-work-s001",
+      "english": "This seems like the perfect job for AI.",
+      "chinese": "这看起来是最适合交给 AI 的活儿。",
+      "chunks": [
+        "seems like",
+        "the perfect job for AI"
+      ],
+      "keywords": [
+        "perfect",
+        "job",
+        "AI"
+      ],
+      "level": "B1",
+      "topic": "AI 与科技",
+      "articleId": "lf-b001-ai-boring-work",
+      "sourceRef": {
+        "paragraphIndex": 0,
+        "sentenceIndex": 3
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-ai-boring-work-s002",
+      "english": "Mina still has to check the price and the pickup time.",
+      "chinese": "米娜还是得核对价格和取车时间。",
+      "chunks": [
+        "still has to check",
+        "the pickup time"
+      ],
+      "keywords": [
+        "check",
+        "price",
+        "pickup"
+      ],
+      "level": "B1",
+      "topic": "AI 与科技",
+      "articleId": "lf-b001-ai-boring-work",
+      "sourceRef": {
+        "paragraphIndex": 1,
+        "sentenceIndex": 1
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-ai-boring-work-s003",
+      "english": "There is some evidence that AI can save time on writing.",
+      "chinese": "有一些证据表明，AI 可以节省写作时间。",
+      "chunks": [
+        "There is some evidence that",
+        "save time on writing"
+      ],
+      "keywords": [
+        "evidence",
+        "save",
+        "writing"
+      ],
+      "level": "B1",
+      "topic": "AI 与科技",
+      "articleId": "lf-b001-ai-boring-work",
+      "sourceRef": {
+        "paragraphIndex": 2,
+        "sentenceIndex": 0
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-ai-boring-work-s004",
+      "english": "Over time, she learned which details customers really needed.",
+      "chinese": "时间一长，她就知道顾客真正需要哪些信息了。",
+      "chunks": [
+        "Over time",
+        "which details customers really needed"
+      ],
+      "keywords": [
+        "learn",
+        "detail",
+        "customer"
+      ],
+      "level": "B1",
+      "topic": "AI 与科技",
+      "articleId": "lf-b001-ai-boring-work",
+      "sourceRef": {
+        "paragraphIndex": 4,
+        "sentenceIndex": 2
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-ai-boring-work-s005",
+      "english": "She might try that before paying for a new tool.",
+      "chinese": "在花钱买新工具之前，她或许可以先试试那个办法。",
+      "chunks": [
+        "might try that",
+        "before paying for a new tool"
+      ],
+      "keywords": [
+        "try",
+        "pay",
+        "tool"
+      ],
+      "level": "B1",
+      "topic": "AI 与科技",
+      "articleId": "lf-b001-ai-boring-work",
+      "sourceRef": {
+        "paragraphIndex": 3,
+        "sentenceIndex": 3
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-ai-boring-work-s006",
+      "english": "She still has to decide what those twenty minutes are for.",
+      "chinese": "那二十分钟用来做什么，还是得由她来决定。",
+      "chunks": [
+        "still has to decide",
+        "what those twenty minutes are for"
+      ],
+      "keywords": [
+        "decide",
+        "twenty",
+        "minute"
+      ],
+      "level": "B1",
+      "topic": "AI 与科技",
+      "articleId": "lf-b001-ai-boring-work",
+      "sourceRef": {
+        "paragraphIndex": 5,
+        "sentenceIndex": 4
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-good-at-your-job-s001",
+      "english": "At the next team meeting, her manager congratulated everyone on clearing the customer service inbox.",
+      "chinese": "在下一次团队会议上，她的经理表扬大家把客服邮箱里的邮件都处理完了。",
+      "chunks": [
+        "At the next team meeting",
+        "congratulated everyone on clearing",
+        "the customer service inbox"
+      ],
+      "keywords": [
+        "meeting",
+        "congratulate",
+        "inbox"
+      ],
+      "level": "B2",
+      "topic": "商业与职场",
+      "articleId": "lf-b001-good-at-your-job",
+      "sourceRef": {
+        "paragraphIndex": 1,
+        "sentenceIndex": 0
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-good-at-your-job-s002",
+      "english": "What would you say in her place?",
+      "chinese": "如果你是她，你会怎么说？",
+      "chunks": [
+        "What would you say",
+        "in her place"
+      ],
+      "keywords": [
+        "say",
+        "place"
+      ],
+      "level": "B2",
+      "topic": "商业与职场",
+      "articleId": "lf-b001-good-at-your-job",
+      "sourceRef": {
+        "paragraphIndex": 2,
+        "sentenceIndex": 0
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-good-at-your-job-s003",
+      "english": "We've had fewer questions about refunds since the change.",
+      "chinese": "改动以后，我们收到的退款咨询少了。",
+      "chunks": [
+        "fewer questions about refunds",
+        "since the change"
+      ],
+      "keywords": [
+        "fewer",
+        "refund",
+        "change"
+      ],
+      "level": "B2",
+      "topic": "商业与职场",
+      "articleId": "lf-b001-good-at-your-job",
+      "sourceRef": {
+        "paragraphIndex": 2,
+        "sentenceIndex": 4
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-good-at-your-job-s004",
+      "english": "That version gives her manager something to act on.",
+      "chinese": "那种说法给了她的经理可以跟进的具体信息。",
+      "chunks": [
+        "gives her manager",
+        "something to act on"
+      ],
+      "keywords": [
+        "version",
+        "manager",
+        "act"
+      ],
+      "level": "B2",
+      "topic": "商业与职场",
+      "articleId": "lf-b001-good-at-your-job",
+      "sourceRef": {
+        "paragraphIndex": 3,
+        "sentenceIndex": 0
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-good-at-your-job-s005",
+      "english": "It gives Tom credit for a piece of work that might otherwise go unnoticed.",
+      "chinese": "这也让大家看到了汤姆的贡献，否则他做的这件事可能就被忽略了。",
+      "chunks": [
+        "gives Tom credit for",
+        "might otherwise go unnoticed"
+      ],
+      "keywords": [
+        "credit",
+        "otherwise",
+        "unnoticed"
+      ],
+      "level": "B2",
+      "topic": "商业与职场",
+      "articleId": "lf-b001-good-at-your-job",
+      "sourceRef": {
+        "paragraphIndex": 3,
+        "sentenceIndex": 2
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-good-at-your-job-s006",
+      "english": "Write down what changed and who helped make it happen.",
+      "chinese": "写下有什么变化，以及谁帮忙促成了这些变化。",
+      "chunks": [
+        "Write down what changed",
+        "helped make it happen"
+      ],
+      "keywords": [
+        "write",
+        "change",
+        "happen"
+      ],
+      "level": "B2",
+      "topic": "商业与职场",
+      "articleId": "lf-b001-good-at-your-job",
+      "sourceRef": {
+        "paragraphIndex": 5,
+        "sentenceIndex": 1
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-five-more-minutes-s001",
+      "english": "Today, the book stayed in her bag.",
+      "chinese": "今天，那本书一直放在她包里。",
+      "chunks": [
+        "stayed in her bag"
+      ],
+      "keywords": [
+        "today",
+        "book",
+        "bag"
+      ],
+      "level": "A2",
+      "topic": "生活故事",
+      "articleId": "lf-b001-five-more-minutes",
+      "sourceRef": {
+        "paragraphIndex": 0,
+        "sentenceIndex": 3
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-five-more-minutes-s002",
+      "english": "A song came on the radio.",
+      "chinese": "收音机里响起一首歌。",
+      "chunks": [
+        "came on the radio"
+      ],
+      "keywords": [
+        "song",
+        "radio"
+      ],
+      "level": "A2",
+      "topic": "生活故事",
+      "articleId": "lf-b001-five-more-minutes",
+      "sourceRef": {
+        "paragraphIndex": 1,
+        "sentenceIndex": 0
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-five-more-minutes-s003",
+      "english": "The dryer still had five minutes to go.",
+      "chinese": "烘干机还要再转五分钟。",
+      "chunks": [
+        "still had five minutes to go"
+      ],
+      "keywords": [
+        "dryer",
+        "still",
+        "minute"
+      ],
+      "level": "A2",
+      "topic": "生活故事",
+      "articleId": "lf-b001-five-more-minutes",
+      "sourceRef": {
+        "paragraphIndex": 1,
+        "sentenceIndex": 5
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-five-more-minutes-s004",
+      "english": "There was nobody else in the shop.",
+      "chinese": "店里没有别人。",
+      "chunks": [
+        "There was nobody else",
+        "in the shop"
+      ],
+      "keywords": [
+        "nobody",
+        "else",
+        "shop"
+      ],
+      "level": "A2",
+      "topic": "生活故事",
+      "articleId": "lf-b001-five-more-minutes",
+      "sourceRef": {
+        "paragraphIndex": 2,
+        "sentenceIndex": 5
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-five-more-minutes-s005",
+      "english": "Amy stepped on Dad's foot and said sorry.",
+      "chinese": "艾米踩到了爸爸的脚，说了声对不起。",
+      "chunks": [
+        "stepped on Dad's foot",
+        "said sorry"
+      ],
+      "keywords": [
+        "step",
+        "foot",
+        "sorry"
+      ],
+      "level": "A2",
+      "topic": "生活故事",
+      "articleId": "lf-b001-five-more-minutes",
+      "sourceRef": {
+        "paragraphIndex": 3,
+        "sentenceIndex": 1
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-five-more-minutes-s006",
+      "english": "They were ready to go.",
+      "chinese": "他们准备走了。",
+      "chunks": [
+        "were ready to go"
+      ],
+      "keywords": [
+        "ready",
+        "go"
+      ],
+      "level": "A2",
+      "topic": "生活故事",
+      "articleId": "lf-b001-five-more-minutes",
+      "sourceRef": {
+        "paragraphIndex": 5,
+        "sentenceIndex": 0
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-time-feels-faster-s001",
+      "english": "That part of your life feels as if it went by in a flash.",
+      "chinese": "那段人生给你的感觉，仿佛一眨眼就过去了。",
+      "chunks": [
+        "feels as if",
+        "went by in a flash"
+      ],
+      "keywords": [
+        "life",
+        "feel",
+        "flash"
+      ],
+      "level": "B1",
+      "topic": "趣味知识",
+      "articleId": "lf-b001-time-feels-faster",
+      "sourceRef": {
+        "paragraphIndex": 0,
+        "sentenceIndex": 5
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-time-feels-faster-s002",
+      "english": "You can also look back later and ask yourself where the time went.",
+      "chinese": "你也可以事后回想，问问自己时间都去哪儿了。",
+      "chunks": [
+        "look back later",
+        "ask yourself where the time went"
+      ],
+      "keywords": [
+        "look",
+        "ask",
+        "time"
+      ],
+      "level": "B1",
+      "topic": "趣味知识",
+      "articleId": "lf-b001-time-feels-faster",
+      "sourceRef": {
+        "paragraphIndex": 1,
+        "sentenceIndex": 2
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-time-feels-faster-s003",
+      "english": "Age made little difference to most of the answers.",
+      "chinese": "年龄对大多数回答的影响很小。",
+      "chunks": [
+        "made little difference to",
+        "most of the answers"
+      ],
+      "keywords": [
+        "age",
+        "difference",
+        "answer"
+      ],
+      "level": "B1",
+      "topic": "趣味知识",
+      "articleId": "lf-b001-time-feels-faster",
+      "sourceRef": {
+        "paragraphIndex": 2,
+        "sentenceIndex": 1
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-time-feels-faster-s004",
+      "english": "One possible explanation has to do with memory.",
+      "chinese": "一种可能的解释和记忆有关。",
+      "chunks": [
+        "One possible explanation",
+        "has to do with memory"
+      ],
+      "keywords": [
+        "possible",
+        "explanation",
+        "memory"
+      ],
+      "level": "B1",
+      "topic": "趣味知识",
+      "articleId": "lf-b001-time-feels-faster",
+      "sourceRef": {
+        "paragraphIndex": 3,
+        "sentenceIndex": 0
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-time-feels-faster-s005",
+      "english": "It is also hard to test with memories from a whole decade.",
+      "chinese": "而且，要拿横跨十年的回忆来检验这个想法，也不容易。",
+      "chunks": [
+        "hard to test",
+        "memories from a whole decade"
+      ],
+      "keywords": [
+        "test",
+        "memory",
+        "decade"
+      ],
+      "level": "B1",
+      "topic": "趣味知识",
+      "articleId": "lf-b001-time-feels-faster",
+      "sourceRef": {
+        "paragraphIndex": 4,
+        "sentenceIndex": 1
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-time-feels-faster-s006",
+      "english": "Researchers are still working out what might explain the difference.",
+      "chinese": "研究者仍在弄清什么可能解释这种差异。",
+      "chunks": [
+        "are still working out",
+        "what might explain the difference"
+      ],
+      "keywords": [
+        "researcher",
+        "explain",
+        "difference"
+      ],
+      "level": "B1",
+      "topic": "趣味知识",
+      "articleId": "lf-b001-time-feels-faster",
+      "sourceRef": {
+        "paragraphIndex": 4,
+        "sentenceIndex": 3
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-a-little-time-alone-s001",
+      "english": "I had planned to go with my friend Ana, but she had to work.",
+      "chinese": "我本来打算和朋友安娜一起去，可她得上班。",
+      "chunks": [
+        "had planned to go with",
+        "she had to work"
+      ],
+      "keywords": [
+        "plan",
+        "friend",
+        "work"
+      ],
+      "level": "B1",
+      "topic": "心理与个人成长",
+      "articleId": "lf-b001-a-little-time-alone",
+      "sourceRef": {
+        "paragraphIndex": 0,
+        "sentenceIndex": 2
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-a-little-time-alone-s002",
+      "english": "Then I put my phone away and bought the ticket.",
+      "chinese": "然后我把手机收起来，买了那张票。",
+      "chunks": [
+        "put my phone away",
+        "bought the ticket"
+      ],
+      "keywords": [
+        "phone",
+        "buy",
+        "ticket"
+      ],
+      "level": "B1",
+      "topic": "心理与个人成长",
+      "articleId": "lf-b001-a-little-time-alone",
+      "sourceRef": {
+        "paragraphIndex": 0,
+        "sentenceIndex": 4
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-a-little-time-alone-s003",
+      "english": "She was on her own, too.",
+      "chinese": "她也是独自一人。",
+      "chunks": [
+        "on her own"
+      ],
+      "keywords": [
+        "own",
+        "too"
+      ],
+      "level": "B1",
+      "topic": "心理与个人成长",
+      "articleId": "lf-b001-a-little-time-alone",
+      "sourceRef": {
+        "paragraphIndex": 1,
+        "sentenceIndex": 5
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-a-little-time-alone-s004",
+      "english": "I told her I wanted to see it again.",
+      "chinese": "我告诉她，我想再看一遍。",
+      "chunks": [
+        "I told her",
+        "wanted to see it again"
+      ],
+      "keywords": [
+        "tell",
+        "want",
+        "again"
+      ],
+      "level": "B1",
+      "topic": "心理与个人成长",
+      "articleId": "lf-b001-a-little-time-alone",
+      "sourceRef": {
+        "paragraphIndex": 3,
+        "sentenceIndex": 0
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-a-little-time-alone-s005",
+      "english": "We could go together next Saturday.",
+      "chinese": "下周六我们可以一起去。",
+      "chunks": [
+        "go together",
+        "next Saturday"
+      ],
+      "keywords": [
+        "together",
+        "next",
+        "Saturday"
+      ],
+      "level": "B1",
+      "topic": "心理与个人成长",
+      "articleId": "lf-b001-a-little-time-alone",
+      "sourceRef": {
+        "paragraphIndex": 3,
+        "sentenceIndex": 3
+      },
+      "contentVersion": 2
+    },
+    {
+      "id": "lf-b001-a-little-time-alone-s006",
+      "english": "I was glad I'd gone anyway.",
+      "chinese": "我很庆幸，最后还是去了。",
+      "chunks": [
+        "I was glad",
+        "I'd gone anyway"
+      ],
+      "keywords": [
+        "glad",
+        "go",
+        "anyway"
+      ],
+      "level": "B1",
+      "topic": "心理与个人成长",
+      "articleId": "lf-b001-a-little-time-alone",
+      "sourceRef": {
+        "paragraphIndex": 4,
+        "sentenceIndex": 1
+      },
+      "contentVersion": 2
+    }
+  ]
+}

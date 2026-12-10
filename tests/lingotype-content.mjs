@@ -7,9 +7,10 @@ const sample = { id: "sample-01", english: "The first bus arrived.", chinese: "ç
 
 test("the original 18-sentence catalog keeps its IDs and defaults to version one", async () => {
   const raw = JSON.parse(await readFile(new URL("../data/lingotype/sentences.json", import.meta.url)));
-  const catalog = parsePracticeCatalog(raw);
+  const catalog = parsePracticeCatalog(raw).filter(sentence => !sentence.articleId);
   assert.equal(catalog.length, 18);
-  assert.deepEqual(catalog.map(sentence => sentence.id), raw.map(sentence => sentence.id));
+  assert.deepEqual(catalog.map(sentence => sentence.id),
+    raw.sentences.filter(sentence => !sentence.articleId).map(sentence => sentence.id));
   assert.ok(catalog.every(sentence => sentence.contentVersion === 1));
 });
 

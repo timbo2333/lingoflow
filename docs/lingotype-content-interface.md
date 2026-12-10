@@ -47,7 +47,7 @@ Content Lab 可以为每篇精选文章交付一组可独立练习的中英原�
 ## 现有接入方式
 
 - 内置题库位于 `data/lingotype/sentences.json`。读取器兼容原 LingoType V0.1 的无外层对象数组，原有题目 ID 保留，缺省内容版本为 1。
-- Phase 2B 的本地审核预览在内存中合并 `sentences` 数组。Content Lab 交付包只需包含首批文章的句子，正式发布时再合入已审核题目并保留内置例句。
+- 本地审核预览在内存中合入送审的 `sentences` 数组。V0.9.1 发布候选的题库包含 18 道内置题和 Batch 001 的 30 道配套题。两个来源可独立选题。
 - 页面集成可调用 `await openLingoTypePractice({ kind: "sentences", sentences })` 打开指定题集。这里的 `sentences` 可传数组或上面的版本化 JSON 对象。用户在练习页选择数量，再点击「开始本轮」。
 - 按文章调用 `await openLingoTypePractice({ kind: "article", articleId })`。当前读取同一份题库并按 ID 精确匹配；审核通过的文章材料可加入该题库。文章题与内置例句分开取用。可以日后更换题库来源，练习页使用同一个接口。
 - `await openLingoTypePractice()` 打开内置例句。指定题集来源仅在当前练习页内存中保留。离页、刷新或账号改变后，重新打开带文章的练习需要由调用方再次指定。

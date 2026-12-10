@@ -93,6 +93,15 @@
 .featuredArticle p { overflow-wrap: anywhere; }
 .featuredArticle .featuredArticleSummary { line-height: 1.55; }
 .featuredArticle .featuredArticleAttribution { margin-top: auto; padding-top: 6px; }
+.featuredArticleSources { font-size: 13px; color: var(--color-text-secondary); }
+.featuredArticleSources summary { padding-block: 7px; cursor: pointer; }
+.featuredArticleSources p { margin-top: 6px; line-height: 1.55; }
+.featuredArticleSources ul { padding-inline-start: 20px; }
+.featuredArticleSources a { color: var(--color-accent); overflow-wrap: anywhere; }
+.featuredArticleSources :is(summary, a):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
 .featuredArticle .learningCardActions { margin-top: 6px; }
 
 @media (max-width: 880px) {

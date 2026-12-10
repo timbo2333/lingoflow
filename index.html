@@ -12,7 +12,7 @@
  <link rel="stylesheet" href="css/learning-collections.css?v=1">
  <link rel="stylesheet" href="css/learning-reader-settings.css?v=1">
  <link rel="stylesheet" href="css/lingotype.css?v=2">
- <link rel="stylesheet" href="css/featured.css?v=2">
+ <link rel="stylesheet" href="css/featured.css?v=3">
 
 
 </head>
@@ -428,7 +428,7 @@
             <div class="homeMetaActions" aria-label="帮助与版本">
               <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
               <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
-              <span class="versionBadge">V0.9 · 正式版</span>
+              <span class="versionBadge">V0.9.1</span>
             </div>
           </div>
         </section>
@@ -466,6 +466,12 @@
               <p class="featuredArticleTitleZh" data-card="chinese"></p>
               <p class="featuredArticleSummary" data-card="summary"></p>
               <p class="featuredArticleAttribution" data-card="attribution"></p>
+              <details class="featuredArticleSources">
+                <summary>来源与说明</summary>
+                <p data-card="rights"></p>
+                <p data-card="sourceNote" hidden></p>
+                <ul data-card="references" hidden></ul>
+              </details>
               <div class="learningCardActions">
                 <button type="button" data-card="read">开始阅读</button>
                 <button type="button" class="secondary" data-card="practice">句子练习</button>
@@ -1389,7 +1395,7 @@
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
-            <strong class="settingValue">V0.9</strong>
+            <strong class="settingValue">V0.9.1</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
             <span class="settingSubValue settingsDictionaryAttribution">
               词典数据使用第三方 ECDICT 数据集；相关词典数据权利归原项目及各自数据来源所有。
@@ -1487,18 +1493,18 @@
       <div class="modalHeader">
         <div>
           <div id="helpModalTitle" class="modalTitle">❓ 一分钟上手</div>
-          <div class="modalSub">LingoFlow V0.9</div>
+          <div class="modalSub">LingoFlow V0.9.1</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
                 onclick="closeModal('helpModal')">×</button>
       </div>
 
       <div class="helpSteps">
-        <div class="helpStep"><b>1. 开始查词</b><span>在首页使用「快速查词」。在线词典可直接使用，需要离线查词时可在「设置 → 高级设置」安装完整词典。</span></div>
-        <div class="helpStep"><b>2. 开始阅读</b><span>打开「导入文章」，粘贴英文或导入 TXT，再点击「开始阅读」。文章会自动保存到「我的文章」。</span></div>
+        <div class="helpStep"><b>1. 开始阅读</b><span>直接从首页或「精选阅读」挑一篇文章。也可以在「导入文章」中粘贴英文或导入 TXT。开始阅读后，文章会保存在「我的文章」。</span></div>
+        <div class="helpStep"><b>2. 练习英文原句</b><span>在精选文章里点「句子练习」，或从「学习练习」打开内置例句。先读原句，再根据中文提示默写，最后核对答案。阅读和练习均可直接以访客身份使用。</span></div>
         <div class="helpStep"><b>3. 我的文章与继续阅读</b><span>阅读进度会自动保存。首页的「继续阅读」可回到未读完的文章，「最近阅读」可重新打开近期读过的文章。</span></div>
         <div class="helpStep"><b>4. 管理文章</b><span>可查看阅读状态、按状态筛选、搜索标题或来源文件名，并从“最近删除”恢复文章。</span></div>
-        <div class="helpStep"><b>5. 阅读与学习</b><span>点词查词、朗读并收藏单词或词组；设置中的“完整数据备份”可保存文章与进度、收藏、学习状态、查询记录和偏好。</span></div>
+        <div class="helpStep"><b>5. 查词与收藏</b><span>在首页快速查词，也可在阅读时点词查释义、朗读和收藏。在「设置 → 高级设置」可安装完整离线词典，「数据与备份」可保存本机学习资料。</span></div>
         <div class="helpStep"><b>6. 可选云同步</b><span>登录后可在“设置 → 账户与同步”开启阅读进度云同步，在其他设备继续读。收藏首次关联账号前会先征求确认。</span></div>
       </div>
 
@@ -1526,6 +1532,16 @@
         </div>
         <button class="iconClose" type="button" aria-label="关闭更新日志"
                 onclick="closeModal('changelogModal')">×</button>
+      </div>
+
+      <div class="changeVersion">
+        <div class="changeVersionTitle">V0.9.1</div>
+        <div class="changeDate">精选阅读与原句练习</div>
+        <ul>
+          <li>精选阅读新增五篇原创文章，支持标题搜索和主题、难度筛选，文章卡片可查看来源与说明。</li>
+          <li>新增英文原句默写，含 30 道文章配套题和 18 道内置题，支持逐词反馈、字母提示、本轮进度和结果。</li>
+          <li>首页可直接开始精选阅读和练习，已有阅读位置可继续使用。访客可阅读、练习和保存本地阅读位置。</li>
+        </ul>
       </div>
 
       <div class="changeVersion">
@@ -1748,7 +1764,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=featured-review-v1"></script>
+<script src="js/main.js?v=v0.9.1"></script>
 
 </body>
 </html>

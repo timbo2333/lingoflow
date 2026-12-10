@@ -1,0 +1,10 @@
+exclude:
+  - tests/
+  - scripts/
+  - test-results/
+  - outputs/
+  - node_modules/
+  - vendor/
+  - Gemfile
+  - Gemfile.lock
+  - gemfiles/

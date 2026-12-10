@@ -9,6 +9,17 @@ function text(value, limit) {
   return value.trim();
 }
 
+function parseReferences(value = []) {
+  if (!Array.isArray(value) || value.length > 12) throw new Error("Invalid featured references");
+  return value.map(reference => {
+    const url = new URL(text(reference?.url, 512));
+    if (url.protocol !== "https:" || url.username || url.password) {
+      throw new Error("Invalid featured reference URL");
+    }
+    return { title: text(reference.title, 180), url: url.href };
+  });
+}
+
 export function parseFeaturedCatalog(payload) {
   if (payload?.schemaVersion !== 1 || !Array.isArray(payload.articles)) {
     throw new Error("Invalid featured catalog");
@@ -34,7 +45,9 @@ export function parseFeaturedCatalog(payload) {
       content: item.content === undefined ? undefined : text(item.content, 200_000),
       source: {
         attribution: text(item.source?.attribution, 240),
-        rights: text(item.source?.rights, 240)
+        rights: text(item.source?.rights, 240),
+        note: item.source?.note === undefined ? "" : text(item.source.note, 500),
+        references: parseReferences(item.source?.references)
       }
     };
   });

@@ -24,8 +24,11 @@ async function loadBatch(directory) {
   const pack = JSON.parse(sentencesText);
   const sentences = practice.parsePracticeCatalog(pack);
   const assets = JSON.parse(assetsText);
-  const builtin = JSON.parse(builtinText);
-  const merged = { schemaVersion: 1, sentences: [...(Array.isArray(builtin) ? builtin : builtin.sentences), ...pack.sentences] };
+  const existing = JSON.parse(builtinText);
+  const previewIds = new Set(articles.map(article => article.id));
+  const retained = (Array.isArray(existing) ? existing : existing.sentences)
+    .filter(sentence => !previewIds.has(sentence.articleId));
+  const merged = { schemaVersion: 1, sentences: [...retained, ...pack.sentences] };
   practice.parsePracticeCatalog(merged);
 
   if (!articles.length || !rights.trim() || !quality.trim() || assets.schemaVersion !== 1 ||

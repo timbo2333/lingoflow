@@ -1,4 +1,4 @@
-import { FEATURED_LEVELS, filterFeaturedArticles, loadFeaturedCatalog } from "./featured-content.mjs";
+import { FEATURED_LEVELS, filterFeaturedArticles, loadFeaturedCatalog } from "./featured-content.mjs?v=source-v1";
 import { loadPracticeCatalog } from "./lingotype-content.mjs?v=featured-v1";
 
 export async function renderHomeFeatured(root, openArticle) {
@@ -83,7 +83,22 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       set("chinese", article.titleZh);
       set("summary", article.summary);
       set("meta", `${article.topic} · ${article.level} · 约 ${article.minutes} 分钟`);
-      set("attribution", `${article.source.attribution} · ${article.source.rights}`);
+      set("attribution", article.source.attribution);
+      set("rights", article.source.rights);
+      set("sourceNote", article.source.note);
+      card.querySelector('[data-card="sourceNote"]').hidden = !article.source.note;
+      const references = card.querySelector('[data-card="references"]');
+      references.hidden = !article.source.references.length;
+      for (const reference of article.source.references) {
+        const item = root.ownerDocument.createElement("li");
+        const link = root.ownerDocument.createElement("a");
+        link.textContent = reference.title;
+        link.href = reference.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        item.append(link);
+        references.append(item);
+      }
       const read = card.querySelector('[data-card="read"]');
       const practice = card.querySelector('[data-card="practice"]');
       read.hidden = !article.content;
