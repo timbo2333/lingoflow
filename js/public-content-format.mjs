@@ -23,8 +23,21 @@ function list(value, max, mapper) {
   return value.map(mapper);
 }
 
-function parseAssets(value, article, paragraphCount) {
+function parseContext(value, sourceSentences) {
+  if (value === undefined) return undefined;
+  const { paragraphIndex, sentenceIndex } = value ?? {};
+  const original = sourceSentences[paragraphIndex]?.[sentenceIndex];
+  const form = text(value?.form, 160);
+  const sentence = text(value.sentence, 480);
+  requireContent(Number.isSafeInteger(paragraphIndex) && Number.isSafeInteger(sentenceIndex) &&
+    (original === sentence || original?.replace(/[”"]$/, "") === sentence) &&
+    sentence.toLowerCase().includes(form.toLowerCase()), "Invalid vocabulary or phrase context");
+  return { form, sentence, paragraphIndex, sentenceIndex };
+}
+
+function parseAssets(value, article, sourceSentences) {
   const { id, contentVersion, source } = article;
+  const paragraphCount = sourceSentences.length;
   requireContent(value?.articleId === id && value.contentVersion === contentVersion,
     `Learning assets must match ${id} and its version`);
   const paragraphTranslations = list(value.paragraphTranslations, paragraphCount, (part, index) => {
@@ -45,12 +58,15 @@ function parseAssets(value, article, paragraphCount) {
     `Invalid word count in ${id}`);
   return {
     articleId: id, contentVersion, genre: text(value.genre, 80), wordCount: value.wordCount,
+    summaryEn: value.summaryEn === undefined ? undefined : text(value.summaryEn, 400),
     paragraphTranslations,
     vocabulary: list(value.vocabulary, 100, item => ({
-      term: text(item?.term, 120), partOfSpeech: text(item.partOfSpeech, 40), meaningZh: text(item.meaningZh, 480)
+      term: text(item?.term, 120), partOfSpeech: text(item.partOfSpeech, 40), meaningZh: text(item.meaningZh, 480),
+      context: parseContext(item.context, sourceSentences)
     })),
     phrases: list(value.phrases, 100, item => ({
-      expression: text(item?.expression, 160), meaningZh: text(item.meaningZh, 480)
+      expression: text(item?.expression, 160), meaningZh: text(item.meaningZh, 480),
+      context: parseContext(item.context, sourceSentences)
     })),
     sourceNote: source.note, references
   };
@@ -81,7 +97,7 @@ export function parsePublicSnapshot(payload) {
       `Invalid version, duplicate ID or source text for ${sentence.id}`);
       allSentenceIds.add(sentence.id);
     }
-    return { article, sentences, assets: parseAssets(entry.assets, article, parts.length) };
+    return { article, sentences, assets: parseAssets(entry.assets, article, sourceSentences) };
   });
   return { schemaVersion: 1, articles: bundles.sort((a, b) => byId(a.article, b.article)) };
 }

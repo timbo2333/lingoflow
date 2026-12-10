@@ -20,10 +20,10 @@ V0.9.1 从两个随站发布的 JSON 分别读取精选目录和题库。Reader 
 | --- | --- |
 | `article` | 沿用 [精选目录](featured-content-interface.md) 的字段。正文、署名、版权、主题、难度、时间均需有效。可增加 `tags`，最多 24 个。 |
 | `sentences` | 沿用 [练习接口](lingotype-content-interface.md)。每篇 1–100 条，句子 ID 全库唯一，`articleId` 和本组文章 ID 一致。逐句核对正文中的完整原句和所填段、句索引。 |
-| `assets` | `articleId`、`contentVersion`、`genre`、`wordCount`、`paragraphTranslations[{paragraphIndex,chinese}]`、`vocabulary[{term,partOfSpeech,meaningZh}]`、`phrases[{expression,meaningZh}]`、`sourceNote`、`references[{title,url,paragraphIndex}]`。译文按正文空行分段顺序一一对应。引用使用 HTTPS，索引从零开始。 |
+| `assets` | `articleId`、`contentVersion`、`genre`、`wordCount`、`paragraphTranslations[{paragraphIndex,chinese}]`、`vocabulary[{term,partOfSpeech,meaningZh}]`、`phrases[{expression,meaningZh}]`、`sourceNote`、`references[{title,url,paragraphIndex}]`。可选 `summaryEn` 和词汇、短语的 `context {form,sentence,paragraphIndex,sentenceIndex}` 保留已审校的英文简介及原文语境。译文按正文空行分段顺序一一对应。引用使用 HTTPS，索引从零开始。 |
 | 全库版本 | `revision` 随每次成功发布递增。单篇更新时保留 ID，同步递增该篇 `article`、全部 `sentences` 和 `assets` 的 `contentVersion`。相同版本的文章包内容必须一致。 |
 
-工具保留未出现在新批次里的远程内容和原有练习 ID。如果编辑需要撤下文章、删除题目或更换题目标识，需另行审核，当前发布入口会阻止该操作。远程快照最多 250 篇，工具将发布载荷限定在 2 MiB，客户端将响应限定在 3 MiB。体积接近上限时可再评估目录索引与逐篇载荷。
+工具保留未出现在新批次里的远程内容和原有练习 ID。首次发布可在同一个获批内容包中明确纳入现有内置文章，与新增内容一起写入。如果编辑需要撤下文章、删除题目或更换题目标识，需另行审核，当前发布入口会阻止该操作。远程快照最多 250 篇，工具将发布载荷限定在 2 MiB，客户端将响应限定在 3 MiB。体积接近上限时可再评估目录索引与逐篇载荷。
 
 词汇匹配使用 `vocabulary.term` 和 `sentences[].keywords`。原型函数 `matchPublicVocabulary` 接受原查询词及现有词典返回的词头，例如 `grows` 和 `grow`，返回匹配的文章和句子 ID。本轮只验证这个数据入口。
 
@@ -69,4 +69,4 @@ node scripts/publish-public-content.mjs /path/to/approved-batch --apply <dry-run
 
 `--apply` 重新检查目标和快照，摘要绑定内容和审核原件并须匹配；首次使用唯一键插入，后续以刚读到的 `revision` 为更新条件。每次只发送一条发布写入，核对返回的版本及快照。一次发布出现不确定结果时保留证据并停止，交还给只读核验。紧急情况下可关闭前端远程开关回到内置目录。修订已上线的正文应以更高内容版本发布。
 
-本轮验证使用模拟 HTTP、隔离 Chromium 和本地 PGlite 数据库。候选迁移及发布工具的生产环境表现待批准后验证。
+Phase 1 使用模拟 HTTP、隔离 Chromium 和本地 PGlite 验证。Phase 2R 在官方本地 Supabase 上验证真实 API、权限、发布与浏览器回退。V0.9.2 的首次正式快照包含正式 Batch 001 和获批 Batch 002，静态兜底仍来自正式 Batch 001。

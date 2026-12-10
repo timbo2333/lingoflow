@@ -31,6 +31,26 @@ test("approved Batch 001 keeps its five articles, 30 exercises and 18 built-ins;
   assert.equal(plan.digest, null);
 });
 
+
+test("first publication seeds explicitly supplied bundled articles and retains reviewed learning context", () => {
+  const additional = contentBundle();
+  additional.assets.summaryEn = "A small garden story.";
+  additional.assets.vocabulary[0].context = {
+    form: "grows", sentence: additional.sentences[0].english, paragraphIndex: 0, sentenceIndex: 0
+  };
+  const normalized = snapshot(...bundled.snapshot.articles, additional);
+  const plan = planPublicContent({ incoming: { ...bundled, snapshot: normalized }, bundled });
+  assert.equal(plan.nextRevision, 1);
+  assert.equal(plan.changes.filter(change => change.action === "unchanged").length, 5);
+  assert.equal(plan.snapshotArticles, 6);
+  assert.equal(plan.snapshotExercises, 31);
+  const published = plan.payload.articles.find(bundle => bundle.article.id === additional.article.id);
+  assert.equal(published.assets.summaryEn, additional.assets.summaryEn);
+  assert.deepEqual(published.assets.vocabulary[0].context, additional.assets.vocabulary[0].context);
+  additional.assets.vocabulary[0].context.sentenceIndex = 1;
+  assert.throws(() => snapshot(additional), /Invalid vocabulary or phrase context/);
+});
+
 test("rejects duplicated, detached, stale or partial exercises and inconsistent asset records", () => {
   for (const corrupt of [
     bundle => bundle.sentences.push(bundle.sentences[0]),

@@ -93,7 +93,8 @@ export function planPublicContent({ incoming, bundled, remote = null, target = "
     try {
       if (old) assertBundleUpdate(old, bundle);
       const action = !old ? "add" : from === contentVersion ? "unchanged" : "update";
-      if (action !== "unchanged") next.set(id, bundle);
+      // A first release may explicitly include unchanged bundled articles.
+      if (action !== "unchanged" || !remote) next.set(id, bundle);
       return { id, action, from, to: contentVersion, sentences: bundle.sentences.length };
     } catch (error) {
       return { id, action: "blocked", from, to: contentVersion, reason: error.message };
@@ -113,7 +114,9 @@ export function planPublicContent({ incoming, bundled, remote = null, target = "
   if (changed && !Number.isSafeInteger(revision + 1)) throw new Error("Public release revision exhausted");
   const report = {
     batch: incoming.batchId, status: incoming.status, target, revision,
-    nextRevision: changed && !blocked ? revision + 1 : null, changes, removed: 0
+    nextRevision: changed && !blocked ? revision + 1 : null, changes, removed: 0,
+    snapshotArticles: payload.articles.length,
+    snapshotExercises: payload.articles.reduce((count, bundle) => count + bundle.sentences.length, 0)
   };
   const digest = !blocked && changed && createHash("sha256").update(JSON.stringify({
     target, revision, prior: remote?.payload ?? null,
