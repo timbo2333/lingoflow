@@ -30,6 +30,26 @@ test("an empty catalog is independent from the personal library", async ({ page 
   expect(await articles(page)).toEqual([]);
 });
 
+test("home previews real readable articles and reuses the same Reader copy as the catalog", async ({ page }) => {
+  await prepare(page);
+  const home = page.locator("#learningHome");
+  const list = home.locator("#homeFeaturedList");
+  await expect(home.getByRole("button", { name: "从精选开始" })).toBeVisible();
+  await expect(home.getByRole("button", { name: "导入文章" }).first()).toBeVisible();
+  await expect(list.getByRole("button")).toHaveCount(2);
+  await expect(list).toContainText(editorial.titleEn);
+  await expect(list).not.toContainText(practiceOnly.titleEn);
+  expect(await articles(page)).toEqual([]);
+  await list.getByRole("button", { name: `阅读精选文章：${editorial.titleZh}` }).click();
+  await expect(page.locator("#readerArticleTitle")).toHaveText(editorial.titleEn);
+  await expect.poll(() => page.evaluate(() => history.state?.lingoflowNavigation?.view)).toBe("reader");
+  await page.goBack();
+  await openFeatured(page);
+  await card(page, editorial.titleEn).getByRole("button", { name: "开始阅读" }).click();
+  await expect(page.locator("#readerArticleTitle")).toHaveText(editorial.titleEn);
+  expect((await articles(page)).map(article => article.id)).toEqual([personalId]);
+});
+
 test("mobile drawer shows only real actions and combines search, topic and level", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
@@ -60,13 +80,16 @@ test("article-linked practice selects exactly its own sentences without importin
   await openFeatured(page);
   await card(page, editorial.titleEn).getByRole("button", { name: "句子练习" }).click();
   await expect(page.locator('[data-practice="source"]')).toHaveText("文章配套练习");
+  await expect(page.locator('[data-practice="articleTitle"]')).toHaveText(`文章来源 · ${editorial.titleZh}`);
   await page.getByLabel("每轮句数").selectOption("10");
   await page.getByRole("button", { name: "开始本轮" }).click();
   await expect(page.locator('[data-practice="progress"]')).toHaveText("第 1 句 / 共 1 句");
+  await expect(page.getByRole("progressbar", { name: "本轮已处理句数" })).toHaveJSProperty("value", 0);
   await expect(page.locator('[data-practice="studyEnglish"]')).toHaveText(sentences[0].english);
   await page.getByRole("button", { name: "开始默写" }).click();
   await page.getByLabel("英文原句", { exact: true }).fill(sentences[0].english);
   await expect(page.locator('[data-practice="reviewEnglish"]')).toHaveText(sentences[0].english);
+  await expect(page.getByRole("progressbar", { name: "本轮已处理句数" })).toHaveJSProperty("value", 1);
   await page.goBack();
   await expect(card(page, editorial.titleEn)).toBeVisible();
   expect(await articles(page)).toEqual([]);

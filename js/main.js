@@ -7461,7 +7461,7 @@ function getLearningAccount(state = window.LingoFlowSupabaseAuth?.getState()) {
 }
 
 function loadPracticePage() {
-  practicePageLoad ??= import("./lingotype-page.mjs?v=1").then(({ createPracticePage }) => {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=2").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
       getAccount: getLearningAccount
@@ -7471,7 +7471,7 @@ function loadPracticePage() {
   return practicePageLoad;
 }
 
-async function openLingoTypePractice(source, { canOpen = () => true } = {}) {
+async function openLingoTypePractice(source, { canOpen = () => true, articleTitle } = {}) {
   const account = getLearningAccount();
   const request = new AbortController();
   window.addEventListener("lingoflow:auth-state", event => {
@@ -7482,20 +7482,22 @@ async function openLingoTypePractice(source, { canOpen = () => true } = {}) {
     if (request.signal.aborted || !canOpen() || !await openLearningView("practice") ||
         request.signal.aborted || getAppNavigationState()?.view !== "practice") return false;
     controller.mount();
-    controller.selectSource(source);
+    controller.selectSource(source, { articleTitle });
     return true;
   } finally {
     request.abort();
   }
 }
 
-async function openFeaturedArticle(article, signal) {
-  if (articleSavePromise || signal.aborted || !confirmReplacingUnsavedDraft()) return false;
+async function openFeaturedArticle(article, signal, view = "featured") {
+  if (articleSavePromise || signal?.aborted || getAppNavigationState()?.view !== view ||
+      !confirmReplacingUnsavedDraft()) return false;
   const library = window.LingoFlowArticleLibrary;
   const writer = window.LingoFlowArticleSyncWriteService;
   const draft = document.getElementById("inputText");
   const draftBefore = draft.value;
-  const isCurrent = () => !signal.aborted && getAppNavigationState()?.view === "featured" &&
+  const account = getLearningAccount();
+  const isCurrent = () => !signal?.aborted && getLearningAccount() === account && getAppNavigationState()?.view === view &&
     (!hasUnsavedArticleDraft() || draft.value === draftBefore);
   const sourceId = `featured:${article.id}`;
   let saved = await library.findArticleBySource("library", sourceId);
@@ -7529,12 +7531,13 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=review-v1").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       openArticle: openFeaturedArticle,
       openPractice: (article, signal) => openLingoTypePractice({ kind: "article", articleId: article.id }, {
-        canOpen: () => !signal.aborted
+        canOpen: () => !signal.aborted,
+        articleTitle: article.titleZh
       })
     });
     return featuredPage;
@@ -8786,6 +8789,9 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
+  void import("./featured-page.mjs?v=review-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
+    document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
+  )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();
   updateLegacyImportModePresentation();
   window.addEventListener("lingoflow:auth-state", updateSettingsAccountSummary);

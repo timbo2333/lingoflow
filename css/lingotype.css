@@ -24,6 +24,7 @@
 
 .practiceRoundHeader {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   align-items: center;
@@ -31,6 +32,18 @@
   color: var(--color-text-secondary);
   font-size: 14px;
 }
+.practiceRoundHeader progress {
+  flex: 0 0 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface-subtle);
+  accent-color: var(--color-text);
+  appearance: none;
+}
+.practiceRoundHeader progress::-webkit-progress-bar { border-radius: 999px; background: var(--color-surface-subtle); }
+.practiceRoundHeader progress::-webkit-progress-value { border-radius: 999px; background: var(--color-text); }
+.practiceRoundHeader progress::-moz-progress-bar { border-radius: 999px; background: var(--color-text); }
 .practiceRoundHeader:has([data-practice="progress"][hidden]):has([data-practice="end"][hidden]) {
   display: none;
 }
@@ -84,6 +97,8 @@
   margin-top: 14px;
 }
 .practiceWorkspace button { min-height: 44px; }
+.practiceWorkspace [data-practice="hint"] { -webkit-tap-highlight-color: transparent; }
+.practiceWorkspace [data-practice="hint"]:active { background: var(--color-surface-subtle); }
 .practiceControls .practiceSkip {
   border: 0;
   background: transparent;

@@ -2,24 +2,26 @@
 
 Content Lab 可以为每篇精选文章交付一组可独立练习的中英原句。中文提示要引导学习者回忆指定英文，英文原句和中文请一起审核。页面选择 3、5 或 10 句，少于所选数量时使用全部可用句子。同一轮按句子 ID 取不同记录。
 
+首批交付将五篇文章的句子汇总为一个 UTF-8 `sentences.json`，与 [精选目录 `catalog.json`](./featured-content-interface.md#content-lab-首批交付) 一起提交。每条提供句子 ID、英文原句、中文提示、文章 ID 和内容版本。每篇至少有一句，题量以实际审核通过的句子为准。
+
 ## JSON 格式
 
-新内容用 `schemaVersion: 1` 的对象封装 `sentences` 数组。下例用于说明接口，示例 ID 和文字不会进入内置题库。
+新内容用 `schemaVersion: 1` 的对象封装 `sentences` 数组。下例引用精选目录示例的第一段第一句，仅用于说明格式。
 
 ```json
 {
   "schemaVersion": 1,
   "sentences": [
     {
-      "id": "lf-example-01-s001",
+      "id": "lf-editorial-example-01-s001",
       "english": "The first bus arrived just before sunrise.",
       "chinese": "第一班公交车在日出前不久到了。",
       "chunks": ["just before sunrise"],
       "keywords": ["arrive", "sunrise"],
-      "level": "B1",
-      "topic": "daily-life",
-      "articleId": "lf-example-01",
-      "sourceRef": { "paragraphIndex": 2, "sentenceIndex": 0 },
+      "level": "A2",
+      "topic": "日常生活",
+      "articleId": "lf-editorial-example-01",
+      "sourceRef": { "paragraphIndex": 0, "sentenceIndex": 0 },
       "contentVersion": 1
     }
   ]
@@ -34,15 +36,18 @@ Content Lab 可以为每篇精选文章交付一组可独立练习的中英原�
 | `chunks` | 可选 | 重点表达列表，学习与巩固阶段展示。缺省为空数组。 |
 | `keywords` | 可选 | 关键词列表，巩固阶段展示。缺省为空数组。 |
 | `level`、`topic` | 可选 | 难度和主题，分别限 24、80 字符。当前仅作内容元数据。 |
-| `articleId` | 文章题必填 | 文章的稳定内容 ID，格式同 `id`。独立例句省略此项。 |
-| `sourceRef` | 可选 | 有 `articleId` 时可以标注原文位置。必含从零开始的 `paragraphIndex`，可含段内的 `sentenceIndex`，两者均为非负安全整数。采用 Content Lab 编辑稿的编号。 |
-| `contentVersion` | 新内容请填写 | 从 1 开始的正整数。兼容旧题库时，缺省为 1。同一题校订时保留 ID 并提高版本，换成另一道题时分配新 ID。 |
+| `articleId` | 文章题必填 | 与 `catalog.json` 里对应文章的 `id` 完全一致。独立例句省略此项。 |
+| `sourceRef` | 可选 | 有 `articleId` 时可以标注原文位置。必含从零开始的 `paragraphIndex`，可含段内的 `sentenceIndex`，两者均为非负安全整数。以交付的 `content` 为准，标题单独提供，段落按正文中的空行划分。 |
+| `contentVersion` | 首批交付必填 | 从 1 开始的正整数。兼容旧题库时，缺省为 1。同一题校订时保留 ID 并提高版本，换成另一道题时分配新 ID。 |
 
 `chunks` 和 `keywords` 各最多 24 项，每项去除首尾空白后为 1–120 个字符。读取时拒绝不支持的格式版本、缺少必填项、重复 ID、无效字段以及只由可忽略标点构成的答案。单批有错误时提示加载失败。题库允许空集合，页面会显示暂无练习句子。建议交付前检查中文是否准确、难度是否合适、原文引用能否复查，以及题目是否重复。
+
+英文原句应能在交付正文逐字找到，中文提示应能对应这句原文。检查句子 ID 在本批及现有题库中均唯一，五篇文章都有配套句子，且文章 ID 无悬空引用。原文位置可以省略；填写时应对应同一版本正文。
 
 ## 现有接入方式
 
 - 内置题库位于 `data/lingotype/sentences.json`。读取器兼容原 LingoType V0.1 的无外层对象数组，原有题目 ID 保留，缺省内容版本为 1。
+- Phase 2B 的本地审核预览在内存中合并 `sentences` 数组。Content Lab 交付包只需包含首批文章的句子，正式发布时再合入已审核题目并保留内置例句。
 - 页面集成可调用 `await openLingoTypePractice({ kind: "sentences", sentences })` 打开指定题集。这里的 `sentences` 可传数组或上面的版本化 JSON 对象。用户在练习页选择数量，再点击「开始本轮」。
 - 按文章调用 `await openLingoTypePractice({ kind: "article", articleId })`。当前读取同一份题库并按 ID 精确匹配；审核通过的文章材料可加入该题库。文章题与内置例句分开取用。可以日后更换题库来源，练习页使用同一个接口。
 - `await openLingoTypePractice()` 打开内置例句。指定题集来源仅在当前练习页内存中保留。离页、刷新或账号改变后，重新打开带文章的练习需要由调用方再次指定。

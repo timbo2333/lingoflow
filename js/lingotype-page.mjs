@@ -70,6 +70,8 @@ export function createPracticePage(root, { speak, getAccount }) {
     resetSentence();
     ui.progress.hidden = true;
     ui.progress.textContent = "";
+    ui.roundMeter.hidden = true;
+    ui.roundMeter.value = 0;
     for (const field of [ui.completedCount, ui.skippedCount, ui.remainingCount, ui.differenceCount, ui.hintCount]) {
       field.textContent = "";
     }
@@ -96,6 +98,9 @@ export function createPracticePage(root, { speak, getAccount }) {
     renderWords(ui.studyChunks, chunks);
     ui.progress.textContent = `第 ${round.index + 1} 句 / 共 ${round.sentences.length} 句`;
     ui.progress.hidden = false;
+    ui.roundMeter.max = round.sentences.length;
+    ui.roundMeter.value = round.completed + round.skipped;
+    ui.roundMeter.hidden = false;
     show(ui.study);
   }
 
@@ -141,6 +146,7 @@ export function createPracticePage(root, { speak, getAccount }) {
   function showReview() {
     if (phase !== ui.recall) return;
     round.completed++;
+    ui.roundMeter.value = round.completed + round.skipped;
     const { english, chinese, chunks, keywords } = round.sentences[round.index];
     resetSentence();
     ui.reviewEnglish.textContent = english;
@@ -230,6 +236,7 @@ export function createPracticePage(root, { speak, getAccount }) {
     stopAudio();
     resetSentence();
     ui.progress.hidden = true;
+    ui.roundMeter.hidden = true;
     ui.completedCount.textContent = round.completed;
     ui.skippedCount.textContent = round.skipped;
     ui.remainingCount.textContent = round.sentences.length - round.completed - round.skipped;
@@ -246,9 +253,12 @@ export function createPracticePage(root, { speak, getAccount }) {
     else endRound();
   }
 
-  function selectSource(value) {
+  function selectSource(value, { articleTitle } = {}) {
     const next = preparePracticeSource(value);
     source = next;
+    const title = source.kind === "article" ? articleTitle : "";
+    ui.articleTitle.textContent = title ? `文章来源 · ${title}` : "";
+    ui.articleTitle.hidden = !title;
     ui.source.textContent = { builtin: "内置例句", sentences: "指定句集", article: "文章配套练习" }[source.kind];
     showSetup();
   }

@@ -1,6 +1,45 @@
 import { FEATURED_LEVELS, filterFeaturedArticles, loadFeaturedCatalog } from "./featured-content.mjs";
 import { loadPracticeCatalog } from "./lingotype-content.mjs?v=featured-v1";
 
+export async function renderHomeFeatured(root, openArticle) {
+  const list = root.querySelector("#homeFeaturedList");
+  const status = root.querySelector("#homeFeaturedStatus");
+  let articles;
+  try {
+    articles = (await loadFeaturedCatalog()).filter(article => article.content).slice(0, 3);
+  } catch {
+    return;
+  }
+  if (!articles.length) return;
+  const template = root.querySelector("#homeFeaturedItem");
+  let opening = false;
+  list.replaceChildren(...articles.map(article => {
+    const row = template.content.firstElementChild.cloneNode(true);
+    const button = row.querySelector("button");
+    button.setAttribute("aria-label", `阅读精选文章：${article.titleZh}`);
+    row.querySelector(".featuredHomeEnglish").textContent = article.titleEn;
+    row.querySelector(".featuredHomeChinese").textContent = article.titleZh;
+    row.querySelector(".featuredHomeMeta").textContent = `${article.level} · 约 ${article.minutes} 分钟`;
+    button.addEventListener("click", async () => {
+      if (opening) return;
+      opening = button.disabled = true;
+      status.textContent = "";
+      try {
+        await openArticle(article);
+      } catch (error) {
+        status.textContent = error.message || "暂时无法打开文章。";
+      } finally {
+        opening = button.disabled = false;
+      }
+    });
+    return row;
+  }));
+  list.hidden = false;
+  root.querySelector("#startFromFeatured").hidden = false;
+  root.querySelector("#startFromImport").classList.add("secondary");
+  root.querySelector("#learningStartDescription").textContent = "从精选文章开始，也可以导入自己的英文材料。";
+}
+
 export function createFeaturedPage(root, { openArticle, openPractice, getAccount }) {
   const ui = Object.fromEntries(Array.from(root.querySelectorAll("[data-featured]"), element => [
     element.dataset.featured, element
