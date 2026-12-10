@@ -12,6 +12,7 @@
  <link rel="stylesheet" href="css/learning-collections.css?v=1">
  <link rel="stylesheet" href="css/learning-reader-settings.css?v=1">
  <link rel="stylesheet" href="css/lingotype.css?v=1">
+ <link rel="stylesheet" href="css/featured.css?v=1">
 
 
 </head>
@@ -297,6 +298,7 @@
                   onclick="closeModal('learningSidebar')"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
           <nav class="learningNav" aria-label="主导航">
             <button type="button" data-learning-view="home" aria-current="page"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-home"/></svg>首页</button>
+            <button type="button" data-learning-view="featured"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-book"/></svg>精选阅读</button>
             <button type="button" data-learning-view="practice"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-check"/></svg>学习练习</button>
             <button id="learningImportNav" type="button" data-learning-view="import"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-import"/></svg>导入文章</button>
             <button id="myArticlesInputButton" type="button" onclick="openMyArticles()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg>我的文章</button>
@@ -355,6 +357,15 @@
             </section>
           </div>
 
+          <section class="learningCard featuredHomeEntry" aria-labelledby="featuredHomeTitle">
+            <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-book"/></svg>
+            <div>
+              <h3 id="featuredHomeTitle">精选阅读</h3>
+              <p>按主题和难度找文章，有配套句集时也可以直接练习。</p>
+            </div>
+            <button type="button" class="secondary" data-learning-view="featured">浏览精选</button>
+          </section>
+
           <div class="learningHomeDetails">
             <section id="homeRecentReading" class="learningCard learningRecent" aria-labelledby="homeRecentTitle" hidden>
               <div class="learningSectionHeading">
@@ -411,6 +422,47 @@
               <span class="versionBadge">V0.9 · 正式版</span>
             </div>
           </div>
+        </section>
+
+        <section id="learningFeatured" aria-labelledby="learningFeaturedTitle" hidden>
+          <header class="learningIntro">
+            <h2 id="learningFeaturedTitle" tabindex="-1">精选阅读</h2>
+            <p>按主题和难度挑选英文文章。开始阅读后，文章会加入「我的文章」。</p>
+          </header>
+          <div class="learningCard featuredFilters" data-featured="filters" hidden>
+            <div class="featuredField">
+              <label for="featuredSearch">标题搜索</label>
+              <input id="featuredSearch" type="search" data-featured="query" maxlength="160" placeholder="英文或中文标题">
+            </div>
+            <div class="featuredField">
+              <label for="featuredTopic">主题</label>
+              <select id="featuredTopic" data-featured="topic"></select>
+            </div>
+            <div class="featuredField">
+              <label for="featuredLevel">难度</label>
+              <select id="featuredLevel" data-featured="level"></select>
+            </div>
+          </div>
+          <div class="featuredStatus">
+            <p data-featured="status" role="status"></p>
+            <button class="secondary" type="button" data-featured="retry" hidden>重试</button>
+            <p data-featured="actionStatus" role="status"></p>
+          </div>
+          <p class="learningCard featuredEmpty" data-featured="empty" hidden></p>
+          <div class="featuredArticles" data-featured="list"></div>
+          <template data-featured="template">
+            <article class="learningCard featuredArticle">
+              <p class="featuredArticleMeta" data-card="meta"></p>
+              <h3 class="learningTitle" lang="en" data-card="english"></h3>
+              <p class="featuredArticleTitleZh" data-card="chinese"></p>
+              <p class="featuredArticleSummary" data-card="summary"></p>
+              <p class="featuredArticleAttribution" data-card="attribution"></p>
+              <div class="learningCardActions">
+                <button type="button" data-card="read">开始阅读</button>
+                <button type="button" class="secondary" data-card="practice">句子练习</button>
+              </div>
+            </article>
+          </template>
         </section>
 
         <section id="learningPractice" aria-labelledby="learningPracticeTitle" hidden>
@@ -1618,7 +1670,7 @@
 </div>
 
 <script src="js/reading-resume.js"></script>
-<script src="js/article-library.js?v=progress-resolution-v1"></script>
+<script src="js/article-library.js?v=featured-v1"></script>
 <script src="js/article-sync-size.js"></script>
 <script src="js/article-sync-projection.js"></script>
 <script src="js/backup-v2-schema.js"></script>
@@ -1645,7 +1697,7 @@
 <script src="js/progress-sync-cloud-service.js?v=progress-resolution-v1"></script>
 <script src="js/progress-local-desired.js?v=progress-resolution-v1"></script>
 <script src="js/article-sync-repository.js"></script>
-<script src="js/article-sync-local-engine.js"></script>
+<script src="js/article-sync-local-engine.js?v=featured-v1"></script>
 <script src="js/article-sync-cloud-protocol.js"></script>
 <script src="js/article-sync-cloud-service.js"></script>
 <script src="js/article-sync-bootstrap-coordinator.js"></script>
@@ -1685,7 +1737,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=lingotype-v1"></script>
+<script src="js/main.js?v=featured-v1"></script>
 
 </body>
 </html>

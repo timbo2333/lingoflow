@@ -1,0 +1,79 @@
+.featuredHomeEntry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 14px 20px;
+}
+.featuredHomeEntry div { flex: 1; min-width: 0; }
+.featuredHomeEntry h3 { margin: 0 0 3px; font-size: 16px; }
+.featuredHomeEntry p { font-size: 13px; }
+.featuredHomeEntry button { min-height: 44px; white-space: nowrap; }
+
+.featuredFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 20px;
+}
+.featuredField {
+  display: grid;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+.featuredFilters :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  padding: 8px 11px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 16px;
+}
+.featuredFilters :is(input, select):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.featuredStatus {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+.featuredStatus p:empty { margin: 0; }
+.featuredEmpty { color: var(--color-text-secondary); }
+.featuredArticles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+.featuredArticle {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.featuredArticle .featuredArticleMeta, .featuredArticle .featuredArticleAttribution {
+  font-size: 13px;
+}
+.featuredArticle .featuredArticleTitleZh {
+  color: var(--color-text);
+  font-size: 15px;
+}
+.featuredArticle p { overflow-wrap: anywhere; }
+.featuredArticle .featuredArticleSummary { line-height: 1.55; }
+.featuredArticle .featuredArticleAttribution { margin-top: auto; padding-top: 6px; }
+.featuredArticle .learningCardActions { margin-top: 6px; }
+
+@media (max-width: 880px) {
+  .featuredArticles { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .featuredFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .featuredField:first-child { grid-column: 1 / -1; }
+  .featuredHomeEntry { gap: 8px; }
+  .featuredHomeEntry > .learningIcon { display: none; }
+}

@@ -19,9 +19,10 @@
     const size = window.LingoFlowArticleSyncSize;
     const hooks = deps.hooks || {};
 
-    async function mutate(operation, articleId, candidateRecord, owner) {
+    async function mutate(operation, articleId, candidateRecord, owner, { createOnly = false } = {}) {
       const candidate = projection.projectArticleForSync(candidateRecord);
       const before = await repository.getProjection(articleId);
+      if (createOnly && before) return { status: "already-exists", articleId };
       const oversized = size.validateArticleCloudSyncSize(candidate).status !== "valid";
       if (!oversized && operation === "put" && before &&
           projection.compareArticleSyncProjection(before, candidate)) {
@@ -43,6 +44,7 @@
       const mutationId = `article:${crypto.randomUUID()}`;
       const sidecar = await state.getArticleSidecar(owner.ownerId, owner.bindingId, articleId);
       if (!["ready", "missing"].includes(sidecar.status)) return sidecar;
+      if (createOnly && sidecar.sidecar?.knownRevision != null) return { status: "already-exists", articleId };
       const prepared = await state.prepareArticleMutation({
         ownerId: owner.ownerId,
         bindingId: owner.bindingId,
@@ -67,9 +69,10 @@
       return { ...ready, article: written.article, mutationId };
     }
 
-    async function mutateDesired(operation, articleId, candidateRecord, owner) {
+    async function mutateDesired(operation, articleId, candidateRecord, owner, { createOnly = false } = {}) {
       const candidate = projection.projectArticleForSync(candidateRecord);
       const before = await repository.getProjection(articleId);
+      if (createOnly && before) return { status: "already-exists", articleId };
       const oversized = size.validateArticleCloudSyncSize(candidate).status !== "valid";
       if (!oversized && before && projection.compareArticleSyncProjection(before, candidate)) {
         return { status: "unchanged", article: await library.getArticle(articleId), articleId };
@@ -90,6 +93,7 @@
       const mutationId = `article:${crypto.randomUUID()}`;
       const sidecar = await state.getArticleSidecar(owner.ownerId, owner.bindingId, articleId);
       if (!["ready", "missing"].includes(sidecar.status)) return sidecar;
+      if (createOnly && sidecar.sidecar?.knownRevision != null) return { status: "already-exists", articleId };
       const prepared = await state.prepareArticleMutation({
         ownerId: owner.ownerId,
         bindingId: owner.bindingId,
@@ -121,7 +125,7 @@
 
     async function createDesiredArticle(input, owner) {
       const article = library.planCreateArticle(input);
-      return await mutateDesired("put", article.id, article, owner);
+      return await mutateDesired("put", article.id, article, owner, { createOnly: true });
     }
 
     async function editDesiredArticle(articleId, changes, owner) {
@@ -239,7 +243,7 @@
         return { status: "local-only", article: await library.createArticle(input) };
       }
       const article = library.planCreateArticle(input);
-      return await mutate("put", article.id, article, owner);
+      return await mutate("put", article.id, article, owner, { createOnly: true });
     }
 
     async function editArticle(articleId, changes, owner) {

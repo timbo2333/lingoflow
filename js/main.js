@@ -6922,7 +6922,7 @@ function getArticleSourceLabel(article) {
     const filename = String(article.sourceTitle || "").trim();
     return filename ? `TXT 导入 · ${filename}` : "TXT 导入";
   }
-  if (article?.sourceType === "library") return "内置文章";
+  if (article?.sourceType === "library") return article.sourceId?.startsWith("featured:") ? "精选阅读" : "内置文章";
   return "粘贴文本";
 }
 
@@ -7241,7 +7241,7 @@ function getAppNavigationState(state = history.state) {
     return null;
   }
 
-  if (["home", "import", "practice"].includes(navigation.view)) {
+  if (["home", "import", "practice", "featured"].includes(navigation.view)) {
     return {
       version: APP_NAVIGATION_HISTORY_VERSION,
       view: navigation.view,
@@ -7276,7 +7276,7 @@ function getAppNavigationState(state = history.state) {
       libraryView: navigation.libraryView,
       libraryDepth: expectedLibraryDepth,
       sessionId: navigation.sessionId,
-      ...(["import", "practice"].includes(navigation.workspaceView) ? { workspaceView: navigation.workspaceView } : {})
+      ...(["import", "practice", "featured"].includes(navigation.workspaceView) ? { workspaceView: navigation.workspaceView } : {})
     };
   }
 
@@ -7354,7 +7354,7 @@ function pushMyArticlesHistoryState(view) {
     libraryView: view,
     libraryDepth,
     sessionId: myArticlesHistorySessionId,
-    ...(["import", "practice"].includes(workspaceView) ? { workspaceView } : {})
+    ...(["import", "practice", "featured"].includes(workspaceView) ? { workspaceView } : {})
   };
 
   pushAppNavigationState(navigation);
@@ -7453,8 +7453,10 @@ function isReaderViewActive() {
 
 let practicePage;
 let practicePageLoad;
+let featuredPage;
+let featuredPageLoad;
 
-function getPracticeAccount(state = window.LingoFlowSupabaseAuth?.getState()) {
+function getLearningAccount(state = window.LingoFlowSupabaseAuth?.getState()) {
   return state?.status === "authenticated" ? state.user?.id ?? null : null;
 }
 
@@ -7462,22 +7464,22 @@ function loadPracticePage() {
   practicePageLoad ??= import("./lingotype-page.mjs?v=1").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
-      getAccount: getPracticeAccount
+      getAccount: getLearningAccount
     });
     return practicePage;
   });
   return practicePageLoad;
 }
 
-async function openLingoTypePractice(source) {
-  const account = getPracticeAccount();
+async function openLingoTypePractice(source, { canOpen = () => true } = {}) {
+  const account = getLearningAccount();
   const request = new AbortController();
   window.addEventListener("lingoflow:auth-state", event => {
-    if (getPracticeAccount(event.detail) !== account) request.abort();
+    if (getLearningAccount(event.detail) !== account) request.abort();
   }, { signal: request.signal });
   try {
     const controller = await loadPracticePage();
-    if (request.signal.aborted || !await openLearningView("practice") ||
+    if (request.signal.aborted || !canOpen() || !await openLearningView("practice") ||
         request.signal.aborted || getAppNavigationState()?.view !== "practice") return false;
     controller.mount();
     controller.selectSource(source);
@@ -7487,11 +7489,69 @@ async function openLingoTypePractice(source) {
   }
 }
 
+async function openFeaturedArticle(article, signal) {
+  if (articleSavePromise || signal.aborted || !confirmReplacingUnsavedDraft()) return false;
+  const library = window.LingoFlowArticleLibrary;
+  const writer = window.LingoFlowArticleSyncWriteService;
+  const draft = document.getElementById("inputText");
+  const draftBefore = draft.value;
+  const isCurrent = () => !signal.aborted && getAppNavigationState()?.view === "featured" &&
+    (!hasUnsavedArticleDraft() || draft.value === draftBefore);
+  const sourceId = `featured:${article.id}`;
+  let saved = await library.findArticleBySource("library", sourceId);
+  if (!isCurrent()) return false;
+  if (!saved) {
+    try {
+      saved = await writer.createArticle({
+        title: article.titleEn,
+        content: article.content,
+        sourceType: "library",
+        sourceId,
+        sourceTitle: article.titleEn,
+        sourceAttribution: `${article.source.attribution} · ${article.source.rights}`
+      });
+    } catch {
+      // A competing tab or cloud pull may have committed the same copy.
+      if (!isCurrent()) return false;
+      saved = await library.findArticleBySource("library", sourceId);
+      if (!saved) throw new Error("暂时无法保存这篇文章，请稍后重试。");
+    }
+  }
+  if (!isCurrent()) return false;
+  if (saved.deletedAt) throw new Error("这篇文章在「我的文章 → 最近删除」中。恢复后可以继续阅读。");
+  return openSavedArticle(saved.id, { draftConfirmed: true, isCurrent });
+}
+
+function showFeaturedView(visible) {
+  const section = document.getElementById("learningFeatured");
+  section.hidden = !visible;
+  if (!visible) {
+    featuredPage?.unmount();
+    return;
+  }
+  featuredPageLoad ??= import("./featured-page.mjs").then(({ createFeaturedPage }) => {
+    featuredPage = createFeaturedPage(section, {
+      getAccount: getLearningAccount,
+      openArticle: openFeaturedArticle,
+      openPractice: (article, signal) => openLingoTypePractice({ kind: "article", articleId: article.id }, {
+        canOpen: () => !signal.aborted
+      })
+    });
+    return featuredPage;
+  });
+  void featuredPageLoad.then(controller => {
+    if (!section.hidden && !isReaderViewActive()) controller.mount();
+  }).catch(() => {
+    section.querySelector('[data-featured="status"]').textContent = "精选阅读暂时无法加载，请刷新页面后重试。";
+  });
+}
+
 function showLearningView(view) {
   const panel = document.getElementById("inputPanel");
   panel.dataset.view = view;
   document.getElementById("learningHome").hidden = view !== "home";
   document.getElementById("learningImport").hidden = view !== "import";
+  showFeaturedView(view === "featured");
   const practice = document.getElementById("learningPractice");
   practice.hidden = view !== "practice";
   if (practice.hidden) practicePage?.unmount();
@@ -7521,7 +7581,9 @@ async function openLearningView(view, { focus = true } = {}) {
     window.scrollTo({ top: 0, behavior: "auto" });
   }
   if (focus) {
-    const focusId = { home: "learningHome", import: "learningImportTitle", practice: "learningPracticeTitle" }[view];
+    const focusId = {
+      home: "learningHome", import: "learningImportTitle", practice: "learningPracticeTitle", featured: "learningFeaturedTitle"
+    }[view];
     if (focusId) document.getElementById(focusId).focus();
   }
   return true;
@@ -7579,7 +7641,7 @@ async function restoreHomeView(view = "home") {
 }
 
 async function restoreViewFromHistory(navigation, options = {}) {
-  if (!navigation || ["home", "import", "practice"].includes(navigation.view)) {
+  if (!navigation || ["home", "import", "practice", "featured"].includes(navigation.view)) {
     return restoreHomeView(navigation?.view);
   }
 
@@ -8275,12 +8337,13 @@ async function openMyArticles() {
 
 async function openSavedArticle(articleId, options = {}) {
   cancelReadingInput();
-  if (!options.fromHistory && !confirmReplacingUnsavedDraft()) return false;
+  if (!options.fromHistory && !options.draftConfirmed && !confirmReplacingUnsavedDraft()) return false;
   const openGeneration = ++readerOpenGeneration;
   const renderGeneration = readingPositionRenderToken;
   const movementGeneration = readerMovementGeneration;
   cancelCloudResumeRestore();
-  const openCurrent = () => openGeneration === readerOpenGeneration && renderGeneration === readingPositionRenderToken;
+  const openCurrent = () => openGeneration === readerOpenGeneration && renderGeneration === readingPositionRenderToken &&
+    options.isCurrent?.() !== false;
 
   try {
     await flushReadingProgress();
@@ -8328,7 +8391,7 @@ async function openSavedArticle(articleId, options = {}) {
     if (!options.fromHistory) pushReaderHistoryState(openedArticle.id);
     return true;
   } catch (error) {
-    if (!options.fromHistory) {
+    if (!options.fromHistory && options.isCurrent?.() !== false) {
       alert(`无法打开文章：${error.message || "未知错误"}`);
     }
     return false;
@@ -8376,7 +8439,10 @@ function setReaderArticleTitleState(title) {
 }
 
 function setReaderShellActive(active) {
-  if (active) practicePage?.unmount();
+  if (active) {
+    practicePage?.unmount();
+    featuredPage?.unmount();
+  }
   const toolbar = document.getElementById("readingToolbar");
   const layout = document.getElementById("readerLayout");
 
@@ -8385,6 +8451,7 @@ function setReaderShellActive(active) {
   layout?.classList.toggle("show", active);
 
   if (!active) {
+    updateReadingProgress();
     const sizeNotice = document.getElementById("articleCloudSizeNotice");
     if (sizeNotice) sizeNotice.hidden = true;
     closeReaderPopovers();

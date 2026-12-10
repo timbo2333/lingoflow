@@ -65,12 +65,15 @@ export function preparePracticeSource(source = { kind: "builtin" }) {
   throw new Error("Invalid practice source");
 }
 
-export async function loadPracticeSentences(source, { signal } = {}) {
-  if (source.kind === "sentences") return source.sentences;
-
+export async function loadPracticeCatalog({ signal } = {}) {
   const response = await fetch(catalogUrl, { signal });
   if (!response.ok) throw new Error("Practice catalog is unavailable");
-  const catalog = parsePracticeCatalog(await response.json());
+  return parsePracticeCatalog(await response.json());
+}
+
+export async function loadPracticeSentences(source, { signal } = {}) {
+  if (source.kind === "sentences") return source.sentences;
+  const catalog = await loadPracticeCatalog({ signal });
   return catalog.filter(sentence => sentence.articleId === (
     source.kind === "article" ? source.articleId : undefined
   ));

@@ -118,6 +118,10 @@
       const sourceId = String(input?.sourceId || "").trim();
       if (!sourceId) throw new Error("内置文章来源缺少 sourceId。");
       record.sourceId = sourceId;
+      // The catalogue ID persists across editorial revisions and devices.
+      if (/^featured:[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(sourceId)) {
+        record.id = `article:${sourceId}`;
+      }
     }
 
     applyOptionalText(record, "sourceTitle", input?.sourceTitle);
