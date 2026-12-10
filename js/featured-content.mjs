@@ -20,6 +20,12 @@ function parseReferences(value = []) {
   });
 }
 
+function parseTags(value) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 24) throw new Error("Invalid featured tags");
+  return [...new Set(value.map(tag => text(tag, 60)))].sort();
+}
+
 export function parseFeaturedCatalog(payload) {
   if (payload?.schemaVersion !== 1 || !Array.isArray(payload.articles)) {
     throw new Error("Invalid featured catalog");
@@ -42,11 +48,12 @@ export function parseFeaturedCatalog(payload) {
       topic: text(item.topic, 60),
       level: item.level,
       minutes: item.minutes,
+      tags: parseTags(item.tags),
       content: item.content === undefined ? undefined : text(item.content, 200_000),
       source: {
         attribution: text(item.source?.attribution, 240),
         rights: text(item.source?.rights, 240),
-        note: item.source?.note === undefined ? "" : text(item.source.note, 500),
+        note: item.source?.note === undefined || item.source.note === "" ? "" : text(item.source.note, 500),
         references: parseReferences(item.source?.references)
       }
     };

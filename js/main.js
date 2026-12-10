@@ -7531,11 +7531,13 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=source-v1").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=public-content-v1").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       openArticle: openFeaturedArticle,
-      openPractice: (article, signal) => openLingoTypePractice({ kind: "article", articleId: article.id }, {
+      openPractice: (article, signal, sentences) => openLingoTypePractice({
+        kind: "article", articleId: article.id, sentences
+      }, {
         canOpen: () => !signal.aborted,
         articleTitle: article.titleZh
       })
@@ -8789,7 +8791,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=source-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=public-content-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();

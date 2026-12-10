@@ -87,7 +87,8 @@ async function serve({ responses }, port) {
     try {
       const url = new URL(request.url, "http://127.0.0.1");
       const pathname = decodeURIComponent(url.pathname);
-      const contentType = mimeTypes[path.extname(pathname)] ?? "application/octet-stream";
+      const contentType = pathname === "/rest/v1/lingoflow_public_content"
+        ? mimeTypes[".json"] : mimeTypes[path.extname(pathname)] ?? "application/octet-stream";
       const override = responses.get(pathname);
       if (override !== undefined) {
         response.writeHead(200, { "Content-Type": contentType, "Cache-Control": "no-store" });
@@ -123,10 +124,19 @@ async function serve({ responses }, port) {
 (async () => {
   const [directory, option, portValue] = process.argv.slice(2);
   const validateOnly = option === "--check";
-  const port = Number(option === "--port" ? portValue : 4182);
-  if (!directory || (option && !["--check", "--port"].includes(option)) ||
+  const mockPublicContent = option === "--public-content";
+  const port = Number(option === "--port" || mockPublicContent ? portValue ?? 4182 : 4182);
+  if (!directory || (option && !["--check", "--port", "--public-content"].includes(option)) ||
       !Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error("Usage: node scripts/preview-content-batch.cjs <batch-directory> [--check | --port <port>]");
+    throw new Error("Usage: node scripts/preview-content-batch.cjs <batch-directory> [--check | --port <port> | --public-content [<port>]]");
+  }
+  if (mockPublicContent) {
+    const { readContentPackage } = await import("./publish-public-content.mjs");
+    const { snapshot } = await readContentPackage(directory);
+    return serve({ responses: new Map([
+      ["/rest/v1/lingoflow_public_content", JSON.stringify([{ revision: 1, payload: snapshot }])],
+      ["/js/supabase-config.js", 'window.LingoFlowSupabaseConfig = Object.freeze({ projectUrl: location.origin, publishableKey: "sb_publishable_content_review", publicContentEnabled: true });']
+    ]) }, port);
   }
   const batch = await loadBatch(directory);
   console.log(`Verified ${batch.articles} candidate articles and ${batch.sentences} linked sentences.`);

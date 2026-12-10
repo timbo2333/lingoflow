@@ -1,0 +1,87 @@
+const { test, expect } = require("./progress-strict-test");
+const { contentBundle } = require("./public-content-fixture");
+
+const publicPath = "**/rest/v1/lingoflow_public_content?**";
+const card = page => page.locator(".featuredArticle").filter({ hasText: "窗边的香草" });
+const personalArticles = page => page.evaluate(() => window.LingoFlowArticleLibrary.listArticles({ includeDeleted: true }));
+
+async function prepare(page, handler) {
+  await page.addInitScript(() => localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1"));
+  await page.route("**/js/supabase-config.js*", route => route.fulfill({ contentType: "application/javascript",
+    body: 'window.LingoFlowSupabaseConfig = { projectUrl: location.origin, publishableKey: "sb_publishable_mock", publicContentEnabled: true };' }));
+  await page.route(publicPath, handler);
+}
+
+async function openFeatured(page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "精选阅读", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "精选阅读", exact: true, level: 2 })).toBeVisible();
+}
+
+test("published reading and its exercises are paired; cache survives network failure; updates preserve the personal copy", async ({ page }) => {
+  let remote = contentBundle();
+  remote.article.content += " The kitchen smells fresh every morning.".repeat(110);
+  remote.assets.wordCount += 770;
+  let failure = false;
+  let requests = 0;
+  await prepare(page, async route => {
+    requests++;
+    expect(route.request().method()).toBe("GET");
+    expect(route.request().headers().apikey).toBe("sb_publishable_mock");
+    expect(route.request().headers().authorization).toBeUndefined();
+    if (failure) return route.fulfill({ status: 503 });
+    return route.fulfill({ json: [{ revision: remote.article.contentVersion,
+      payload: { schemaVersion: 1, articles: [remote] } }] });
+  });
+  await openFeatured(page);
+  await expect(page.locator(".featuredArticle")).toHaveCount(6);
+  await card(page).getByRole("button", { name: "句子练习" }).click();
+  await page.getByRole("button", { name: "开始本轮" }).click();
+  await expect(page.locator('[data-practice="studyEnglish"]')).toHaveText(remote.sentences[0].english);
+  expect(await personalArticles(page)).toEqual([]);
+  await page.goBack();
+  await card(page).getByRole("button", { name: "开始阅读" }).click();
+  await expect(page.locator("#readerArticleTitle")).toHaveText(remote.article.titleEn);
+  await expect.poll(() => page.evaluate(() => suppressReadingProgressSave)).toBe(false);
+  await page.mouse.move(620, 430);
+  await page.mouse.wheel(0, 800);
+  await expect.poll(async () => (await personalArticles(page))[0]?.reading?.resume?.progress ?? 0).toBeGreaterThan(0);
+  const [saved] = await personalArticles(page);
+  expect(saved.id).toBe("article:featured:mock-garden");
+  expect(saved.content).toBe(remote.article.content);
+  expect(requests).toBe(1);
+
+  await page.goBack();
+  await expect(card(page)).toBeVisible();
+  failure = true;
+  await page.reload();
+  await expect(card(page).getByRole("button", { name: "句子练习" })).toBeVisible();
+  expect(requests).toBe(2);
+
+  failure = false;
+  remote = contentBundle({ version: 2, english: "Fresh herbs grow in the garden." });
+  await page.reload();
+  await card(page).getByRole("button", { name: "句子练习" }).click();
+  await page.getByRole("button", { name: "开始本轮" }).click();
+  await expect(page.locator('[data-practice="studyEnglish"]')).toHaveText(remote.sentences[0].english);
+  await page.goBack();
+  await card(page).getByRole("button", { name: "开始阅读" }).click();
+  await expect(page.locator("#readerArticleTitle")).toHaveText(remote.article.titleEn);
+  const [after] = await personalArticles(page);
+  expect(after.id).toBe(saved.id);
+  expect(after.content).toBe(saved.content);
+  expect(after.reading).toEqual(saved.reading);
+  expect(requests).toBe(3);
+});
+
+test("a fresh browser with an invalid or unavailable public release still reads the bundled catalog", async ({ page }) => {
+  const broken = contentBundle();
+  broken.sentences[0].articleId = "unrelated";
+  await prepare(page, route => route.fulfill({ json: [{ revision: 1,
+    payload: { schemaVersion: 1, articles: [broken] } }] }));
+  await openFeatured(page);
+  await expect(page.locator(".featuredArticle")).toHaveCount(5);
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.locator(".featuredArticle").first().getByRole("button", { name: "句子练习" })).toBeVisible();
+  expect(await personalArticles(page)).toEqual([]);
+});
