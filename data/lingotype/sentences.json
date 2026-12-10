@@ -1,0 +1,164 @@
+[
+  {
+    "id": "sent_0001",
+    "english": "The policy has sparked widespread controversy.",
+    "chinese": "这项政策引发了广泛争议。",
+    "level": "B2",
+    "topic": "society",
+    "keywords": ["spark", "widespread", "controversy"],
+    "chunks": ["spark controversy"]
+  },
+  {
+    "id": "sent_0002",
+    "english": "She managed to keep calm under pressure.",
+    "chinese": "她设法在压力下保持冷静。",
+    "level": "B1",
+    "topic": "work",
+    "keywords": ["manage", "calm", "pressure"],
+    "chunks": ["keep calm", "under pressure"]
+  },
+  {
+    "id": "sent_0003",
+    "english": "The evidence points to a different conclusion.",
+    "chinese": "这些证据指向一个不同的结论。",
+    "level": "B2",
+    "topic": "research",
+    "keywords": ["evidence", "point", "conclusion"],
+    "chunks": ["point to a conclusion"]
+  },
+  {
+    "id": "sent_0004",
+    "english": "We need to take the long-term impact into account.",
+    "chinese": "我们需要考虑长期影响。",
+    "level": "B2",
+    "topic": "work",
+    "keywords": ["long-term", "impact", "account"],
+    "chunks": ["take into account", "long-term impact"]
+  },
+  {
+    "id": "sent_0005",
+    "english": "His remarks raised an important question.",
+    "chinese": "他的言论提出了一个重要问题。",
+    "level": "B1",
+    "topic": "communication",
+    "keywords": ["remark", "raise", "question"],
+    "chunks": ["raise a question"]
+  },
+  {
+    "id": "sent_0006",
+    "english": "The company is struggling to meet growing demand.",
+    "chinese": "这家公司正努力满足不断增长的需求。",
+    "level": "B2",
+    "topic": "business",
+    "keywords": ["struggle", "meet", "demand"],
+    "chunks": ["meet demand", "growing demand"]
+  },
+  {
+    "id": "sent_0007",
+    "english": "A brief conversation changed the course of her career.",
+    "chinese": "一次简短的谈话改变了她的职业道路。",
+    "level": "B2",
+    "topic": "life",
+    "keywords": ["brief", "course", "career"],
+    "chunks": ["change the course of"]
+  },
+  {
+    "id": "sent_0008",
+    "english": "The new system will gradually replace the old one.",
+    "chinese": "新系统将逐步取代旧系统。",
+    "level": "B1",
+    "topic": "technology",
+    "keywords": ["gradually", "replace", "system"],
+    "chunks": ["replace the old one"]
+  },
+  {
+    "id": "sent_0009",
+    "english": "Their decision came as a complete surprise to us.",
+    "chinese": "他们的决定让我们完全出乎意料。",
+    "level": "B1",
+    "topic": "life",
+    "keywords": ["decision", "complete", "surprise"],
+    "chunks": ["come as a surprise"]
+  },
+  {
+    "id": "sent_0010",
+    "english": "The report highlights a gap between policy and practice.",
+    "chinese": "这份报告凸显了政策与实践之间的差距。",
+    "level": "B2",
+    "topic": "society",
+    "keywords": ["highlight", "gap", "practice"],
+    "chunks": ["highlight a gap", "a gap between"]
+  },
+  {
+    "id": "sent_0011",
+    "english": "It takes time to build trust with a new team.",
+    "chinese": "与新团队建立信任需要时间。",
+    "level": "B1",
+    "topic": "work",
+    "keywords": ["build", "trust", "team"],
+    "chunks": ["build trust", "take time"]
+  },
+  {
+    "id": "sent_0012",
+    "english": "The results were consistent with our initial findings.",
+    "chinese": "这些结果与我们最初的发现一致。",
+    "level": "B2",
+    "topic": "research",
+    "keywords": ["consistent", "initial", "finding"],
+    "chunks": ["consistent with", "initial findings"]
+  },
+  {
+    "id": "sent_0013",
+    "english": "She was reluctant to make a promise she couldn't keep.",
+    "chinese": "她不愿许下自己无法兑现的承诺。",
+    "level": "B2",
+    "topic": "communication",
+    "keywords": ["reluctant", "promise", "keep"],
+    "chunks": ["reluctant to", "keep a promise"]
+  },
+  {
+    "id": "sent_0014",
+    "english": "Small changes can have a significant effect over time.",
+    "chinese": "随着时间推移，微小的改变也能产生显著影响。",
+    "level": "B2",
+    "topic": "life",
+    "keywords": ["significant", "effect", "time"],
+    "chunks": ["have a significant effect", "over time"]
+  },
+  {
+    "id": "sent_0015",
+    "english": "The proposal has received mixed reactions from the public.",
+    "chinese": "这项提议得到了公众褒贬不一的反应。",
+    "level": "B2",
+    "topic": "society",
+    "keywords": ["proposal", "mixed", "reaction"],
+    "chunks": ["receive mixed reactions"]
+  },
+  {
+    "id": "sent_0016",
+    "english": "We cannot rule out the possibility of further delays.",
+    "chinese": "我们不能排除进一步延误的可能性。",
+    "level": "C1",
+    "topic": "work",
+    "keywords": ["rule out", "possibility", "delay"],
+    "chunks": ["rule out the possibility", "further delays"]
+  },
+  {
+    "id": "sent_0017",
+    "english": "Her argument rests on a questionable assumption.",
+    "chinese": "她的论点建立在一个值得怀疑的假设之上。",
+    "level": "C1",
+    "topic": "research",
+    "keywords": ["argument", "rest", "assumption"],
+    "chunks": ["rest on an assumption"]
+  },
+  {
+    "id": "sent_0018",
+    "english": "The team found a practical way to reduce waste.",
+    "chinese": "团队找到了一种减少浪费的实用方法。",
+    "level": "B1",
+    "topic": "environment",
+    "keywords": ["practical", "reduce", "waste"],
+    "chunks": ["a practical way to", "reduce waste"]
+  }
+]

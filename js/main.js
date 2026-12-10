@@ -503,6 +503,14 @@ function speakHistoryWord(word, button) {
 
 function speakWord(word) {
   currentSpokenWord = word;
+  playEnglishSpeech(word);
+}
+
+function playEnglishSpeech(text, onError) {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    onError?.(new Error("Speech synthesis unavailable"));
+    return null;
+  }
 
   // 每次点击生成新的请求号；旧的延迟朗读会自动失效
   const requestId = ++speechRequestId;
@@ -519,20 +527,36 @@ function speakWord(word) {
     console.warn("Speech cancel warning:", error);
   }
 
-  const utterance = buildUtterance(word);
+  const utterance = buildUtterance(text);
+  let speaking = true;
+  utterance.onerror = event => {
+    speaking = false;
+    if (requestId === speechRequestId && !["canceled", "interrupted"].includes(event.error)) onError?.(event.error);
+  };
+  utterance.onend = () => { speaking = false; };
 
   // Chrome/Windows 下 cancel 后立刻 speak 偶尔会吞掉下一条。
   // 留一个很短的缓冲，快速连续点词时只朗读最后一次点击。
   speechTimer = setTimeout(() => {
     if (requestId !== speechRequestId) return;
+    speechTimer = null;
 
     try {
       if (speechSynthesis.paused) speechSynthesis.resume();
       speechSynthesis.speak(utterance);
     } catch (error) {
-      console.error("Speech synthesis error:", error);
+      speaking = false;
+      if (onError) onError(error);
+      else console.error("Speech synthesis error:", error);
     }
   }, 55);
+  return () => {
+    if (!speaking || requestId !== speechRequestId) return;
+    speechRequestId++;
+    clearTimeout(speechTimer);
+    speechTimer = null;
+    speechSynthesis.cancel();
+  };
 }
 
 function repeatCurrentWord() {
@@ -7217,7 +7241,7 @@ function getAppNavigationState(state = history.state) {
     return null;
   }
 
-  if (navigation.view === "home" || navigation.view === "import") {
+  if (["home", "import", "practice"].includes(navigation.view)) {
     return {
       version: APP_NAVIGATION_HISTORY_VERSION,
       view: navigation.view,
@@ -7252,7 +7276,7 @@ function getAppNavigationState(state = history.state) {
       libraryView: navigation.libraryView,
       libraryDepth: expectedLibraryDepth,
       sessionId: navigation.sessionId,
-      ...(navigation.workspaceView === "import" ? { workspaceView: "import" } : {})
+      ...(["import", "practice"].includes(navigation.workspaceView) ? { workspaceView: navigation.workspaceView } : {})
     };
   }
 
@@ -7322,6 +7346,7 @@ function getMyArticlesHistoryMarker(state = history.state) {
 function pushMyArticlesHistoryState(view) {
   const currentNavigation = getAppNavigationState();
   const libraryDepth = view === "deleted" ? 2 : 1;
+  const workspaceView = document.getElementById("inputPanel").dataset.view;
   const navigation = {
     version: APP_NAVIGATION_HISTORY_VERSION,
     view: "article-library",
@@ -7329,7 +7354,7 @@ function pushMyArticlesHistoryState(view) {
     libraryView: view,
     libraryDepth,
     sessionId: myArticlesHistorySessionId,
-    ...(document.getElementById("inputPanel").dataset.view === "import" ? { workspaceView: "import" } : {})
+    ...(["import", "practice"].includes(workspaceView) ? { workspaceView } : {})
   };
 
   pushAppNavigationState(navigation);
@@ -7426,11 +7451,57 @@ function isReaderViewActive() {
     document.getElementById("readerLayout")?.classList.contains("show");
 }
 
+let practicePage;
+let practicePageLoad;
+
+function getPracticeAccount(state = window.LingoFlowSupabaseAuth?.getState()) {
+  return state?.status === "authenticated" ? state.user?.id ?? null : null;
+}
+
+function loadPracticePage() {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=1").then(({ createPracticePage }) => {
+    practicePage = createPracticePage(document.getElementById("learningPractice"), {
+      speak: playEnglishSpeech,
+      getAccount: getPracticeAccount
+    });
+    return practicePage;
+  });
+  return practicePageLoad;
+}
+
+async function openLingoTypePractice(source) {
+  const account = getPracticeAccount();
+  const request = new AbortController();
+  window.addEventListener("lingoflow:auth-state", event => {
+    if (getPracticeAccount(event.detail) !== account) request.abort();
+  }, { signal: request.signal });
+  try {
+    const controller = await loadPracticePage();
+    if (request.signal.aborted || !await openLearningView("practice") ||
+        request.signal.aborted || getAppNavigationState()?.view !== "practice") return false;
+    controller.mount();
+    controller.selectSource(source);
+    return true;
+  } finally {
+    request.abort();
+  }
+}
+
 function showLearningView(view) {
   const panel = document.getElementById("inputPanel");
   panel.dataset.view = view;
   document.getElementById("learningHome").hidden = view !== "home";
   document.getElementById("learningImport").hidden = view !== "import";
+  const practice = document.getElementById("learningPractice");
+  practice.hidden = view !== "practice";
+  if (practice.hidden) practicePage?.unmount();
+  else {
+    void loadPracticePage().then(controller => {
+      if (!practice.hidden && !isReaderViewActive()) controller.mount();
+    }).catch(() => {
+      practice.querySelector('[data-practice="notice"]').textContent = "练习暂时无法加载，请刷新页面后重试。";
+    });
+  }
   document.getElementById("learningImportTitle").textContent = articleDraftMode === "editing" ? "编辑文章" : "导入文章";
   if (view === "home") renderHomeRecentFavorites();
   document.querySelectorAll(".learningNav [data-learning-view]").forEach(button => {
@@ -7449,7 +7520,10 @@ async function openLearningView(view, { focus = true } = {}) {
     await restoreHomeView(view);
     window.scrollTo({ top: 0, behavior: "auto" });
   }
-  if (focus) document.getElementById(view === "import" ? "learningImportTitle" : "learningHome").focus();
+  if (focus) {
+    const focusId = { home: "learningHome", import: "learningImportTitle", practice: "learningPracticeTitle" }[view];
+    if (focusId) document.getElementById(focusId).focus();
+  }
   return true;
 }
 
@@ -7505,7 +7579,7 @@ async function restoreHomeView(view = "home") {
 }
 
 async function restoreViewFromHistory(navigation, options = {}) {
-  if (!navigation || navigation.view === "home" || navigation.view === "import") {
+  if (!navigation || ["home", "import", "practice"].includes(navigation.view)) {
     return restoreHomeView(navigation?.view);
   }
 
@@ -8302,6 +8376,7 @@ function setReaderArticleTitleState(title) {
 }
 
 function setReaderShellActive(active) {
+  if (active) practicePage?.unmount();
   const toolbar = document.getElementById("readingToolbar");
   const layout = document.getElementById("readerLayout");
 
