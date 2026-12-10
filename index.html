@@ -428,7 +428,7 @@
             <div class="homeMetaActions" aria-label="帮助与版本">
               <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
               <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
-              <span class="versionBadge">V0.9.1</span>
+              <span class="versionBadge">V0.9.2</span>
             </div>
           </div>
         </section>
@@ -1395,7 +1395,7 @@
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
-            <strong class="settingValue">V0.9.1</strong>
+            <strong class="settingValue">V0.9.2</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
             <span class="settingSubValue settingsDictionaryAttribution">
               词典数据使用第三方 ECDICT 数据集；相关词典数据权利归原项目及各自数据来源所有。
@@ -1493,14 +1493,14 @@
       <div class="modalHeader">
         <div>
           <div id="helpModalTitle" class="modalTitle">❓ 一分钟上手</div>
-          <div class="modalSub">LingoFlow V0.9.1</div>
+          <div class="modalSub">LingoFlow V0.9.2</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
                 onclick="closeModal('helpModal')">×</button>
       </div>
 
       <div class="helpSteps">
-        <div class="helpStep"><b>1. 开始阅读</b><span>直接从首页或「精选阅读」挑一篇文章。也可以在「导入文章」中粘贴英文或导入 TXT。开始阅读后，文章会保存在「我的文章」。</span></div>
+        <div class="helpStep"><b>1. 开始阅读</b><span>无需登录，从首页或「精选阅读」挑一篇文章。若暂时无法获取最新目录，仍可阅读已缓存或内置的精选文章。也可以在「导入文章」中粘贴英文或导入 TXT。开始阅读后，文章会保存在「我的文章」。</span></div>
         <div class="helpStep"><b>2. 练习英文原句</b><span>在精选文章里点「句子练习」，或从「学习练习」打开内置例句。先读原句，再根据中文提示默写，最后核对答案。阅读和练习均可直接以访客身份使用。</span></div>
         <div class="helpStep"><b>3. 我的文章与继续阅读</b><span>阅读进度会自动保存。首页的「继续阅读」可回到未读完的文章，「最近阅读」可重新打开近期读过的文章。</span></div>
         <div class="helpStep"><b>4. 管理文章</b><span>可查看阅读状态、按状态筛选、搜索标题或来源文件名，并从“最近删除”恢复文章。</span></div>
@@ -1532,6 +1532,16 @@
         </div>
         <button class="iconClose" type="button" aria-label="关闭更新日志"
                 onclick="closeModal('changelogModal')">×</button>
+      </div>
+
+      <div class="changeVersion">
+        <div class="changeVersionTitle">V0.9.2</div>
+        <div class="changeDate">精选阅读内容库更新</div>
+        <ul>
+          <li>精选阅读扩充至 15 篇，提供 90 道文章配套题，保留 18 道内置题。</li>
+          <li>公共内容可独立于网站版本更新。网络暂时不可用时，可以继续使用已缓存或内置的内容。</li>
+          <li>打开读过的精选文章会继续使用已保存的个人副本和阅读位置。</li>
+        </ul>
       </div>
 
       <div class="changeVersion">
@@ -1714,7 +1724,7 @@
 <script src="js/query-event-repository.js"></script>
 <script src="js/history-baseline-repository.js"></script>
 <script src="js/preferences-repository.js"></script>
-<script src="js/supabase-config.js"></script>
+<script src="js/supabase-config.js?v=v0.9.2"></script>
 <script src="js/supabase-auth-service.js"></script>
 <script src="js/sync-canonical.js"></script>
 <script src="js/cloud-sync-protocol.js"></script>
@@ -1764,7 +1774,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=v0.9.1"></script>
+<script src="js/main.js?v=v0.9.2"></script>
 
 </body>
 </html>

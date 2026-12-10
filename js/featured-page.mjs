@@ -1,12 +1,12 @@
-import { FEATURED_LEVELS, filterFeaturedArticles, loadFeaturedCatalog } from "./featured-content.mjs?v=source-v1";
-import { loadPracticeCatalog } from "./lingotype-content.mjs?v=featured-v1";
+import { FEATURED_LEVELS, filterFeaturedArticles } from "./featured-content.mjs";
+import { loadPublicLearningContent } from "./public-content-store.mjs";
 
 export async function renderHomeFeatured(root, openArticle) {
   const list = root.querySelector("#homeFeaturedList");
   const status = root.querySelector("#homeFeaturedStatus");
   let articles;
   try {
-    articles = (await loadFeaturedCatalog()).filter(article => article.content).slice(0, 3);
+    articles = (await loadPublicLearningContent()).articles.filter(article => article.content).slice(0, 3);
   } catch {
     return;
   }
@@ -47,7 +47,7 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
   let lifecycle;
   let pending;
   let articles = [];
-  let practiceIds = new Set();
+  let exercisesByArticle = new Map();
 
   function options(select, label, values) {
     const previous = select.value;
@@ -102,9 +102,10 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       const read = card.querySelector('[data-card="read"]');
       const practice = card.querySelector('[data-card="practice"]');
       read.hidden = !article.content;
-      practice.hidden = !practiceIds.has(article.id);
+      const sentences = exercisesByArticle.get(article.id);
+      practice.hidden = !sentences;
       read.addEventListener("click", () => act(read, article, openArticle));
-      practice.addEventListener("click", () => act(practice, article, openPractice));
+      practice.addEventListener("click", () => act(practice, article, (selected, signal) => openPractice(selected, signal, sentences)));
       return card;
     }));
     ui.empty.hidden = Boolean(results.length);
@@ -118,21 +119,15 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     ui.empty.hidden = true;
     ui.list.replaceChildren();
     try {
-      const catalog = await loadFeaturedCatalog({ signal });
+      const { articles: catalog, sentences, exerciseLoadFailed } = await loadPublicLearningContent({ signal });
       if (signal.aborted) return;
-      let exerciseLoadFailed = false;
-      practiceIds = new Set();
-      if (catalog.length) {
-        try {
-          const exercises = await loadPracticeCatalog({ signal });
-          if (signal.aborted) return;
-          practiceIds = new Set(exercises.map(sentence => sentence.articleId).filter(Boolean));
-        } catch {
-          if (signal.aborted) return;
-          exerciseLoadFailed = true;
-        }
+      exercisesByArticle = new Map();
+      for (const sentence of sentences) {
+        if (!sentence.articleId) continue;
+        if (!exercisesByArticle.has(sentence.articleId)) exercisesByArticle.set(sentence.articleId, []);
+        exercisesByArticle.get(sentence.articleId).push(sentence);
       }
-      articles = catalog.filter(article => article.content || practiceIds.has(article.id));
+      articles = catalog.filter(article => article.content || exercisesByArticle.has(article.id));
       options(ui.topic, "全部主题", [...new Set(articles.map(article => article.topic))]);
       options(ui.level, "全部难度", FEATURED_LEVELS.filter(level => articles.some(article => article.level === level)));
       ui.filters.hidden = !articles.length;

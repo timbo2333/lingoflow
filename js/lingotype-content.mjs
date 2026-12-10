@@ -60,7 +60,11 @@ export function preparePracticeSource(source = { kind: "builtin" }) {
     return { kind: "sentences", sentences: parsePracticeCatalog(source.sentences) };
   }
   if (source?.kind === "article" && typeof source.articleId === "string" && stableId.test(source.articleId)) {
-    return { kind: "article", articleId: source.articleId };
+    const sentences = source.sentences === undefined ? undefined : parsePracticeCatalog(source.sentences);
+    if (sentences?.some(sentence => sentence.articleId !== source.articleId)) {
+      throw new Error("Practice snapshot belongs to a different article");
+    }
+    return { kind: "article", articleId: source.articleId, sentences };
   }
   throw new Error("Invalid practice source");
 }
@@ -72,11 +76,13 @@ export async function loadPracticeCatalog({ signal } = {}) {
 }
 
 export async function loadPracticeSentences(source, { signal } = {}) {
-  if (source.kind === "sentences") return source.sentences;
-  const catalog = await loadPracticeCatalog({ signal });
-  return catalog.filter(sentence => sentence.articleId === (
-    source.kind === "article" ? source.articleId : undefined
-  ));
+  if (source.sentences) return source.sentences;
+  if (source.kind === "article") {
+    const { loadPublicLearningContent } = await import("./public-content-store.mjs");
+    const { sentences } = await loadPublicLearningContent({ signal });
+    return sentences.filter(sentence => sentence.articleId === source.articleId);
+  }
+  return (await loadPracticeCatalog({ signal })).filter(sentence => !sentence.articleId);
 }
 
 export function selectPracticeRound(sentences, size, random = Math.random) {
