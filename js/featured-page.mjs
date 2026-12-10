@@ -1,0 +1,177 @@
+import { FEATURED_LEVELS, filterFeaturedArticles, loadFeaturedCatalog } from "./featured-content.mjs?v=source-v1";
+import { loadPracticeCatalog } from "./lingotype-content.mjs?v=featured-v1";
+
+export async function renderHomeFeatured(root, openArticle) {
+  const list = root.querySelector("#homeFeaturedList");
+  const status = root.querySelector("#homeFeaturedStatus");
+  let articles;
+  try {
+    articles = (await loadFeaturedCatalog()).filter(article => article.content).slice(0, 3);
+  } catch {
+    return;
+  }
+  if (!articles.length) return;
+  const template = root.querySelector("#homeFeaturedItem");
+  let opening = false;
+  list.replaceChildren(...articles.map(article => {
+    const row = template.content.firstElementChild.cloneNode(true);
+    const button = row.querySelector("button");
+    button.setAttribute("aria-label", `阅读精选文章：${article.titleZh}`);
+    row.querySelector(".featuredHomeEnglish").textContent = article.titleEn;
+    row.querySelector(".featuredHomeChinese").textContent = article.titleZh;
+    row.querySelector(".featuredHomeMeta").textContent = `${article.level} · 约 ${article.minutes} 分钟`;
+    button.addEventListener("click", async () => {
+      if (opening) return;
+      opening = button.disabled = true;
+      status.textContent = "";
+      try {
+        await openArticle(article);
+      } catch (error) {
+        status.textContent = error.message || "暂时无法打开文章。";
+      } finally {
+        opening = button.disabled = false;
+      }
+    });
+    return row;
+  }));
+  list.hidden = false;
+  root.querySelector("#startFromFeatured").hidden = false;
+  root.querySelector("#startFromImport").classList.add("secondary");
+  root.querySelector("#learningStartDescription").textContent = "从精选文章开始，也可以导入自己的英文材料。";
+}
+
+export function createFeaturedPage(root, { openArticle, openPractice, getAccount }) {
+  const ui = Object.fromEntries(Array.from(root.querySelectorAll("[data-featured]"), element => [
+    element.dataset.featured, element
+  ]));
+  let lifecycle;
+  let pending;
+  let articles = [];
+  let practiceIds = new Set();
+
+  function options(select, label, values) {
+    const previous = select.value;
+    const options = [new Option(label, ""), ...values.map(value => new Option(value, value))];
+    select.replaceChildren(...options);
+    if (values.includes(previous)) select.value = previous;
+  }
+
+  async function act(button, article, action) {
+    if (pending) return;
+    const current = new AbortController();
+    pending = current;
+    button.disabled = true;
+    ui.actionStatus.textContent = "";
+    try {
+      await action(article, current.signal);
+    } catch (error) {
+      if (!current.signal.aborted) ui.actionStatus.textContent = error.message || "暂时无法打开，请稍后重试。";
+    } finally {
+      if (pending === current) pending = undefined;
+      button.disabled = false;
+    }
+  }
+
+  function render() {
+    const results = filterFeaturedArticles(articles, {
+      query: ui.query.value, topic: ui.topic.value, level: ui.level.value
+    });
+    ui.list.replaceChildren(...results.map(article => {
+      const card = ui.template.content.firstElementChild.cloneNode(true);
+      const set = (part, value) => { card.querySelector(`[data-card="${part}"]`).textContent = value; };
+      set("english", article.titleEn);
+      set("chinese", article.titleZh);
+      set("summary", article.summary);
+      set("meta", `${article.topic} · ${article.level} · 约 ${article.minutes} 分钟`);
+      set("attribution", article.source.attribution);
+      set("rights", article.source.rights);
+      set("sourceNote", article.source.note);
+      card.querySelector('[data-card="sourceNote"]').hidden = !article.source.note;
+      const references = card.querySelector('[data-card="references"]');
+      references.hidden = !article.source.references.length;
+      for (const reference of article.source.references) {
+        const item = root.ownerDocument.createElement("li");
+        const link = root.ownerDocument.createElement("a");
+        link.textContent = reference.title;
+        link.href = reference.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        item.append(link);
+        references.append(item);
+      }
+      const read = card.querySelector('[data-card="read"]');
+      const practice = card.querySelector('[data-card="practice"]');
+      read.hidden = !article.content;
+      practice.hidden = !practiceIds.has(article.id);
+      read.addEventListener("click", () => act(read, article, openArticle));
+      practice.addEventListener("click", () => act(practice, article, openPractice));
+      return card;
+    }));
+    ui.empty.hidden = Boolean(results.length);
+    ui.empty.textContent = articles.length ? "没有符合条件的文章。" : "首批精选文章正在准备中。";
+  }
+
+  async function load(signal) {
+    ui.status.textContent = "正在加载精选文章…";
+    ui.retry.hidden = true;
+    ui.filters.hidden = true;
+    ui.empty.hidden = true;
+    ui.list.replaceChildren();
+    try {
+      const catalog = await loadFeaturedCatalog({ signal });
+      if (signal.aborted) return;
+      let exerciseLoadFailed = false;
+      practiceIds = new Set();
+      if (catalog.length) {
+        try {
+          const exercises = await loadPracticeCatalog({ signal });
+          if (signal.aborted) return;
+          practiceIds = new Set(exercises.map(sentence => sentence.articleId).filter(Boolean));
+        } catch {
+          if (signal.aborted) return;
+          exerciseLoadFailed = true;
+        }
+      }
+      articles = catalog.filter(article => article.content || practiceIds.has(article.id));
+      options(ui.topic, "全部主题", [...new Set(articles.map(article => article.topic))]);
+      options(ui.level, "全部难度", FEATURED_LEVELS.filter(level => articles.some(article => article.level === level)));
+      ui.filters.hidden = !articles.length;
+      ui.status.textContent = exerciseLoadFailed ? "句子练习暂时无法加载。" : "";
+      ui.retry.hidden = !exerciseLoadFailed;
+      render();
+    } catch {
+      if (signal.aborted) return;
+      ui.status.textContent = "精选文章暂时无法加载。";
+      ui.retry.hidden = false;
+    }
+  }
+
+  function mount() {
+    if (lifecycle) return;
+    lifecycle = new AbortController();
+    const { signal } = lifecycle;
+    let account = getAccount();
+    ui.query.addEventListener("input", render, { signal });
+    ui.topic.addEventListener("change", render, { signal });
+    ui.level.addEventListener("change", render, { signal });
+    ui.retry.addEventListener("click", () => load(signal), { signal });
+    const browser = root.ownerDocument.defaultView;
+    browser.addEventListener("lingoflow:auth-state", event => {
+      const next = getAccount(event.detail);
+      if (account !== next) pending?.abort();
+      account = next;
+    }, { signal });
+    browser.addEventListener("pagehide", unmount, { signal });
+    void load(signal);
+  }
+
+  function unmount() {
+    lifecycle?.abort();
+    lifecycle = undefined;
+    pending?.abort();
+    pending = undefined;
+    ui.actionStatus.textContent = "";
+  }
+
+  return { mount, unmount };
+}

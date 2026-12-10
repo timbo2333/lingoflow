@@ -1,0 +1,38 @@
+LingoFlow Content Lab · Batch 001
+事实来源与版权记录
+核验日期 2026-12-10 · 内容版本 2 · 已通过内容审核
+
+本批五篇英文正文、中文译文、简介、词汇释义和回忆题提示均为 LingoFlow Content Lab 为本批创作的原创内容，采用 AI 辅助创作与编辑。回忆题英文直接摘取自同批原创正文。外部资料用于事实核验和研究归因，正文用原创表述转述研究结果。交付物没有引入第三方文章摘录、图表、图片、音频或外部字体。本批获准纳入 LingoFlow V0.9.1 正式发布范围。本站发布仍以最终发布授权为准，本批未附对外开放许可。
+
+01  What Happens When AI Does the Boring Work?
+文章 ID  lf-b001-ai-boring-work
+第 3 段 · 2023 年实验中，获准使用 ChatGPT 的参与者平均更快完成指定的职业写作任务。研究涵盖短时、职业相关的写作任务。修车店场景用于提出编辑观点，二十分钟为假设值。该场景中的净节省时间和实际收益未作实证推断。
+原始论文 · Shakked Noy & Whitney Zhang (2023), “Experimental evidence on the productivity effects of generative artificial intelligence,” Science 381(6654), 187–192.
+https://doi.org/10.1126/science.adh2586
+辅助核验 · MIT News (2023-07-14), “Study finds ChatGPT boosts worker productivity for some writing tasks.”
+https://news.mit.edu/2023/study-finds-chatgpt-boosts-worker-productivity-writing-0714
+
+02  Being Good at Your Job Is Not Always Enough
+文章 ID  lf-b001-good-at-your-job
+原创职场案例。莉拉、汤姆、网店、退货流程和邮件数量变化均为虚构设定。文中写法是情境中的沟通示范。
+
+03  Just Five More Minutes
+文章 ID  lf-b001-five-more-minutes
+原创虚构短篇。人物、地点与情节均为故事设定。收音机里的歌曲未指向具体作品，正文没有歌词。
+
+04  Why Does Time Feel Faster as We Get Older?
+文章 ID  lf-b001-time-feels-faster
+第 3 段 · 2010 年研究收集了参与者对不同时段主观流逝速度的评价。大多数项目的年龄差异很小，过去十年的评价差异较明显。这是对时间流逝的自我报告。
+原始论文 · William J. Friedman & Steve M. J. Janssen (2010), “Aging and the speed of time,” Acta Psychologica 134(2), 130–141.
+https://doi.org/10.1016/j.actpsy.2010.01.004
+核对全文
+https://researchmap.jp/read0153473/published_papers/1402627/attachment_file.pdf
+
+第 4–5 段 · 新家例子用于说明记忆数量假说。2026 年的研究没有发现过去十年回忆数量与这段时间的主观流逝速度存在显著关联。该结果限定在研究样本和测量方式内。
+原始论文 · Alice Teghil et al. (2026), “Memory encoding for new information, not autobiographical memory load, is linked with age-related differences in subjective time passage over the past decade,” Memory & Cognition 54(6), 2394–2408.
+https://pmc.ncbi.nlm.nih.gov/articles/PMC13461740/
+https://doi.org/10.3758/s13421-026-01879-1
+
+05  A Little Time Alone
+文章 ID  lf-b001-a-little-time-alone
+原创虚构的第一人称随笔。叙述者、安娜和片单中的影片均为创作设定。独处体验限于叙述者个人感受，文中没有提出心理健康功效或诊断主张。

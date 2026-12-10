@@ -1,0 +1,573 @@
+{
+  "schemaVersion": 1,
+  "batchId": "Batch 001",
+  "status": "approved",
+  "articles": [
+    {
+      "articleId": "lf-b001-ai-boring-work",
+      "contentVersion": 2,
+      "genre": "观点文章",
+      "wordCount": 356,
+      "paragraphTranslations": [
+        {
+          "paragraphIndex": 0,
+          "chinese": "晚上六点，米娜还有八条短信要写。自行车都修好了，工具也挂回了墙上，家里还有一锅汤等着她。每条短信的内容都差不多：车修好了，费用是多少，什么时候可以来取。这活儿看起来再适合交给 AI 不过了。"
+        },
+        {
+          "paragraphIndex": 1,
+          "chinese": "想象一下，有个工具能把她的维修笔记写成短信。米娜还是得核对价格和取车时间，也得确认短信说的确实是已经做过的事。笔记里写着“明天检查刹车”，说明这辆车还没修完。短信要是写成“我们检查过刹车了”，意思就完全变了。"
+        },
+        {
+          "paragraphIndex": 2,
+          "chinese": "有研究表明，AI 可以节省一些写作时间。在 2023 年的一项实验中，获准使用 ChatGPT 的参与者平均更快完成了与工作相关的简短写作任务。这项实验反映的是特定条件下的写作表现。至于米娜核对完短信到底能省多少时间，仍不好说。"
+        },
+        {
+          "paragraphIndex": 3,
+          "chinese": "也许还有更简单的省时办法。如果这些短信的内容确实都差不多，米娜可以先写好一条满意的短信，留空费用和取车时间。遇到稍微麻烦一点的情况，比如一辆车还得多修一天，就另外写条短信。在花钱买新工具前，她或许可以先试试这个办法。"
+        },
+        {
+          "paragraphIndex": 4,
+          "chinese": "一直以来，这些短信都是米娜的助手写的。写短信时，她得读维修笔记，碰到不清楚的地方还得问。时间一长，她就知道顾客真正需要哪些信息了。即使初稿交给工具来写，米娜也还是可以请助手和她一起检查几条短信。"
+        },
+        {
+          "paragraphIndex": 5,
+          "chinese": "假设这套新流程确实能省二十分钟。米娜可以多修一辆车，给助手演示怎么调刹车，或者干脆准时回家吃晚饭。哪种选择更合适，得看当天的情况。写短信更快了，米娜就有了选择。那二十分钟拿来做什么，还是得由她来决定。"
+        }
+      ],
+      "vocabulary": [
+        {
+          "term": "fix",
+          "partOfSpeech": "v.",
+          "meaningZh": "修好"
+        },
+        {
+          "term": "repair",
+          "partOfSpeech": "n.",
+          "meaningZh": "修理；维修"
+        },
+        {
+          "term": "pickup",
+          "partOfSpeech": "n.",
+          "meaningZh": "取件；在文中指取车"
+        },
+        {
+          "term": "brake",
+          "partOfSpeech": "n.",
+          "meaningZh": "刹车"
+        },
+        {
+          "term": "evidence",
+          "partOfSpeech": "n.",
+          "meaningZh": "证据；依据"
+        },
+        {
+          "term": "experiment",
+          "partOfSpeech": "n.",
+          "meaningZh": "实验"
+        },
+        {
+          "term": "condition",
+          "partOfSpeech": "n.",
+          "meaningZh": "条件"
+        },
+        {
+          "term": "unclear",
+          "partOfSpeech": "adj.",
+          "meaningZh": "不清楚的"
+        },
+        {
+          "term": "detail",
+          "partOfSpeech": "n.",
+          "meaningZh": "细节；具体信息"
+        },
+        {
+          "term": "adjust",
+          "partOfSpeech": "v.",
+          "meaningZh": "调整"
+        }
+      ],
+      "phrases": [
+        {
+          "expression": "pick it up",
+          "meaningZh": "把它取走"
+        },
+        {
+          "expression": "were given access to",
+          "meaningZh": "获准使用"
+        },
+        {
+          "expression": "on average",
+          "meaningZh": "平均而言"
+        },
+        {
+          "expression": "takes over",
+          "meaningZh": "接手；接管"
+        },
+        {
+          "expression": "fit in one more repair",
+          "meaningZh": "挤出时间再修一辆车"
+        },
+        {
+          "expression": "in time for dinner",
+          "meaningZh": "来得及吃晚饭"
+        }
+      ],
+      "sourceNote": "米娜的修车店是虚构情境。写作速度的判断限于一项职业写作实验，文中的二十分钟是设想。",
+      "references": [
+        {
+          "title": "Noy & Zhang (2023) · Science",
+          "url": "https://doi.org/10.1126/science.adh2586",
+          "paragraphIndex": 2
+        },
+        {
+          "title": "MIT News · 关于该实验的研究报道",
+          "url": "https://news.mit.edu/2023/study-finds-chatgpt-boosts-worker-productivity-writing-0714",
+          "paragraphIndex": 2
+        }
+      ]
+    },
+    {
+      "articleId": "lf-b001-good-at-your-job",
+      "contentVersion": 2,
+      "genre": "职场案例随笔",
+      "wordCount": 382,
+      "paragraphTranslations": [
+        {
+          "paragraphIndex": 0,
+          "chinese": "莉拉整个月做的最有用的一件事，是改了网站上的一行字。有家网店不断收到顾客的邮件。顾客以为退货包裹一寄出，退款就会到账。其实要等包裹抵达仓库，店家才会打款。莉拉重写了退货说明，把这件事说清楚。一周后，询问退款为何还没到账的邮件少了。"
+        },
+        {
+          "paragraphIndex": 1,
+          "chinese": "下次团队开会时，经理表扬大家把积压的客服邮件都处理完了。莉拉差点没有开口。她当初改页面，是因为同一个问题实在答烦了，这时候提起，像是在邀功。仓库的同事也出了力，是他解释了退款到底什么时候发出。"
+        },
+        {
+          "paragraphIndex": 2,
+          "chinese": "换作是你，会怎么说？“我更新了退货页面”说得没错，但团队从这句话里得不到多少信息。不妨看看莉拉最后是怎么说的：“之前我们每天早上都会收到同样的退款问题。汤姆解释了仓库什么时候发起退款，所以我把这个细节写到了退货页面。改动以后，我们收到的退款咨询少了。”"
+        },
+        {
+          "paragraphIndex": 3,
+          "chinese": "这番话让经理有了可以跟进的事情。公司还会发退货确认邮件，同样的说明也可以加进去。汤姆的贡献也因此得到认可，否则这件事很可能没人留意。要是下周同类问题又多起来，团队也知道该回头看看哪一处改动。"
+        },
+        {
+          "paragraphIndex": 4,
+          "chinese": "当然，就算这些都做到了，你还是可能遇到只听得见会上嗓门最大的人的经理。一次说得漂亮的工作汇报改变不了一位糟糕的经理。它能做的是给容易被忽略的工作留下一份记录，尤其是当成果体现为某件事发生得更少时。半年后，有人接手你的工作，想删掉那行字之前，也能先弄清楚当初为什么要加上它。"
+        },
+        {
+          "paragraphIndex": 5,
+          "chinese": "所以下次沟通进展前，想一想：你做的哪件事，让某个问题没那么严重了？写下有什么变化，以及谁帮了忙。开会的时候，你就有一段简短的进展可以说。你也许还会发现，周二改掉的那行字，正是你整周做得最有用的一件事。"
+        }
+      ],
+      "vocabulary": [
+        {
+          "term": "refund",
+          "partOfSpeech": "n.",
+          "meaningZh": "退款"
+        },
+        {
+          "term": "parcel",
+          "partOfSpeech": "n.",
+          "meaningZh": "包裹"
+        },
+        {
+          "term": "warehouse",
+          "partOfSpeech": "n.",
+          "meaningZh": "仓库"
+        },
+        {
+          "term": "instructions",
+          "partOfSpeech": "n. pl.",
+          "meaningZh": "操作说明"
+        },
+        {
+          "term": "clear",
+          "partOfSpeech": "v.",
+          "meaningZh": "清空；处理完"
+        },
+        {
+          "term": "applause",
+          "partOfSpeech": "n.",
+          "meaningZh": "掌声"
+        },
+        {
+          "term": "accurate",
+          "partOfSpeech": "adj.",
+          "meaningZh": "准确的"
+        },
+        {
+          "term": "confirmation",
+          "partOfSpeech": "n.",
+          "meaningZh": "确认；确认消息"
+        },
+        {
+          "term": "specific",
+          "partOfSpeech": "adj.",
+          "meaningZh": "具体的"
+        },
+        {
+          "term": "check-in",
+          "partOfSpeech": "n.",
+          "meaningZh": "简短的进展沟通"
+        }
+      ],
+      "phrases": [
+        {
+          "expression": "as soon as",
+          "meaningZh": "一……就……"
+        },
+        {
+          "expression": "in her place",
+          "meaningZh": "换作是她；处在她的位置"
+        },
+        {
+          "expression": "something to act on",
+          "meaningZh": "可以据此采取行动的具体信息"
+        },
+        {
+          "expression": "gives Tom credit",
+          "meaningZh": "认可汤姆的贡献"
+        },
+        {
+          "expression": "go unnoticed",
+          "meaningZh": "没被留意；被忽略"
+        },
+        {
+          "expression": "comes around",
+          "meaningZh": "（某个时间或活动）到来"
+        }
+      ],
+      "sourceNote": "莉拉、汤姆、网店与退款变化都是为呈现职场沟通而虚构的。文中提到的退款流程仅属于这家虚构网店。",
+      "references": []
+    },
+    {
+      "articleId": "lf-b001-five-more-minutes",
+      "contentVersion": 2,
+      "genre": "生活短篇",
+      "wordCount": 247,
+      "paragraphTranslations": [
+        {
+          "paragraphIndex": 0,
+          "chinese": "每到周日，艾米和爸爸都去北街那家小洗衣店洗衣服。艾米总会带一本书，可在那里很难看进去。机器很吵，爸爸又爱问她还剩几页没看。今天，书一直放在包里。她光顾着盯烘干机上的数字。"
+        },
+        {
+          "paragraphIndex": 1,
+          "chinese": "收音机里响起一首歌。爸爸停下了手里叠到一半的衬衫。艾米知道这首歌。以前奶奶在厨房做午饭时，常会放这首歌。爸爸放下衬衫，脚跟着动了起来。烘干机还要再转五分钟。"
+        },
+        {
+          "paragraphIndex": 2,
+          "chinese": "“你在干什么？”艾米问。“你奶奶就是这么教我跳舞的。”爸爸说着伸出了手。艾米朝门口看了看。店里没有别人。"
+        },
+        {
+          "paragraphIndex": 3,
+          "chinese": "一开始，两个人都往同一个方向走。艾米踩到了爸爸的脚，赶忙说对不起。爸爸笑着说，怪不得奶奶在厨房里总穿着鞋呢。他们又试了一次。这回，艾米往左，爸爸往右。"
+        },
+        {
+          "paragraphIndex": 4,
+          "chinese": "歌放完了。收音机里有个人开始讲天气。爸爸拿起衬衫接着叠。过了一会儿，烘干机停了。爸爸拿出暖乎乎的衣服，装进袋子里。"
+        },
+        {
+          "paragraphIndex": 5,
+          "chinese": "他们准备走了。艾米从爸爸手里接过袋子，把它放回桌上。她伸出了手。“就再待五分钟，好吗？”"
+        }
+      ],
+      "vocabulary": [
+        {
+          "term": "washing",
+          "partOfSpeech": "n.",
+          "meaningZh": "要洗的衣物"
+        },
+        {
+          "term": "machine",
+          "partOfSpeech": "n.",
+          "meaningZh": "机器"
+        },
+        {
+          "term": "loud",
+          "partOfSpeech": "adj.",
+          "meaningZh": "声音大的；吵的"
+        },
+        {
+          "term": "dryer",
+          "partOfSpeech": "n.",
+          "meaningZh": "烘干机"
+        },
+        {
+          "term": "radio",
+          "partOfSpeech": "n.",
+          "meaningZh": "收音机"
+        },
+        {
+          "term": "fold",
+          "partOfSpeech": "v.",
+          "meaningZh": "折叠"
+        },
+        {
+          "term": "dance",
+          "partOfSpeech": "v.",
+          "meaningZh": "跳舞"
+        },
+        {
+          "term": "step",
+          "partOfSpeech": "v.",
+          "meaningZh": "迈步；step on 指踩到"
+        },
+        {
+          "term": "weather",
+          "partOfSpeech": "n.",
+          "meaningZh": "天气"
+        },
+        {
+          "term": "warm",
+          "partOfSpeech": "adj.",
+          "meaningZh": "暖和的"
+        }
+      ],
+      "phrases": [
+        {
+          "expression": "five minutes to go",
+          "meaningZh": "还剩五分钟"
+        },
+        {
+          "expression": "held out his hand",
+          "meaningZh": "伸出他的手"
+        },
+        {
+          "expression": "At first",
+          "meaningZh": "起初"
+        },
+        {
+          "expression": "This time",
+          "meaningZh": "这一次"
+        },
+        {
+          "expression": "ready to go",
+          "meaningZh": "准备出发；准备走"
+        }
+      ],
+      "sourceNote": "原创虚构短篇。人物、街道与洗衣店均为故事设定。",
+      "references": []
+    },
+    {
+      "articleId": "lf-b001-time-feels-faster",
+      "contentVersion": 2,
+      "genre": "科普解释",
+      "wordCount": 326,
+      "paragraphTranslations": [
+        {
+          "paragraphIndex": 0,
+          "chinese": "你在等水烧开。你看了看手机，洗了个杯子，再看过去，水壶还没动静。当天晚上，你翻到自己第一套公寓的照片，才发现搬进去已经是十年前了。十年了？等水烧开的那几分钟感觉很长，那段人生却像一眨眼就过去了。"
+        },
+        {
+          "paragraphIndex": 1,
+          "chinese": "这是判断时间的两种不同方式。一件事正在发生时，你可以感受时间似乎过得有多快。事后回想，你也可以问自己，时间都去哪儿了。谈到年龄时，问哪一个问题很重要。上周过得有多快？过去十年又过得有多快？"
+        },
+        {
+          "paragraphIndex": 2,
+          "chinese": "在 2010 年的一项研究中，研究者威廉·弗里德曼和史蒂夫·扬森向不同年龄的人问了这类问题。对于大多数问题，各年龄段的回答差别很小。问到过去十年时，差别最明显：年纪较大的人往往觉得那十年过得更快。所以，“年纪越大，时间就过得越快”这个常见说法，要看问的是哪一段时间。"
+        },
+        {
+          "paragraphIndex": 3,
+          "chinese": "一种可能的解释和记忆有关。想想搬进新家后的第一个星期。你也许还记得在那儿吃的第一顿饭，或是找不到电灯开关的那个晚上。几个月过去，相似的夜晚多了，就很难想清某一个周二到底发生了什么。也许，一段时间里能想起来的事情越多，回头看那段时间的感觉就会不一样。"
+        },
+        {
+          "paragraphIndex": 4,
+          "chinese": "这个想法听起来挺有道理。不过，要拿横跨十年的回忆来检验它，并不容易。在后来的一项研究里，说自己能回忆起过去十年中更多经历的人，并不一定觉得那十年过得更慢。研究者仍在弄清什么可能解释这种差异。眼下，要是有人跟你说时间过得真快，你可以再问一句：你想到的是哪一段时间？"
+        }
+      ],
+      "vocabulary": [
+        {
+          "term": "kettle",
+          "partOfSpeech": "n.",
+          "meaningZh": "烧水壶"
+        },
+        {
+          "term": "boil",
+          "partOfSpeech": "v.",
+          "meaningZh": "烧开；沸腾"
+        },
+        {
+          "term": "flat",
+          "partOfSpeech": "n.（英式）",
+          "meaningZh": "公寓；一套住房"
+        },
+        {
+          "term": "judge",
+          "partOfSpeech": "v.",
+          "meaningZh": "判断"
+        },
+        {
+          "term": "researcher",
+          "partOfSpeech": "n.",
+          "meaningZh": "研究人员"
+        },
+        {
+          "term": "exception",
+          "partOfSpeech": "n.",
+          "meaningZh": "例外"
+        },
+        {
+          "term": "explanation",
+          "partOfSpeech": "n.",
+          "meaningZh": "解释"
+        },
+        {
+          "term": "switch",
+          "partOfSpeech": "n.",
+          "meaningZh": "开关"
+        },
+        {
+          "term": "appealing",
+          "partOfSpeech": "adj.",
+          "meaningZh": "有吸引力的"
+        },
+        {
+          "term": "decade",
+          "partOfSpeech": "n.",
+          "meaningZh": "十年"
+        }
+      ],
+      "phrases": [
+        {
+          "expression": "went by in a flash",
+          "meaningZh": "一眨眼就过去了"
+        },
+        {
+          "expression": "made little difference",
+          "meaningZh": "影响很小；差别不大"
+        },
+        {
+          "expression": "has to do with",
+          "meaningZh": "与……有关"
+        },
+        {
+          "expression": "pick out",
+          "meaningZh": "从中辨认出；挑出"
+        },
+        {
+          "expression": "a stretch of time",
+          "meaningZh": "一段时间"
+        },
+        {
+          "expression": "working out",
+          "meaningZh": "逐步弄清"
+        }
+      ],
+      "sourceNote": "年龄研究使用参与者对时间流逝速度的回顾评价。新家是用于说明记忆假说的例子，后续研究检验的是记忆数量与时间流逝感之间的关联。",
+      "references": [
+        {
+          "title": "Friedman & Janssen (2010) · Acta Psychologica",
+          "url": "https://doi.org/10.1016/j.actpsy.2010.01.004",
+          "paragraphIndex": 2
+        },
+        {
+          "title": "Teghil et al. (2026) · Memory & Cognition",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13461740/",
+          "paragraphIndex": 4
+        }
+      ]
+    },
+    {
+      "articleId": "lf-b001-a-little-time-alone",
+      "contentVersion": 2,
+      "genre": "第一人称观察随笔",
+      "wordCount": 301,
+      "paragraphTranslations": [
+        {
+          "paragraphIndex": 0,
+          "chinese": "上周六，我买了一张电影票。我平时都买两张。本来约了朋友安娜一起去，可她得上班。我站在电影院门口，点开我们的群聊，想看看还有谁有空。后来我把手机收起来，买了那张票。"
+        },
+        {
+          "paragraphIndex": 1,
+          "chinese": "进场后，我挑了个靠前的座位。我喜欢坐得近一点，近到仿佛放映厅里只剩下银幕。安娜总坐最后面，这样就没人会踢她的椅背。我们这么多年一直坐在中间某个位置。我看见隔壁一排有个女人摘下眼镜擦了擦。她也是一个人来的。"
+        },
+        {
+          "paragraphIndex": 2,
+          "chinese": "电影散场后，我去了一家面包店，买下最后一块柠檬蛋糕，拿到街对面的长椅上吃。吃到一半，我想起电影里的一句台词，就伸手拿手机，想告诉安娜。我把台词和一张蛋糕的照片发给了她，那时蛋糕已经只剩些碎屑了。过了几分钟，她回道：“你自己跑去看啦！挺好。电影好看吗？”"
+        },
+        {
+          "paragraphIndex": 3,
+          "chinese": "我告诉她，我还想再看一遍，也跟她说了我坐在哪儿。她从电影院网站上找了张最后一排的图发给我，把她想要的两个座位圈了出来。下周六我们可以一起去。这回就依她，坐最后一排。"
+        },
+        {
+          "paragraphIndex": 4,
+          "chinese": "回家后我才想起来，自己一直没去看群里还有谁有空。我很庆幸，最后还是去了。周日我再次路过电影院，看了看片单。其中一部讲的是一个能听见树的声音的男孩。我一下就知道自己想坐哪儿了。"
+        }
+      ],
+      "vocabulary": [
+        {
+          "term": "ticket",
+          "partOfSpeech": "n.",
+          "meaningZh": "票"
+        },
+        {
+          "term": "cinema",
+          "partOfSpeech": "n.",
+          "meaningZh": "电影院"
+        },
+        {
+          "term": "screen",
+          "partOfSpeech": "n.",
+          "meaningZh": "银幕"
+        },
+        {
+          "term": "row",
+          "partOfSpeech": "n.",
+          "meaningZh": "一排；一列座位"
+        },
+        {
+          "term": "bakery",
+          "partOfSpeech": "n.",
+          "meaningZh": "面包店"
+        },
+        {
+          "term": "bench",
+          "partOfSpeech": "n.",
+          "meaningZh": "长椅"
+        },
+        {
+          "term": "line",
+          "partOfSpeech": "n.",
+          "meaningZh": "（电影里的）一句台词"
+        },
+        {
+          "term": "crumb",
+          "partOfSpeech": "n.",
+          "meaningZh": "食物碎屑"
+        },
+        {
+          "term": "reply",
+          "partOfSpeech": "v.",
+          "meaningZh": "回答；回复"
+        },
+        {
+          "term": "anyway",
+          "partOfSpeech": "adv.",
+          "meaningZh": "尽管如此还是；终究"
+        }
+      ],
+      "phrases": [
+        {
+          "expression": "put my phone away",
+          "meaningZh": "把手机收起来"
+        },
+        {
+          "expression": "on her own",
+          "meaningZh": "她独自一人"
+        },
+        {
+          "expression": "halfway through it",
+          "meaningZh": "进行到一半；文中指吃到一半"
+        },
+        {
+          "expression": "reached for my phone",
+          "meaningZh": "伸手去拿手机"
+        },
+        {
+          "expression": "gone anyway",
+          "meaningZh": "尽管如此还是去了"
+        }
+      ],
+      "sourceNote": "原创虚构随笔。第一人称叙述和影片情节均为创作设定，关于独处的感受只属于文中的叙述者。",
+      "references": []
+    }
+  ]
+}

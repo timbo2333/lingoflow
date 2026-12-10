@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "articles": [
+    {
+      "id": "lf-b001-ai-boring-work",
+      "contentVersion": 2,
+      "titleEn": "What Happens When AI Does the Boring Work?",
+      "titleZh": "当 AI 接手那些枯燥的活儿",
+      "summary": "一家自行车修理店想让 AI 代写取车短信。省下来的时间该怎么用？那些看起来最简单的工作里，又藏着什么？",
+      "topic": "AI 与科技",
+      "level": "B1",
+      "minutes": 3,
+      "content": "At six in the evening, Mina still has eight messages to write. The bikes are fixed, the tools are back on the wall, and there is a pot of soup waiting for her at home. Each message says almost the same thing: your bike is ready, here is what it costs, and here is when you can pick it up. This seems like the perfect job for AI.\n\nImagine that a tool turns her repair notes into messages. Mina still has to check the price and the pickup time. She also has to make sure the message says what actually happened. A note that says “check the brakes tomorrow” means the bike needs more work. A message that says “we checked the brakes” tells a very different story.\n\nThere is some evidence that AI can save time on writing. In a 2023 experiment, people who were given access to ChatGPT finished short work-related writing tasks faster on average. That experiment tells us something about writing under specific conditions. It leaves open the question of how much time Mina would save after checking her messages.\n\nThere might be a simpler way to save time. If the messages really are almost the same, Mina could write one she likes and leave spaces for the price and time. The harder cases, like a bike that needs another day, could get a note of their own. She might try that before paying for a new tool.\n\nUntil now, Mina's assistant has written the messages. Doing that meant reading the repair notes and asking questions about anything that was unclear. Over time, she learned which details customers really needed. If the tool takes over the first draft, Mina could still ask her assistant to review a few messages with her.\n\nSuppose the new process does save twenty minutes. Mina could fit in one more repair, show the assistant how to adjust a brake, or just get home in time for dinner. Each choice makes sense on a different day. A faster way of writing the messages gives her a choice. She still has to decide what those twenty minutes are for.",
+      "source": {
+        "attribution": "LingoFlow Content Lab · 原创（AI 辅助创作与编辑）",
+        "rights": "由 LingoFlow Content Lab 为 LingoFlow 创作，经审核收录。",
+        "note": "米娜的修车店是虚构情境。写作速度的判断限于一项职业写作实验，文中的二十分钟是设想。",
+        "references": [
+          {
+            "title": "Noy & Zhang (2023) · Science",
+            "url": "https://doi.org/10.1126/science.adh2586"
+          },
+          {
+            "title": "MIT News · 关于该实验的研究报道",
+            "url": "https://news.mit.edu/2023/study-finds-chatgpt-boosts-worker-productivity-writing-0714"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lf-b001-good-at-your-job",
+      "contentVersion": 2,
+      "titleEn": "Being Good at Your Job Is Not Always Enough",
+      "titleZh": "把工作做好，有时还不够",
+      "summary": "一行改过的退款说明，让一家网店少处理了一批重复问题。团队怎样才能知道改动为何有效，又是谁促成了它？",
+      "topic": "商业与职场",
+      "level": "B2",
+      "minutes": 4,
+      "content": "The most useful thing Leila did all month was change one line on a website. An online shop kept getting emails from customers who thought they would receive a refund as soon as they posted a return. The money was actually sent after the parcel reached the warehouse. Leila rewrote the instructions to say exactly that. A week later, questions about missing refunds had dropped.\n\nAt the next team meeting, her manager congratulated everyone on clearing the customer service inbox. Leila nearly kept quiet. She had fixed the page because she was tired of answering the same question, and mentioning it now felt like asking for applause. Her colleague in the warehouse mattered too: he was the one who had explained when the refunds actually went out.\n\nWhat would you say in her place? “I updated the returns page” is accurate, but it tells the team very little. Try the version Leila eventually offered: “We were getting the same refund question every morning. Tom explained when the warehouse releases the refunds, so I put that detail on the returns page. We've had fewer questions about refunds since the change.”\n\nThat version gives her manager something to act on. The company also sends a return confirmation email, and the same explanation could go there. It gives Tom credit for a piece of work that might otherwise go unnoticed. And if the questions come back the following week, the team has a specific change it can look at again.\n\nOf course, you can do all of this and still work for someone who only notices the loudest person in the room. A good update can't fix a bad manager. What it can do is leave a record of work that is easy to miss, especially when the result is that something happens less often. Six months from now, someone taking over your work can see why that sentence is there before they decide to delete it.\n\nSo before your next check-in, think of one problem that got smaller because of something you did. Write down what changed and who helped make it happen. You'll have a short update ready when the meeting comes around. You might also notice that the line you changed on Tuesday was the most useful thing you did all week.",
+      "source": {
+        "attribution": "LingoFlow Content Lab · 原创（AI 辅助创作与编辑）",
+        "rights": "由 LingoFlow Content Lab 为 LingoFlow 创作，经审核收录。",
+        "note": "莉拉、汤姆、网店与退款变化都是为呈现职场沟通而虚构的。文中提到的退款流程仅属于这家虚构网店。",
+        "references": []
+      }
+    },
+    {
+      "id": "lf-b001-five-more-minutes",
+      "contentVersion": 2,
+      "titleEn": "Just Five More Minutes",
+      "titleZh": "再待五分钟",
+      "summary": "周日的洗衣店里，艾米只想早点回家。收音机里的一首歌，却让爸爸放下了刚叠好的衣服。",
+      "topic": "生活故事",
+      "level": "A2",
+      "minutes": 3,
+      "content": "On Sundays, Amy and Dad did their washing at the little shop on North Street. Amy always took a book, but it was hard to read there. The machines were loud, and Dad liked to ask how many pages she had left. Today, the book stayed in her bag. She watched the numbers on the dryer instead.\n\nA song came on the radio. Dad stopped folding a shirt. Amy knew the song. Grandma used to play it in her kitchen while she made lunch. Dad put the shirt down and moved his feet. The dryer still had five minutes to go.\n\n“What are you doing?” Amy asked. “This is how your grandma taught me to dance,” Dad said. He held out his hand. Amy looked at the door. There was nobody else in the shop.\n\nAt first, they both went the same way. Amy stepped on Dad's foot and said sorry. Dad laughed and said that Grandma always wore shoes in the kitchen for a reason. They tried again. This time, Amy went left and Dad went right.\n\nThe song ended. A man on the radio started talking about the weather. Dad picked up the shirt and went back to folding it. A moment later, the dryer stopped. Dad took out the warm clothes and put them in the bag.\n\nThey were ready to go. Amy took the bag from Dad and put it back on the table. She held out her hand. “Just five more minutes?”",
+      "source": {
+        "attribution": "LingoFlow Content Lab · 原创（AI 辅助创作与编辑）",
+        "rights": "由 LingoFlow Content Lab 为 LingoFlow 创作，经审核收录。",
+        "note": "原创虚构短篇。人物、街道与洗衣店均为故事设定。",
+        "references": []
+      }
+    },
+    {
+      "id": "lf-b001-time-feels-faster",
+      "contentVersion": 2,
+      "titleEn": "Why Does Time Feel Faster as We Get Older?",
+      "titleZh": "为什么年纪越大，越觉得时间过得快？",
+      "summary": "等水烧开的几分钟，和回想过去十年的那一刻，都能让人感到时间忽快忽慢。研究者把这两种体验分开看。",
+      "topic": "趣味知识",
+      "level": "B1",
+      "minutes": 3,
+      "content": "You're waiting for the kettle to boil. You check your phone, wash a cup, look over again, and the kettle is still quiet. Later that evening, you find a photo of your first flat and realize you moved in ten years ago. Ten years? The wait for the kettle felt long. That part of your life feels as if it went by in a flash.\n\nThese are two different ways of judging time. You can notice how fast it seems to pass while something is happening. You can also look back later and ask yourself where the time went. The question matters when we talk about age. How fast did last week go? How fast did the last ten years go?\n\nIn a 2010 study, researchers William Friedman and Steve Janssen asked people of different ages questions like these. Age made little difference to most of the answers. The last ten years were the main exception: older people tended to say those years had passed faster. So the common idea that time speeds up with age fits some answers better than others.\n\nOne possible explanation has to do with memory. Think about your first week in a new home. You might remember the first meal you ate there or the night you couldn't find the light switch. Months later, after many similar evenings, it's harder to pick out what happened on any one Tuesday. Perhaps a stretch of time feels different when you can remember more of what happened in it.\n\nIt is an appealing idea. It is also hard to test with memories from a whole decade. In one later study, people who reported more memories from the past ten years did not necessarily feel that those years had passed more slowly. Researchers are still working out what might explain the difference. In the meantime, if someone tells you that time flies, try asking one more question: which stretch of time are they thinking about?",
+      "source": {
+        "attribution": "LingoFlow Content Lab · 原创（AI 辅助创作与编辑）",
+        "rights": "由 LingoFlow Content Lab 为 LingoFlow 创作，经审核收录。",
+        "note": "年龄研究使用参与者对时间流逝速度的回顾评价。新家是用于说明记忆假说的例子，后续研究检验的是记忆数量与时间流逝感之间的关联。",
+        "references": [
+          {
+            "title": "Friedman & Janssen (2010) · Acta Psychologica",
+            "url": "https://doi.org/10.1016/j.actpsy.2010.01.004"
+          },
+          {
+            "title": "Teghil et al. (2026) · Memory & Cognition",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13461740/"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lf-b001-a-little-time-alone",
+      "contentVersion": 2,
+      "titleEn": "A Little Time Alone",
+      "titleZh": "留一点时间给自己",
+      "summary": "朋友临时来不了，一张单人电影票让叙述者发现，独自安排一个下午也可以很自在。",
+      "topic": "心理与个人成长",
+      "level": "B1",
+      "minutes": 3,
+      "content": "Last Saturday, I bought one ticket to a film. I usually buy two. I had planned to go with my friend Ana, but she had to work. As I stood in front of the cinema, I opened our group chat to see who else might be free. Then I put my phone away and bought the ticket.\n\nInside, I chose a seat near the front. I like to sit close enough to forget that there's a room around the screen. Ana always sits at the back, where nobody can kick her seat. We've spent years sitting somewhere in the middle. I saw a woman in the next row take off her glasses to clean them. She was on her own, too.\n\nAfter the film, I stopped at a bakery. I bought the last lemon cake and took it to a bench across the street. Halfway through it, I thought of a line from the film and reached for my phone to tell Ana. I sent her the line and a photo of the cake, which by then was mostly crumbs. She replied a few minutes later: “You went without me! Good. Was it any good?”\n\nI told her I wanted to see it again. I also told her where I'd sat. She sent me a picture of the back row from the cinema website and drew two little circles around the seats she wanted. We could go together next Saturday. She could have the back row this time.\n\nWhen I got home, I noticed that I'd never checked who else was free. I was glad I'd gone anyway. On Sunday I passed the cinema again and looked at the list of films. One of them was about a boy who could hear trees. I knew exactly where I wanted to sit.",
+      "source": {
+        "attribution": "LingoFlow Content Lab · 原创（AI 辅助创作与编辑）",
+        "rights": "由 LingoFlow Content Lab 为 LingoFlow 创作，经审核收录。",
+        "note": "原创虚构随笔。第一人称叙述和影片情节均为创作设定，关于独处的感受只属于文中的叙述者。",
+        "references": []
+      }
+    }
+  ]
+}
