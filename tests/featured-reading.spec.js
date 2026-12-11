@@ -34,13 +34,14 @@ test("home previews real readable articles and reuses the same Reader copy as th
   await prepare(page);
   const home = page.locator("#learningHome");
   const list = home.locator("#homeFeaturedList");
-  await expect(home.getByRole("button", { name: "从精选开始" })).toBeVisible();
+  await expect(home.getByRole("button", { name: "开始阅读", exact: true })).toBeVisible();
   await expect(home.getByRole("button", { name: "导入文章" }).first()).toBeVisible();
-  await expect(list.getByRole("button")).toHaveCount(2);
+  await expect(list.locator("button")).toHaveCount(2);
   await expect(list).toContainText(editorial.titleEn);
   await expect(list).not.toContainText(practiceOnly.titleEn);
   expect(await articles(page)).toEqual([]);
-  await list.getByRole("button", { name: `阅读精选文章：${editorial.titleZh}` }).click();
+  await expect(home.locator("#homeStarterEnglish")).toHaveText(editorial.titleEn);
+  await home.getByRole("button", { name: "开始阅读", exact: true }).click();
   await expect(page.locator("#readerArticleTitle")).toHaveText(editorial.titleEn);
   await expect.poll(() => page.evaluate(() => history.state?.lingoflowNavigation?.view)).toBe("reader");
   await page.goBack();

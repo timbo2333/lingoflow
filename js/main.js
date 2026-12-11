@@ -2724,6 +2724,7 @@ function addToVocab(word, result, sourceType = "article", learning) {
   getHistoryBaselineRepository().list();
   const event = getQueryEventRepository().append(word, result, sourceType, learning);
   rebuildVocabFromMergeData();
+  if (!document.getElementById("learningHome").hidden) void refreshHomeReview();
   return event;
 }
 
@@ -3109,7 +3110,7 @@ function getFavoriteOrigin(source) {
 function refreshFavoriteUi() {
   updateVocabBadges();
   updateFavoriteButton();
-  renderHomeRecentFavorites();
+  if (!document.getElementById("learningHome").hidden) void refreshHomeReview();
 }
 
 function getFavoriteStorageBytes() {
@@ -7055,11 +7056,11 @@ function renderHomeRecentReading(articles) {
   section.hidden = !recent.length;
 }
 
-function renderHomeRecentFavorites() {
+function renderHomeRecentFavorites(records) {
   const section = document.getElementById("homeRecentFavorites");
   const list = document.getElementById("homeFavoriteList");
   if (!section || !list) return;
-  const favorites = getFavoriteRepository()?.list().filter(favorite => favorite.type === "word").slice(0, 3) || [];
+  const favorites = records.filter(favorite => favorite.type === "word").slice(0, 3);
   list.replaceChildren(...favorites.map(favorite => {
     const entry = document.createElement("li");
     const word = document.createElement("strong");
@@ -7067,7 +7068,7 @@ function renderHomeRecentFavorites() {
     entry.className = "learningFavoriteRow";
     word.textContent = favorite.displayText || favorite.text;
     meaning.className = "learningFavoriteMeaning";
-    meaning.textContent = favorite.meaning || "";
+    meaning.textContent = getDictionaryPresentationLines(favorite.meaning)[0] || "";
     entry.append(word, meaning);
     return entry;
   }));
@@ -7085,6 +7086,59 @@ function getHomeArticleExcerpt(content, title) {
 }
 
 let homeReadingRenderVersion = 0;
+let homeReviewGeneration = 0;
+
+async function refreshHomeReview() {
+  const generation = ++homeReviewGeneration;
+  const home = document.getElementById("learningHome");
+  const card = document.getElementById("homeReviewCard");
+  const button = document.getElementById("homeReviewButton");
+  const intro = document.getElementById("homeLearningIntro");
+  const hasReading = !document.getElementById("homeRecentReading").hidden ||
+    !document.getElementById("homeContinueReading").hidden;
+  function renderState(hasRecords) {
+    const returning = hasReading || hasRecords;
+    home.dataset.learningState = returning ? "returning" : "first";
+    intro.textContent = returning ? "继续读喜欢的文章，也可以回顾曾经查过的表达。"
+      : "读你感兴趣的英文，随手查词，再把读过的表达变成自己的。";
+  }
+  card.hidden = true;
+  renderHomeRecentFavorites([]);
+  if (home.hidden) return;
+  renderState(false);
+  try {
+    const scope = await readLearningScope();
+    if (!scope || generation !== homeReviewGeneration) return;
+    const [{ buildReviewMaterials }, { learningQueries, listAttempts }] = await Promise.all([
+      import("./review-materials.mjs?v=2"), import("./learning-memory.mjs?v=review-v1")
+    ]);
+    const attempts = await listAttempts(scope.owner);
+    const latest = await readLearningScope();
+    if (home.hidden || generation !== homeReviewGeneration || latest?.owner !== scope.owner ||
+        latest.includeWorkspace !== scope.includeWorkspace) return;
+    const data = getLearningData(scope);
+    const queries = learningQueries(data.queryEvents, data.baselines, scope, data.project);
+    const hasRecords = Boolean(queries.length || attempts.length || data.favorites.length);
+    renderState(hasRecords);
+    renderHomeRecentFavorites(data.favorites);
+    if (!hasRecords) return;
+    const options = [
+      ["word", "回忆查过的单词", "用中文提示回忆查过或收藏的单词。"],
+      ["cloze", "回到原文填空", "用真实查词或收藏的语境练习。"],
+      ["phrase", "回忆收藏的短语", "用中文含义提示，回忆收藏过的英文表达。"]
+    ];
+    const [mode, label, description] = options.find(([type]) => buildReviewMaterials(type, data, scope).length)
+      || ["", "查看学习档案", "回顾本机的查词、收藏和练习记录。"];
+    button.dataset.learningView = mode ? "practice" : "memory";
+    button.dataset.review = mode;
+    button.textContent = label;
+    document.getElementById("homeReviewDescription").textContent = description;
+    card.hidden = false;
+  } catch {
+    // Reading and navigation remain available if the optional archive cannot be opened.
+  }
+}
+
 async function refreshHomeContinueReading(articles = null) {
   const container = document.getElementById("homeContinueReading");
   const start = document.getElementById("learningStartCard");
@@ -7115,6 +7169,7 @@ async function refreshHomeContinueReading(articles = null) {
       button.removeAttribute("aria-label");
       titleElement.textContent = "";
       metaElement.textContent = "";
+      void refreshHomeReview();
       return false;
     }
 
@@ -7130,6 +7185,7 @@ async function refreshHomeContinueReading(articles = null) {
     progress.value = status.percent;
     excerptElement.textContent = getHomeArticleExcerpt(article.content, title);
     preview.hidden = !excerptElement.textContent;
+    void refreshHomeReview();
     return true;
   } catch (_) {
     if (renderVersion !== homeReadingRenderVersion) return false;
@@ -7137,6 +7193,7 @@ async function refreshHomeContinueReading(articles = null) {
     container.hidden = true;
     start.hidden = false;
     delete button.dataset.articleId;
+    void refreshHomeReview();
     return false;
   }
 }
@@ -7479,6 +7536,7 @@ window.addEventListener("lingoflow:auth-state", event => {
   const next = getLearningOwner(event.detail);
   if (learningOwner !== next) learningIdentityEpoch++;
   learningOwner = next;
+  if (!document.getElementById("learningHome").hidden) void refreshHomeReview();
 });
 
 async function readLearningScope() {
@@ -7534,7 +7592,7 @@ function showLearningArchive(visible) {
     learningArchivePage?.unmount();
     return;
   }
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=2").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=review-v1").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
@@ -7553,7 +7611,7 @@ function showLearningArchive(visible) {
 }
 
 function loadPracticePage() {
-  practicePageLoad ??= import("./lingotype-page.mjs?v=learning-memory-v2").then(({ createPracticePage }) => {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=review-v2").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
       getAccount: getLearningOwner,
@@ -7625,7 +7683,7 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=public-content-v1").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=review-v1").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       openArticle: openFeaturedArticle,
@@ -7663,7 +7721,6 @@ function showLearningView(view) {
     });
   }
   document.getElementById("learningImportTitle").textContent = articleDraftMode === "editing" ? "编辑文章" : "导入文章";
-  if (view === "home") renderHomeRecentFavorites();
   document.querySelectorAll(".learningNav [data-learning-view]").forEach(button => {
     if (button.dataset.learningView === view) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
@@ -7716,7 +7773,13 @@ function initializeLearningSpace() {
     void (async () => {
       if (link.hasAttribute("data-learning-example")) {
         if (await openLearningView("import") && !document.getElementById("inputText").value.trim()) insertArticleExample();
-      } else await openLearningView(link.dataset.learningView);
+      } else {
+        const { learningView, review } = link.dataset;
+        const owner = getLearningOwner();
+        if (!await openLearningView(learningView) || !review) return;
+        const controller = await loadPracticePage();
+        if (owner === getLearningOwner() && getAppNavigationState()?.view === "practice") controller.selectActivity(review);
+      }
     })();
   });
 }
@@ -8887,7 +8950,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=public-content-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=review-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();
@@ -8900,7 +8963,6 @@ async function initializeAfterWorkspaceRecovery() {
   initializeArticleSync();
   initializeDictionaryOnStartup();
   updateVocabBadges();
-  renderHomeRecentFavorites();
   applyReadingPreferences();
   initializeSpeechPreferences();
   setupTextDropZone();

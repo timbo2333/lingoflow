@@ -78,7 +78,7 @@ export async function loadPracticeCatalog({ signal } = {}) {
 export async function loadPracticeSentences(source, { signal } = {}) {
   if (source.sentences) return source.sentences;
   if (source.kind === "article") {
-    const { loadPublicLearningContent } = await import("./public-content-store.mjs");
+    const { loadPublicLearningContent } = await import("./public-content-store.mjs?v=review-v1");
     const { sentences } = await loadPublicLearningContent({ signal });
     return sentences.filter(sentence => sentence.articleId === source.articleId);
   }

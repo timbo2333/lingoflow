@@ -3,15 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LingoFlow</title>
+<title>LingoFlow — 你的个性化英语学习助手</title>
+<meta name="description" content="通过英文阅读、即时查词、词汇收藏和主动回忆练习，让每一次学习成为下一次进步的起点。LingoFlow 记住你的学习过程，陪你按照自己的节奏提升英语。">
+<link rel="canonical" href="https://readlingoflow.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LingoFlow">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:url" content="https://readlingoflow.com/">
+<meta property="og:title" content="LingoFlow — 你的个性化英语学习助手">
+<meta property="og:description" content="通过英文阅读、即时查词、词汇收藏和主动回忆练习，让每一次学习成为下一次进步的起点。LingoFlow 记住你的学习过程，陪你按照自己的节奏提升英语。">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 
 
  <link rel="stylesheet" href="css/style.css?v=reader-typography-v1">
- <link rel="stylesheet" href="css/learning-space.css?v=learning-memory-v2">
+ <link rel="stylesheet" href="css/learning-space.css?v=review-v1">
  <link rel="stylesheet" href="css/learning-collections.css?v=1">
  <link rel="stylesheet" href="css/learning-reader-settings.css?v=1">
- <link rel="stylesheet" href="css/lingotype.css?v=2">
+ <link rel="stylesheet" href="css/lingotype.css?v=3">
  <link rel="stylesheet" href="css/featured.css?v=3">
 
 
@@ -311,10 +319,10 @@
       </aside>
 
       <main class="learningMain">
-        <section id="learningHome" aria-label="首页" tabindex="-1">
+        <section id="learningHome" aria-label="首页" tabindex="-1" data-learning-state="first">
           <header class="learningIntro">
             <h2>我的英语学习空间</h2>
-            <p>Your English learning space</p>
+            <p id="homeLearningIntro">读你感兴趣的英文，随手查词，再把读过的表达变成自己的。</p>
           </header>
 
           <div class="learningPrimary">
@@ -342,23 +350,29 @@
             </section>
 
             <section id="learningStartCard" class="learningCard learningStartCard" aria-labelledby="learningStartTitle">
-              <h3 id="learningStartTitle" class="learningTitle">读一篇英文文章</h3>
-              <p id="learningStartDescription">粘贴你想读的英文内容，或导入 TXT 文件。</p>
+              <div class="learningEyebrow">从一篇短文开始</div>
+              <h3 id="learningStartTitle" class="learningTitle">开始阅读</h3>
+              <p id="learningStartDescription">从精选文章开始，也可以导入自己感兴趣的英文材料。</p>
+              <p id="homeStarterEnglish" class="homeStarterEnglish" lang="en" hidden></p>
+              <p id="homeStarterMeta" class="homeStarterMeta" hidden></p>
               <div class="learningCardActions">
-                <button id="startFromFeatured" type="button" data-learning-view="featured" hidden>从精选开始 <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg></button>
-                <button id="startFromImport" type="button" data-learning-view="import"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-import"/></svg>导入文章</button>
-                <button class="secondary" type="button" data-learning-example>试读示例</button>
+                <button id="startFromFeatured" type="button" hidden>开始阅读 <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg></button>
+                <button id="startFromImport" class="secondary" type="button" data-learning-view="import">导入文章</button>
+                <button class="secondary" type="button" data-learning-view="practice">开始练习</button>
+                <button id="homeExample" type="button" data-learning-example>试读示例</button>
               </div>
+              <p id="homeStarterNotice" role="status"></p>
             </section>
 
-            <section class="learningCard learningPracticeCard" aria-labelledby="homePracticeTitle">
-              <h3 id="homePracticeTitle" class="learningTitle">英文原句默写</h3>
-              <p>先读懂一句英文，再看中文提示，试着凭记忆写出原句。</p>
+            <section id="homeReviewCard" class="learningCard learningPracticeCard" aria-labelledby="homePracticeTitle" hidden>
+              <h3 id="homePracticeTitle" class="learningTitle">回顾学过的表达</h3>
+              <p id="homeReviewDescription"></p>
               <div class="learningCardActions">
-                <button type="button" data-learning-view="practice">开始练习 <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg></button>
+                <button id="homeReviewButton" class="secondary" type="button" data-learning-view="practice">开始练习</button>
               </div>
             </section>
           </div>
+          <p class="homeLearningFlow">阅读时点词看释义，收藏想记住的表达。下次可以用中文提示回忆，或回到原文做填空。无需注册即可开始。</p>
 
           <section id="homeFeatured" class="learningCard featuredHomeEntry" aria-labelledby="featuredHomeTitle">
             <div class="learningSectionHeading">
@@ -429,7 +443,7 @@
             <div class="homeMetaActions" aria-label="帮助与版本">
               <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
               <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
-              <span class="versionBadge">V0.9.3</span>
+              <span class="versionBadge">V0.9.4</span>
             </div>
           </div>
         </section>
@@ -484,7 +498,7 @@
         <section id="learningArchive" aria-labelledby="learningArchiveTitle" hidden>
           <header class="learningIntro">
             <h2 id="learningArchiveTitle" tabindex="-1">我的学习档案</h2>
-            <p>回顾查过的词、收藏和原句练习。练习记录保存在本浏览器。</p>
+            <p>回顾查过的词、收藏和练习。练习记录保存在本浏览器。</p>
           </header>
           <p data-memory="notice" class="memoryNotice" role="status"></p>
           <dl class="learningCard memoryOverview" data-memory="overview" aria-label="本机学习概览" hidden>
@@ -509,7 +523,7 @@
             </section>
             <section class="learningCard">
               <h3>本机练习备份</h3>
-              <p>查询记录随完整数据备份保存。原句练习可单独备份到文件。</p>
+              <p>查询记录随完整数据备份保存。各类练习记录可单独备份到文件。</p>
               <div class="learningCardActions">
                 <button type="button" class="secondary" data-memory="export">导出练习</button>
                 <button type="button" class="secondary" data-memory="import">导入练习</button>
@@ -527,21 +541,29 @@
           <div class="learningCard practiceWorkspace">
             <div class="practiceRoundHeader">
               <span data-practice="progress" hidden></span>
-              <button class="secondary" type="button" data-practice="end" hidden>结束本轮</button>
+              <button class="practiceQuietAction" type="button" data-practice="end" hidden>结束本轮</button>
               <progress data-practice="roundMeter" aria-label="本轮已处理句数" hidden></progress>
             </div>
             <section data-practice="setup">
-              <h3 class="learningTitle" tabindex="-1">英文原句默写</h3>
-              <p>先学习英文原句，再根据中文提示凭记忆写出来。检查结果以你刚学过的原句为准。</p>
-              <div class="practiceControls memoryPracticeActions" role="group" aria-label="练习来源">
-                <button type="button" class="secondary" data-practice="defaultPractice" aria-pressed="true">随心练习</button>
-                <button type="button" class="secondary" data-practice="lookupRecommendations" aria-pressed="false">根据近期查词练习</button>
-                <button type="button" class="secondary" data-practice="retryRecommendations" aria-pressed="false">温习困难句子</button>
+              <div class="practiceControls memoryPracticeActions practiceModes" role="group" aria-label="练习类型">
+                <button type="button" class="secondary" data-review-mode="sentence" aria-pressed="true">原句默写</button>
+                <button type="button" class="secondary" data-review-mode="word" aria-pressed="false">单词回忆</button>
+                <button type="button" class="secondary" data-review-mode="phrase" aria-pressed="false">短语回忆</button>
+                <button type="button" class="secondary" data-review-mode="cloze" aria-pressed="false">语境填空</button>
               </div>
-              <p class="practiceSource">当前来源 · <span data-practice="source">随心练习 · 内置例句</span></p>
-              <p data-practice="recommendationReason" class="memoryNotice" role="status" hidden></p>
+              <h3 class="learningTitle" tabindex="-1" data-practice="setupTitle">英文原句默写</h3>
+              <p data-practice="setupDescription">先学习英文原句，再根据中文提示凭记忆写出来。检查结果以你刚学过的原句为准。</p>
+              <div data-practice="sentenceOptions">
+                <div class="practiceControls memoryPracticeActions" role="group" aria-label="练习来源">
+                  <button type="button" class="secondary" data-practice="defaultPractice" aria-pressed="true">随心练习</button>
+                  <button type="button" class="secondary" data-practice="lookupRecommendations" aria-pressed="false">根据近期查词练习</button>
+                  <button type="button" class="secondary" data-practice="retryRecommendations" aria-pressed="false">温习困难句子</button>
+                </div>
+                <p class="practiceSource">当前来源 · <span data-practice="source">随心练习 · 内置例句</span></p>
+                <p data-practice="recommendationReason" class="memoryNotice" role="status" hidden></p>
+              </div>
               <div class="practiceControls">
-                <label for="practiceRoundSize">每轮句数</label>
+                <label for="practiceRoundSize" data-practice="roundSizeLabel">每轮句数</label>
                 <select id="practiceRoundSize" data-practice="size">
                   <option value="3">3 句</option>
                   <option value="5" selected>5 句</option>
@@ -568,27 +590,36 @@
               </div>
             </section>
             <section data-practice="recall" hidden>
-              <h3 class="learningTitle" tabindex="-1">凭记忆写出原句</h3>
+              <h3 class="learningTitle" tabindex="-1" data-practice="recallTitle">凭记忆写出原句</h3>
               <div class="practicePrompt">
+                <p data-practice="recallContext" class="practiceEnglish" lang="en" hidden></p>
                 <span class="practiceLabel">中文提示</span>
                 <p data-practice="prompt"></p>
+                <p data-practice="recallSource" class="practiceSource" hidden></p>
               </div>
-              <label class="practiceLabel" for="practiceAnswer">英文原句</label>
-              <textarea id="practiceAnswer" data-practice="answer" lang="en" rows="3" maxlength="480"
+              <p class="practiceHint" data-practice="hintReadout" lang="en" aria-live="polite"></p>
+              <p data-practice="extraContext" class="practiceContextHint" role="status" hidden></p>
+              <label class="practiceLabel" for="practiceAnswer" data-practice="answerLabel">英文原句</label>
+              <textarea id="practiceAnswer" class="practiceAnswerField" data-practice="answer" lang="en" rows="3" maxlength="480"
                         enterkeyhint="done" inputmode="text" spellcheck="false" autocapitalize="off"
                         autocorrect="off" autocomplete="off" placeholder="Type the sentence you just learned"></textarea>
+              <input id="practiceShortAnswer" class="practiceAnswerField practiceAnswerSingle" data-practice="shortAnswer" type="text"
+                     lang="en" maxlength="96" enterkeyhint="done" inputmode="text" spellcheck="false" autocapitalize="off"
+                     autocorrect="off" autocomplete="off" placeholder="Type the target word" hidden>
               <div class="practiceControls">
                 <button type="button" data-practice="check">检查答案</button>
                 <button class="secondary" type="button" data-practice="hint">字母提示</button>
+                <button class="secondary" type="button" data-practice="contextHint" hidden>查看原文语境</button>
                 <button class="secondary" type="button" data-practice="replayRecall">听原句</button>
-                <button class="secondary" type="button" data-practice="reveal">查看原句</button>
-                <button class="practiceSkip" type="button" data-practice="skipRecall">跳过这句</button>
               </div>
-              <p class="practiceHint" data-practice="hintReadout" lang="en" aria-live="polite"></p>
+              <div class="practiceControls practiceQuietActions">
+                <button class="practiceQuietAction" type="button" data-practice="reveal">查看原句</button>
+                <button class="practiceQuietAction" type="button" data-practice="skipRecall">跳过这句</button>
+              </div>
               <div class="practiceFeedback">
                 <p data-practice="feedbackStatus" role="status"></p>
                 <div data-practice="feedback" lang="en"></div>
-                <p>写完单词后按空格可查看反馈。下划线表示与原句不同，删除线表示多写，「…」表示漏写。</p>
+                <p data-practice="sentenceInstructions">写完单词后按空格可查看反馈。下划线表示与原句不同，删除线表示多写，「…」表示漏写。</p>
               </div>
             </section>
             <section data-practice="review" hidden>
@@ -615,7 +646,7 @@
               <dl class="practiceResults">
                 <div><dt>完成</dt><dd data-practice="completedCount"></dd></div>
                 <div><dt>跳过</dt><dd data-practice="skippedCount"></dd></div>
-                <div data-practice="revealCountRow" hidden><dt>查看原句</dt><dd data-practice="revealedCount"></dd></div>
+                <div data-practice="revealCountRow" hidden><dt data-practice="revealCountLabel">查看原句</dt><dd data-practice="revealedCount"></dd></div>
                 <div><dt>未完成</dt><dd data-practice="remainingCount"></dd></div>
                 <div><dt>检查差异</dt><dd data-practice="differenceCount"></dd></div>
                 <div><dt>使用提示</dt><dd data-practice="hintCount"></dd></div>
@@ -876,7 +907,7 @@
     <div class="footerMain">LingoFlow © 2026 Timbo. All Rights Reserved.</div>
     <div class="footerSub">
       Designed & Developed by Timbo.<br>
-      Special Thanks to Jane. Z — Testing, Bug Reports &amp; Product Feedback.<br>
+      Contact: <a href="mailto:timbo219917@gmail.com">timbo219917@gmail.com</a><br>
       词典数据来源与版权说明请见“设置 → 关于”。
     </div>
   </footer>
@@ -1186,7 +1217,7 @@
           <label class="progressSyncOption"><input id="progressSyncEnabled" type="checkbox" aria-describedby="progressSyncDescription progressSyncStatus" disabled> 开启阅读进度云同步</label>
           <p id="progressSyncStatus" role="status" aria-live="polite">已关闭</p>
         </section>
-        <section id="progressTrialSection" class="settingsNestedSection" aria-labelledby="progressTrialTitle" hidden>
+        <section id="progressTrialSection" class="settingsNestedSection" aria-labelledby="progressTrialTitle" data-nosnippet hidden>
           <h3 id="progressTrialTitle">阅读进度云同步 · 内部试用</h3>
           <p>仅本地开发版与专用测试账号可见。「查看本地状态」显示缓存；「检查同步状态」会重新查询云端，但不会启动同步。其他浏览器需分别暂停。</p>
           <div class="settingsInlineStatus" role="status" aria-live="polite">
@@ -1368,7 +1399,7 @@
                 <span>适合已有旧版词库文件的用户</span>
               </summary>
               <div class="settingsDisclosureBody">
-                <div class="settingsGrid settingsDiagnosticGrid">
+                <div class="settingsGrid settingsDiagnosticGrid" data-nosnippet>
                   <div class="settingItem">
                     <div class="settingLabel">ECDICT 数据</div>
                     <div id="settingsDictStatus" class="settingValue">检查中…</div>
@@ -1443,7 +1474,7 @@
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
-            <strong class="settingValue">V0.9.3</strong>
+            <strong class="settingValue">V0.9.4</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
             <span class="settingSubValue settingsDictionaryAttribution">
               词典数据使用第三方 ECDICT 数据集；相关词典数据权利归原项目及各自数据来源所有。
@@ -1541,7 +1572,7 @@
       <div class="modalHeader">
         <div>
           <div id="helpModalTitle" class="modalTitle">❓ 一分钟上手</div>
-          <div class="modalSub">LingoFlow V0.9.3</div>
+          <div class="modalSub">LingoFlow V0.9.4</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
                 onclick="closeModal('helpModal')">×</button>
@@ -1581,6 +1612,16 @@
         </div>
         <button class="iconClose" type="button" aria-label="关闭更新日志"
                 onclick="closeModal('changelogModal')">×</button>
+      </div>
+
+      <div class="changeVersion">
+        <div class="changeVersionTitle">V0.9.4</div>
+        <div class="changeDate">轻松开始，多样复习</div>
+        <ul>
+          <li>首次使用可从推荐短文开始，已有记录时优先显示继续阅读和本机复习入口。</li>
+          <li>新增单词回忆、短语回忆和原文语境填空，按需使用字母、语境或朗读提示。</li>
+          <li>新练习结果同样保存在本机学习档案中。</li>
+        </ul>
       </div>
 
       <div class="changeVersion">
@@ -1833,7 +1874,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=learning-memory-v2"></script>
+<script src="js/main.js?v=review-v2"></script>
 
 </body>
 </html>

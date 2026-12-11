@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./progress-strict-test");
 const { openArticleImport } = require("./learning-space-support");
 
 test.beforeEach(async ({ page }) => {
@@ -140,6 +140,7 @@ test("Home Footer 降低工程数据集曝光并在 About 保留完整 attributi
   const footer = page.locator(".appFooter");
   await expect(footer).toContainText("词典数据来源与版权说明");
   await expect(footer).not.toContainText("ECDICT");
+  await expect(footer.getByRole("link", { name: "timbo219917@gmail.com" })).toHaveAttribute("href", "mailto:timbo219917@gmail.com");
 
   await page.locator("#homeSettingsButton").click();
   await page.locator("#settingsAboutDisclosure > summary").click();

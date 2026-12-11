@@ -1,19 +1,21 @@
 import { FEATURED_LEVELS, filterFeaturedArticles } from "./featured-content.mjs";
-import { loadPublicLearningContent } from "./public-content-store.mjs";
+import { loadPublicLearningContent } from "./public-content-store.mjs?v=review-v1";
 
 export async function renderHomeFeatured(root, openArticle) {
   const list = root.querySelector("#homeFeaturedList");
   const status = root.querySelector("#homeFeaturedStatus");
   let articles;
   try {
-    articles = (await loadPublicLearningContent()).articles.filter(article => article.content).slice(0, 3);
+    articles = (await loadPublicLearningContent()).articles.filter(article => article.content);
   } catch {
     return;
   }
   if (!articles.length) return;
   const template = root.querySelector("#homeFeaturedItem");
   let opening = false;
-  list.replaceChildren(...articles.map(article => {
+  const starter = [...articles].sort((a, b) => FEATURED_LEVELS.indexOf(a.level) - FEATURED_LEVELS.indexOf(b.level) ||
+    a.minutes - b.minutes)[0];
+  list.replaceChildren(...articles.slice(0, 3).map(article => {
     const row = template.content.firstElementChild.cloneNode(true);
     const button = row.querySelector("button");
     button.setAttribute("aria-label", `阅读精选文章：${article.titleZh}`);
@@ -35,9 +37,28 @@ export async function renderHomeFeatured(root, openArticle) {
     return row;
   }));
   list.hidden = false;
-  root.querySelector("#startFromFeatured").hidden = false;
-  root.querySelector("#startFromImport").classList.add("secondary");
-  root.querySelector("#learningStartDescription").textContent = "从精选文章开始，也可以导入自己的英文材料。";
+  const start = root.querySelector("#startFromFeatured");
+  const headline = root.querySelector("#homeStarterEnglish");
+  const meta = root.querySelector("#homeStarterMeta");
+  const notice = root.querySelector("#homeStarterNotice");
+  root.querySelector("#learningStartTitle").textContent = starter.titleZh;
+  root.querySelector("#learningStartDescription").textContent = starter.summary;
+  headline.textContent = starter.titleEn;
+  meta.textContent = `${starter.level} · 约 ${starter.minutes} 分钟`;
+  headline.hidden = meta.hidden = start.hidden = false;
+  root.querySelector("#homeExample").classList.add("homeTextButton");
+  start.addEventListener("click", async () => {
+    if (opening) return;
+    opening = start.disabled = true;
+    notice.textContent = "";
+    try {
+      await openArticle(starter);
+    } catch (error) {
+      notice.textContent = error.message || "暂时无法打开文章。";
+    } finally {
+      opening = start.disabled = false;
+    }
+  });
 }
 
 export function createFeaturedPage(root, { openArticle, openPractice, getAccount }) {

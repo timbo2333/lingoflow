@@ -184,7 +184,7 @@ test("authenticated account namespaces stay separate and stale practice backups 
   await expect(section(page, "practice").getByText(/独立回忆成功/)).toBeVisible();
   await authenticate("second-learner");
   await nav(page, "我的学习档案");
-  await expect(section(page, "practice")).toContainText("开始一次原句练习后");
+  await expect(section(page, "practice")).toContainText("完成一次练习后");
   await expect(section(page, "practice")).not.toContainText("The sky is blue.");
   expect(await page.evaluate(async () => {
     const { exportAttempts, importAttempts } = await import("/js/learning-memory.mjs");
