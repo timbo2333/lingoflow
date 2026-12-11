@@ -5,7 +5,7 @@ import { loadPracticeSentences, preparePracticeSource, selectPracticeRound } fro
 
 import { learningQueries, listAttempts, recommendPractice, recordAttempt } from "./learning-memory.mjs?v=review-v1";
 import { loadPublicLearningContent, loadPublicReviewContent } from "./public-content-store.mjs?v=review-v1";
-import { buildReviewMaterials, REVIEW_LABELS, reviewLetterHint } from "./review-materials.mjs";
+import { buildReviewMaterials, REVIEW_LABELS, reviewLetterHint } from "./review-materials.mjs?v=2";
 
 const reviewDescriptions = {
   word: "根据已有查询和收藏中的中文释义，回忆对应的英文单词。",
@@ -25,6 +25,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   let stopSpeech;
   let account;
   let source;
+  let answer = ui.answer;
   let round;
   let phase;
   let memory;
@@ -70,7 +71,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     ui.reviewChinese.textContent = "";
     ui.reviewChunks.replaceChildren();
     ui.reviewKeywords.replaceChildren();
-    ui.answer.value = "";
+    ui.answer.value = ui.shortAnswer.value = "";
     ui.feedback.replaceChildren();
     ui.feedbackStatus.textContent = "";
     ui.hintReadout.textContent = "";
@@ -117,7 +118,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   }
 
   function rememberFirstCheck(analysis) {
-    if (!memory || memory.firstCheck || !ui.answer.value.trim()) return;
+    if (!memory || memory.firstCheck || !answer.value.trim()) return;
     memory.firstCheck = analysis.complete ? "matched" : "different";
     memory.differences = analysis.errors.slice(0, 40).map(issue => ({
       type: issue.type,
@@ -183,6 +184,15 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     resetSentence();
     const item = round.sentences[round.index];
     const { id, english, chinese, chunks, contentVersion, articleId = null } = item;
+    const singleWord = activity === "word" || (activity === "cloze" && !/\s/.test(english));
+    answer = singleWord ? ui.shortAnswer : ui.answer;
+    ui.shortAnswer.hidden = !singleWord;
+    ui.answer.hidden = singleWord;
+    ui.answer.rows = activity ? 2 : 3;
+    ui.answer.maxLength = activity ? 96 : 480;
+    ui.answer.placeholder = activity ? "Type the target expression" : "Type the sentence you just learned";
+    ui.answer.classList.toggle("practiceAnswerCompact", Boolean(activity));
+    ui.answerLabel.htmlFor = answer.id;
     memory = round.owner && globalThis.crypto?.randomUUID ? {
       owner: round.owner, id: crypto.randomUUID(), sentenceId: id, contentVersion, english,
       source: activity ? "sentences" : sourceOptions.memorySource || source.kind, articleId,
@@ -267,7 +277,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     resetSentence();
     ui.prompt.textContent = round.sentences[round.index].chinese;
     show(ui.recall, false);
-    ui.answer.focus();
+    answer.focus();
     updateFeedback();
   }
 
@@ -310,23 +320,22 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   }
 
   function getTarget() {
-    return determineCurrentTarget(ui.answer.value, round.sentences[round.index].english, {
-      submitted, caretIndex: ui.answer.selectionStart
+    return determineCurrentTarget(answer.value, round.sentences[round.index].english, {
+      submitted, caretIndex: answer.selectionStart
     });
   }
 
   function updateFeedback(check = false) {
-    if (phase !== ui.recall || composing) return;
+    if (phase !== ui.recall || composing || (activity && !check)) return;
     submitted ||= check;
-    const analysis = analyzeInput(ui.answer.value, round.sentences[round.index].english, {
-      submitted, caretIndex: ui.answer.selectionStart
+    const analysis = analyzeInput(answer.value, round.sentences[round.index].english, {
+      submitted, caretIndex: answer.selectionStart
     });
     if (check) rememberFirstCheck(analysis);
     if (activity) {
-      if (!check) return;
       if (analysis.complete) showReview();
-      else if (ui.answer.value.trim()) {
-        const entered = normalizeSentence(ui.answer.value);
+      else if (answer.value.trim()) {
+        const entered = normalizeSentence(answer.value);
         if (!reported.has(entered)) round.differences++;
         reported.add(entered);
         saveMemory();
@@ -339,7 +348,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
       return;
     }
 
-    if (check && ui.answer.value.trim()) {
+    if (check && answer.value.trim()) {
       saveMemory();
       for (const issue of analysis.errors) {
         const token = analysis.tokens[issue.inputIndex]?.comparable ?? "";
@@ -363,8 +372,15 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
       if (level > 2) return;
       hint = { level };
       const target = round.sentences[round.index].english;
-      ui.hintReadout.textContent = reviewLetterHint(target, level);
-      ui.hint.disabled = level === 2 || ui.hintReadout.textContent === reviewLetterHint(target, 2);
+      const groups = reviewLetterHint(target, level);
+      ui.hintReadout.replaceChildren(...groups.map(letters => {
+        const span = root.ownerDocument.createElement("span");
+        span.textContent = letters;
+        span.setAttribute("aria-label", `${letters.replaceAll("·", "")}，共 ${letters.length} 个字符`);
+        return span;
+      }));
+      ui.hint.disabled = level === 2 || groups.join(" ") === reviewLetterHint(target, 2).join(" ");
+      showHint(ui.hintReadout, ui.hint);
       round.hints++;
       if (memory) {
         memory.hintCount++;
@@ -384,16 +400,24 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     }
     if (level === 3 && target.operation?.type !== "insertion") {
       const english = round.sentences[round.index].english;
-      const range = submitted ? getCorrectionRange(ui.answer.value, english, target) : null;
-      const result = applyFullWordHint(ui.answer.value, target.word, {
-        caretIndex: ui.answer.selectionStart, range
+      const range = submitted ? getCorrectionRange(answer.value, english, target) : null;
+      const result = applyFullWordHint(answer.value, target.word, {
+        caretIndex: answer.selectionStart, range
       });
-      if (result.text.length <= ui.answer.maxLength) {
-        ui.answer.value = result.text;
-        ui.answer.setSelectionRange(result.caretIndex, result.caretIndex);
+      if (result.text.length <= answer.maxLength) {
+        answer.value = result.text;
+        answer.setSelectionRange(result.caretIndex, result.caretIndex);
       }
     }
     updateFeedback();
+    if (ui.hintReadout.textContent) showHint(ui.hintReadout, ui.hint);
+  }
+
+  function showHint(hintRegion, control) {
+    if ((control.hidden || control.disabled) && root.ownerDocument.activeElement === control) {
+      answer.focus({ preventScroll: true });
+    }
+    hintRegion.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   function contextHintText() {
@@ -406,7 +430,9 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     ui.extraContext.textContent = contextHintText();
     ui.extraContext.lang = activity === "cloze" ? "zh-CN" : "en";
     ui.extraContext.hidden = false;
+    if (root.ownerDocument.activeElement === ui.contextHint) answer.focus({ preventScroll: true });
     ui.contextHint.hidden = true;
+    showHint(ui.extraContext, ui.contextHint);
     round.hints++;
     if (memory) {
       memory.usedContext = true;
@@ -463,7 +489,6 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     ui.sentenceOptions.hidden = Boolean(activity);
     ui.recallTitle.textContent = activity ? REVIEW_LABELS[activity] : "凭记忆写出原句";
     ui.answerLabel.textContent = activity ? "你的英文答案" : "英文原句";
-    ui.answer.placeholder = activity ? "Type the target expression" : "Type the sentence you just learned";
     ui.replayRecall.textContent = activity ? "听目标答案" : "听原句";
     ui.reveal.textContent = activity ? "查看完整答案" : "查看原句";
     ui.skipRecall.textContent = activity ? "跳过这题" : "跳过这句";
@@ -501,31 +526,33 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     for (const button of root.querySelectorAll("[data-review-mode]")) {
       button.addEventListener("click", () => selectActivity(button.dataset.reviewMode), { signal });
     }
-    for (const button of [ui.hint, ui.replayRecall, ui.check]) {
+    for (const button of [ui.hint, ui.contextHint, ui.replayRecall, ui.check]) {
       button.addEventListener("pointerdown", event => {
-        if (root.ownerDocument.activeElement === ui.answer) event.preventDefault();
+        if (root.ownerDocument.activeElement === answer) event.preventDefault();
       }, { signal });
     }
     function observeAnswerInput() {
-      if (memory && phase === ui.recall && ui.answer.value.trim()) memory.answered = true;
+      if (memory && phase === ui.recall && answer.value.trim()) memory.answered = true;
       updateFeedback();
     }
-    ui.answer.addEventListener("input", event => {
-      if (!event.isComposing) observeAnswerInput();
-    }, { signal });
-    ui.answer.addEventListener("click", () => updateFeedback(), { signal });
-    ui.answer.addEventListener("keyup", event => {
-      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) updateFeedback();
-    }, { signal });
-    ui.answer.addEventListener("compositionstart", () => { composing = true; }, { signal });
-    ui.answer.addEventListener("compositionend", () => { composing = false; observeAnswerInput(); }, { signal });
-    ui.answer.addEventListener("keydown", event => {
-      if (event.isComposing || event.keyCode === 229 || composing) return;
-      if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault();
-        updateFeedback(true);
-      }
-    }, { signal });
+    for (const field of [ui.answer, ui.shortAnswer]) {
+      field.addEventListener("input", event => {
+        if (!event.isComposing) observeAnswerInput();
+      }, { signal });
+      field.addEventListener("click", () => updateFeedback(), { signal });
+      field.addEventListener("keyup", event => {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) updateFeedback();
+      }, { signal });
+      field.addEventListener("compositionstart", () => { composing = true; }, { signal });
+      field.addEventListener("compositionend", () => { composing = false; observeAnswerInput(); }, { signal });
+      field.addEventListener("keydown", event => {
+        if (event.isComposing || event.keyCode === 229 || composing) return;
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          updateFeedback(true);
+        }
+      }, { signal });
+    }
     browser.addEventListener("lingoflow:auth-state", event => {
       const next = getAccount(event.detail);
       if (account === next) return;

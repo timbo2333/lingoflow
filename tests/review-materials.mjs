@@ -44,7 +44,7 @@ test("public phrase sources keep their revision and translated context, and neve
 });
 
 test("progressive letters offer partial words and treat each phrase component separately", () => {
-  assert.equal(reviewLetterHint("look up", 1), "l _ _ _  /  u _");
-  assert.equal(reviewLetterHint("look up", 2), "lo _ _  /  u _");
-  assert.equal(reviewLetterHint("a bit", 2), "_  /  bi _");
+  assert.deepEqual(reviewLetterHint("look up", 1), ["l···", "u·"]);
+  assert.deepEqual(reviewLetterHint("look up", 2), ["lo··", "u·"]);
+  assert.deepEqual(reviewLetterHint("a bit", 2), ["·", "bi·"]);
 });

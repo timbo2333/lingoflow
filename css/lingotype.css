@@ -99,13 +99,15 @@
 .practiceWorkspace button { min-height: 44px; }
 .practiceWorkspace [data-practice="hint"] { -webkit-tap-highlight-color: transparent; }
 .practiceWorkspace [data-practice="hint"]:active { background: var(--color-surface-subtle); }
-.practiceControls .practiceSkip {
+.practiceControls .practiceSkip, .practiceWorkspace .practiceQuietAction {
   border: 0;
   background: transparent;
   color: var(--color-text-secondary);
   box-shadow: none;
   padding-inline: 8px;
 }
+.practiceControls.practiceQuietActions { margin-top: 0; gap: 4px; }
+.practiceWorkspace .practiceQuietAction:hover { color: var(--color-text); text-decoration: underline; }
 
 .practiceWorkspace .practiceSource { margin-top: 18px; font-size: 14px; }
 .practiceControls select {
@@ -118,7 +120,7 @@
   font: inherit;
 }
 
-#practiceAnswer {
+.practiceAnswerField {
   display: block;
   margin-top: 7px;
   width: 100%;
@@ -136,17 +138,25 @@
   scroll-margin: 12px;
 }
 
-#practiceAnswer:focus-visible, .practiceControls select:focus-visible {
+.practiceAnswerField.practiceAnswerSingle { min-height: 46px; padding-block: 9px; }
+.practiceAnswerField.practiceAnswerCompact { min-height: 70px; }
+.practiceAnswerField:focus-visible, .practiceControls select:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
 .practiceWorkspace .practiceHint:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   margin-top: 10px;
   color: var(--color-text);
   font-weight: 650;
   overflow-wrap: anywhere;
 }
+.practiceHint span { letter-spacing: .09em; }
+.practiceHint:not(:empty) + [hidden] + .practiceLabel,
+.practiceContextHint:not([hidden]) + .practiceLabel { display: block; margin-top: 12px; }
 .practiceFeedback { margin-top: 14px; }
 .practiceFeedback p { font-size: 13px; }
 .practiceFeedback [data-practice="feedback"] {

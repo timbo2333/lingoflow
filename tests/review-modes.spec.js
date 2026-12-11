@@ -2,6 +2,15 @@ const { test, expect } = require("./progress-strict-test");
 const practice = (page, key) => page.locator(`[data-practice="${key}"]`);
 const memory = (page, key) => page.locator(`[data-memory="${key}"]`);
 
+async function expectHintAbove(page, key, field) {
+  const hint = await practice(page, key).boundingBox();
+  const answer = await practice(page, field).boundingBox();
+  expect(hint).not.toBeNull();
+  expect(hint.y + hint.height).toBeLessThan(answer.y);
+  expect(hint.y).toBeGreaterThanOrEqual(0);
+  expect(hint.y + hint.height).toBeLessThanOrEqual(page.viewportSize().height);
+}
+
 async function nav(page, name) {
   if (await page.locator("#learningMenuButton").isVisible()) await page.locator("#learningMenuButton").click();
   await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name, exact: true }).click();
@@ -68,21 +77,29 @@ test("word recall supports checking and progressive context and letter hints, an
   await select(page, "word");
   await expect(practice(page, "prompt")).toHaveText("商店");
   await expect(practice(page, "recallContext")).toBeHidden();
-  await practice(page, "answer").fill("store");
+  const answer = practice(page, "shortAnswer");
+  await expect(answer).toHaveAttribute("type", "text");
+  await expect(practice(page, "answer")).toBeHidden();
+  expect((await answer.boundingBox()).height).toBeLessThan(64);
+  await answer.fill("store");
   await practice(page, "check").click();
   await expect(practice(page, "feedbackStatus")).toContainText("与目标表达不同");
   await page.evaluate(() => { window.SpeechSynthesisUtterance = undefined; });
   await practice(page, "replayRecall").click();
   await expect(practice(page, "audioNotice")).toContainText("暂时无法播放，可以继续练习");
   await practice(page, "hint").click();
-  await expect(practice(page, "hintReadout")).toHaveText("s _ _ _");
+  await expect(practice(page, "hintReadout")).toHaveText("s···");
+  await expectHintAbove(page, "hintReadout", "shortAnswer");
   await practice(page, "hint").click();
-  await expect(practice(page, "hintReadout")).toHaveText("sh _ _");
+  await expect(practice(page, "hintReadout")).toHaveText("sh··");
   await practice(page, "contextHint").click();
   await expect(practice(page, "extraContext")).toHaveText("The little ____ open at nine.");
-  await practice(page, "answer").fill("shop");
+  await expectHintAbove(page, "extraContext", "shortAnswer");
+  await expect(answer).toHaveValue("store");
+  await expect(answer).toBeFocused();
+  await answer.fill("shop");
   await expect(practice(page, "recall")).toBeVisible();
-  await practice(page, "answer").press("Enter");
+  await answer.press("Enter");
   await expect(practice(page, "reviewEnglish")).toHaveText("shop");
   await practice(page, "next").click();
   expect(await attempts(page)).toMatchObject([{ activity: "word", materialSource: "query", firstCheck: "different", result: "matched", hintCount: 2, usedContext: true, heardOriginal: false }]);
@@ -109,12 +126,16 @@ test("touch cloze preserves the original inflection and audio only follows a del
   await expect(practice(page, "recallContext")).toHaveText("The little ____ open at nine.");
   await expect(practice(page, "recallSource")).toContainText("A Saturday walk");
   expect(await page.evaluate(() => window.reviewSpeech)).toEqual([]);
-  await practice(page, "answer").fill("shop");
+  const answer = practice(page, "shortAnswer");
+  await answer.fill("shop");
   await practice(page, "check").click();
   await expect(practice(page, "feedbackStatus")).toContainText("不同");
+  await practice(page, "hint").click();
+  await expectHintAbove(page, "hintReadout", "shortAnswer");
+  await expect(answer).toHaveValue("shop");
   await practice(page, "replayRecall").click();
   await expect.poll(() => page.evaluate(() => window.reviewSpeech)).toEqual(["shops"]);
-  await practice(page, "answer").fill("shops");
+  await answer.fill("shops");
   await practice(page, "check").click();
   await expect(practice(page, "reviewEnglish")).toHaveText("shops");
   expect(await attempts(page)).toMatchObject([{ activity: "cloze", heardOriginal: true, usedContext: false, result: "matched" }]);
@@ -128,7 +149,8 @@ test("phrase review works with both an explicit favorite and approved public ass
   await select(page, "phrase");
   await expect(practice(page, "prompt")).toHaveText("九点开门");
   await practice(page, "hint").click();
-  await expect(practice(page, "hintReadout")).toContainText("o _ _ _ / a _ / n _ _ _");
+  await expect(practice(page, "hintReadout").locator("span")).toHaveText(["o···", "a·", "n···"]);
+  await expect(practice(page, "answer")).toHaveAttribute("rows", "2");
   await practice(page, "reveal").click();
   await expect(practice(page, "reviewEnglish")).toHaveText("open at nine");
   await practice(page, "next").click();
@@ -142,6 +164,28 @@ test("phrase review works with both an explicit favorite and approved public ass
   await practice(page, "end").click();
   const outcomes = (await attempts(page)).map(row => row.result);
   expect(outcomes).toEqual(expect.arrayContaining(["skipped", "ended", "revealed"]));
+});
+
+test("mobile phrase cloze keeps a compact textarea and only checks Enter after IME composition", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await boot(page);
+  await page.evaluate(() => LingoFlowFavoriteRepository.create({ type: "phrase", text: "open at nine", meaning: "九点开门",
+    context: "The little shops open at nine every day." }));
+  await nav(page, "学习练习");
+  await select(page, "cloze");
+  await expect(practice(page, "recallContext")).toHaveText("The little shops ____ every day.");
+  const answer = practice(page, "answer");
+  await expect(answer).toHaveAttribute("rows", "2");
+  expect((await answer.boundingBox()).height).toBeLessThan(100);
+  await answer.fill("open at nine");
+  await answer.dispatchEvent("compositionstart");
+  await answer.press("Enter");
+  await expect(practice(page, "review")).toBeHidden();
+  await answer.dispatchEvent("compositionend");
+  await answer.press("Enter");
+  await expect(practice(page, "reviewEnglish")).toHaveText("open at nine");
+  expect(await attempts(page)).toMatchObject([{ activity: "cloze", hintCount: 0, heardOriginal: false,
+    usedContext: false, firstCheck: "matched", result: "matched" }]);
 });
 
 test("empty personal word practice gives a useful fallback", async ({ page }) => {

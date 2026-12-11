@@ -107,9 +107,9 @@ export function buildReviewMaterials(activity, data, scope, catalog = {}) {
 
 export function reviewLetterHint(value, level) {
   return value.split(/\s+/).map(word => {
-    if (word.length === 1) return "_";
+    if (word.length === 1) return "·";
     const hint = getHint(word, level);
     // Keep the answer hidden even for short words at the second level.
-    return hint.includes("_") ? hint : getHint(word, 1);
-  }).join("  /  ");
+    return (hint.includes("_") ? hint : getHint(word, 1)).replaceAll(" ", "").replaceAll("_", "·");
+  });
 }

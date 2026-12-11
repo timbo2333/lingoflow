@@ -19,7 +19,7 @@
  <link rel="stylesheet" href="css/learning-space.css?v=review-v1">
  <link rel="stylesheet" href="css/learning-collections.css?v=1">
  <link rel="stylesheet" href="css/learning-reader-settings.css?v=1">
- <link rel="stylesheet" href="css/lingotype.css?v=2">
+ <link rel="stylesheet" href="css/lingotype.css?v=3">
  <link rel="stylesheet" href="css/featured.css?v=3">
 
 
@@ -541,7 +541,7 @@
           <div class="learningCard practiceWorkspace">
             <div class="practiceRoundHeader">
               <span data-practice="progress" hidden></span>
-              <button class="secondary" type="button" data-practice="end" hidden>结束本轮</button>
+              <button class="practiceQuietAction" type="button" data-practice="end" hidden>结束本轮</button>
               <progress data-practice="roundMeter" aria-label="本轮已处理句数" hidden></progress>
             </div>
             <section data-practice="setup">
@@ -597,20 +597,25 @@
                 <p data-practice="prompt"></p>
                 <p data-practice="recallSource" class="practiceSource" hidden></p>
               </div>
+              <p class="practiceHint" data-practice="hintReadout" lang="en" aria-live="polite"></p>
+              <p data-practice="extraContext" class="practiceContextHint" role="status" hidden></p>
               <label class="practiceLabel" for="practiceAnswer" data-practice="answerLabel">英文原句</label>
-              <textarea id="practiceAnswer" data-practice="answer" lang="en" rows="3" maxlength="480"
+              <textarea id="practiceAnswer" class="practiceAnswerField" data-practice="answer" lang="en" rows="3" maxlength="480"
                         enterkeyhint="done" inputmode="text" spellcheck="false" autocapitalize="off"
                         autocorrect="off" autocomplete="off" placeholder="Type the sentence you just learned"></textarea>
+              <input id="practiceShortAnswer" class="practiceAnswerField practiceAnswerSingle" data-practice="shortAnswer" type="text"
+                     lang="en" maxlength="96" enterkeyhint="done" inputmode="text" spellcheck="false" autocapitalize="off"
+                     autocorrect="off" autocomplete="off" placeholder="Type the target word" hidden>
               <div class="practiceControls">
                 <button type="button" data-practice="check">检查答案</button>
                 <button class="secondary" type="button" data-practice="hint">字母提示</button>
                 <button class="secondary" type="button" data-practice="contextHint" hidden>查看原文语境</button>
                 <button class="secondary" type="button" data-practice="replayRecall">听原句</button>
-                <button class="secondary" type="button" data-practice="reveal">查看原句</button>
-                <button class="practiceSkip" type="button" data-practice="skipRecall">跳过这句</button>
               </div>
-              <p class="practiceHint" data-practice="hintReadout" lang="en" aria-live="polite"></p>
-              <p data-practice="extraContext" class="practiceContextHint" role="status" hidden></p>
+              <div class="practiceControls practiceQuietActions">
+                <button class="practiceQuietAction" type="button" data-practice="reveal">查看原句</button>
+                <button class="practiceQuietAction" type="button" data-practice="skipRecall">跳过这句</button>
+              </div>
               <div class="practiceFeedback">
                 <p data-practice="feedbackStatus" role="status"></p>
                 <div data-practice="feedback" lang="en"></div>
@@ -1869,7 +1874,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=review-v1"></script>
+<script src="js/main.js?v=review-v2"></script>
 
 </body>
 </html>

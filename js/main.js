@@ -7110,7 +7110,7 @@ async function refreshHomeReview() {
     const scope = await readLearningScope();
     if (!scope || generation !== homeReviewGeneration) return;
     const [{ buildReviewMaterials }, { learningQueries, listAttempts }] = await Promise.all([
-      import("./review-materials.mjs"), import("./learning-memory.mjs?v=review-v1")
+      import("./review-materials.mjs?v=2"), import("./learning-memory.mjs?v=review-v1")
     ]);
     const attempts = await listAttempts(scope.owner);
     const latest = await readLearningScope();
@@ -7611,7 +7611,7 @@ function showLearningArchive(visible) {
 }
 
 function loadPracticePage() {
-  practicePageLoad ??= import("./lingotype-page.mjs?v=review-v1").then(({ createPracticePage }) => {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=review-v2").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
       getAccount: getLearningOwner,
