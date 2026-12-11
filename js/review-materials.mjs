@@ -1,10 +1,8 @@
-import { learningQueries, scopedQueryEvents } from "./learning-memory.mjs?v=review-v1";
+import { learningQueries, scopedQueryEvents } from "./learning-memory.mjs?v=recommendations-v1";
 import { getHint } from "./lingotype-sentence-practice.mjs";
+import { learningTokens as tokens, normalizeLearningText as normalized } from "./learning-text.mjs";
 
 export const REVIEW_LABELS = Object.freeze({ word: "单词主动回忆", phrase: "短语主动回忆", cloze: "原文语境填空" });
-const tokenPattern = /[\p{Script=Latin}\p{N}]+(?:['’\-–][\p{Script=Latin}\p{N}]+)*/gu;
-const normalized = value => value.normalize("NFKC").toLowerCase().replaceAll("’", "'").replaceAll("–", "-");
-const tokens = value => [...value.matchAll(tokenPattern)];
 const tidy = value => typeof value === "string" ? value.trim() : "";
 
 // Match whole tokens while retaining the source's exact wording and character offsets.

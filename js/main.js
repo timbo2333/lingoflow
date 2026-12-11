@@ -7110,9 +7110,9 @@ async function refreshHomeReview() {
     const scope = await readLearningScope();
     if (!scope || generation !== homeReviewGeneration) return;
     const [{ buildReviewMaterials }, { learningQueries, listAttempts }] = await Promise.all([
-      import("./review-materials.mjs?v=2"), import("./learning-memory.mjs?v=review-v1")
+      import("./review-materials.mjs?v=recommendations-v1"), import("./learning-memory.mjs?v=recommendations-v1")
     ]);
-    const attempts = await listAttempts(scope.owner);
+    const attempts = await listAttempts(scope.owner, { create: false });
     const latest = await readLearningScope();
     if (home.hidden || generation !== homeReviewGeneration || latest?.owner !== scope.owner ||
         latest.includeWorkspace !== scope.includeWorkspace) return;
@@ -7585,6 +7585,25 @@ function getLearningData(scope) {
   };
 }
 
+async function readReadingRecommendationProfile() {
+  const epoch = learningIdentityEpoch;
+  const scope = await readLearningScope();
+  if (!scope) return null;
+  const { learningQueries, listAttempts } = await import("./learning-memory.mjs?v=recommendations-v1");
+  const [attempts, localArticles] = await Promise.all([
+    listAttempts(scope.owner, { create: false }),
+    scope.includeWorkspace ? window.LingoFlowArticleLibrary.listArticles({ includeDeleted: true }) : []
+  ]);
+  const current = await readLearningScope();
+  if (epoch !== learningIdentityEpoch || current?.owner !== scope.owner ||
+      current.includeWorkspace !== scope.includeWorkspace) return null;
+  const data = getLearningData(scope);
+  return {
+    owner: scope.owner, attempts, localArticles, favorites: data.favorites,
+    queries: learningQueries(data.queryEvents, data.baselines, scope, data.project)
+  };
+}
+
 function showLearningArchive(visible) {
   const root = document.getElementById("learningArchive");
   root.hidden = !visible;
@@ -7592,7 +7611,7 @@ function showLearningArchive(visible) {
     learningArchivePage?.unmount();
     return;
   }
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=public-retry-v1").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=recommendations-v1").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
@@ -7611,7 +7630,7 @@ function showLearningArchive(visible) {
 }
 
 function loadPracticePage() {
-  practicePageLoad ??= import("./lingotype-page.mjs?v=public-retry-v1").then(({ createPracticePage }) => {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=recommendations-v1").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
       getAccount: getLearningOwner,
@@ -7683,9 +7702,12 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=public-retry-v1").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=recommendations-v1").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
+      getOwner: getLearningOwner,
+      readScope: readLearningScope,
+      readProfile: readReadingRecommendationProfile,
       openArticle: openFeaturedArticle,
       openPractice: (article, signal, sentences) => openLingoTypePractice({
         kind: "article", articleId: article.id, sentences
@@ -8950,7 +8972,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=public-retry-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=recommendations-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();

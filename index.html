@@ -20,7 +20,7 @@
  <link rel="stylesheet" href="css/learning-collections.css?v=1">
  <link rel="stylesheet" href="css/learning-reader-settings.css?v=1">
  <link rel="stylesheet" href="css/lingotype.css?v=3">
- <link rel="stylesheet" href="css/featured.css?v=3">
+ <link rel="stylesheet" href="css/featured.css?v=4">
 
 
 </head>
@@ -453,6 +453,36 @@
             <h2 id="learningFeaturedTitle" tabindex="-1">精选阅读</h2>
             <p>按主题和难度挑选英文文章。开始阅读后，文章会加入「我的文章」。</p>
           </header>
+          <section class="learningCard featuredRecommendations" data-featured="recommendations" aria-labelledby="readingRecommendationsTitle" hidden>
+            <h3 id="readingRecommendationsTitle">为你推荐</h3>
+            <details class="featuredPreferences" data-recommendation="preferences" hidden>
+              <summary>学习偏好</summary>
+              <form data-recommendation="form">
+                <p>偏好只保存在此浏览器，用于调整推荐。</p>
+                <fieldset>
+                  <legend>感兴趣的主题</legend>
+                  <div class="featuredPreferenceTopics" data-recommendation="topics"></div>
+                </fieldset>
+                <div class="featuredPreferenceActions">
+                  <label for="readingPreferenceLevel">偏好难度</label>
+                  <select id="readingPreferenceLevel" name="level" data-recommendation="level"></select>
+                  <button class="secondary" data-recommendation="save" type="submit">保存偏好</button>
+                </div>
+              </form>
+            </details>
+            <p class="featuredRecommendationsEmpty" data-recommendation="empty" role="status"></p>
+            <p class="featuredPreferencesNotice" data-recommendation="notice" role="status"></p>
+            <ul class="featuredRecommendationList" data-recommendation="list"></ul>
+            <template data-recommendation="template">
+              <li class="featuredRecommendation">
+                <h4 data-recommendation-card="chinese"></h4>
+                <p lang="en" data-recommendation-card="english"></p>
+                <p class="featuredRecommendationMeta" data-recommendation-card="meta"></p>
+                <ul class="featuredRecommendationReasons" data-recommendation-card="reasons"></ul>
+                <button class="secondary" type="button" data-recommendation-card="read">开始阅读</button>
+              </li>
+            </template>
+          </section>
           <div class="learningCard featuredFilters" data-featured="filters" hidden>
             <div class="featuredField">
               <label for="featuredSearch">标题搜索</label>
@@ -1883,7 +1913,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=public-retry-v1"></script>
+<script src="js/main.js?v=recommendations-v1"></script>
 
 </body>
 </html>

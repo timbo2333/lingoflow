@@ -37,6 +37,120 @@
 .featuredHomeChinese, .featuredHomeMeta { color: var(--color-text-secondary); font-size: 13px; }
 #homeFeaturedStatus:empty { display: none; }
 
+.featuredRecommendations {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+  padding: 16px 20px;
+}
+.featuredRecommendations h3 {
+  margin: 0;
+  align-self: start;
+  font-size: 17px;
+  line-height: 36px;
+}
+.featuredPreferences { min-width: 0; }
+.featuredPreferences[open] {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.featuredPreferences summary {
+  width: fit-content;
+  min-height: 36px;
+  margin-inline-start: auto;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 14px;
+}
+.featuredPreferences[open] summary { margin-inline-start: 0; }
+.featuredPreferences form {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 13px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.featuredPreferences fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.featuredPreferenceTopics, .featuredPreferenceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.featuredPreferenceTopics label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  background: var(--color-surface-subtle);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.featuredPreferenceTopics input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+.featuredPreferenceActions select {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 16px;
+}
+.featuredPreferences :is(summary, input, select):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.featuredRecommendationsEmpty, .featuredPreferencesNotice {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+.featuredPreferencesNotice:empty, .featuredRecommendationList:empty { display: none; }
+.featuredRecommendationList {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.featuredRecommendation {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 13px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-subtle);
+  overflow-wrap: anywhere;
+}
+.featuredRecommendation h4 { margin: 0; font-size: 15px; }
+.featuredRecommendation p, .featuredRecommendationReasons { font-size: 13px; line-height: 1.45; }
+.featuredRecommendation .featuredRecommendationMeta { font-size: 12px; }
+.featuredRecommendationReasons {
+  margin: 2px 0 auto;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+}
+.featuredRecommendationReasons li + li { margin-top: 3px; }
+.featuredRecommendations button { min-height: 44px; }
+.featuredRecommendation button { margin-top: 3px; }
+
 .featuredFilters {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
@@ -107,6 +221,23 @@
 @media (max-width: 880px) {
   .featuredArticles { grid-template-columns: minmax(0, 1fr); }
   .featuredHomeList { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .featuredRecommendationList { grid-template-columns: minmax(0, 1fr); }
+  .featuredRecommendation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 8px;
+  }
+  .featuredRecommendation h4, .featuredRecommendation p { grid-column: 1; }
+  .featuredRecommendationReasons { grid-column: 1 / -1; }
+  .featuredRecommendation button {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: center;
+    margin-top: 0;
+  }
 }
 @media (max-width: 560px) {
   .featuredFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

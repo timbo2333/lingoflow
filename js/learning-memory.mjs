@@ -35,14 +35,20 @@ function attempt(value) {
     }), at };
 }
 
-function openMemory() {
+function openMemory(create = true) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("LingoFlowLearningMemory", 1);
-    request.onupgradeneeded = () => {
+    let absent = false;
+    request.onupgradeneeded = event => {
+      if (!create && event.oldVersion === 0) {
+        absent = true;
+        request.transaction.abort();
+        return;
+      }
       request.result.createObjectStore("attempts", { keyPath: ["owner", "id"] }).createIndex("owner", "owner");
     };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => absent ? resolve(null) : reject(request.error);
     request.onblocked = () => {
       request.onsuccess = () => request.result.close();
       reject(new Error("Learning archive unavailable"));
@@ -50,8 +56,9 @@ function openMemory() {
   });
 }
 
-async function transact(mode, work) {
-  const db = await openMemory();
+async function transact(mode, work, create) {
+  const db = await openMemory(create);
+  if (!db) return [];
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction("attempts", mode);
@@ -76,10 +83,10 @@ export async function recordAttempt(value) {
   return write;
 }
 
-export async function listAttempts(owner) {
+export async function listAttempts(owner, { create = true } = {}) {
   if (!ownerId.test(owner)) throw new Error("Learning archive owner unavailable");
   await pendingWrite.catch(() => {});
-  const records = await transact("readonly", store => store.index("owner").getAll(owner));
+  const records = await transact("readonly", store => store.index("owner").getAll(owner), create);
   return records.map(attempt).sort(latestFirst);
 }
 

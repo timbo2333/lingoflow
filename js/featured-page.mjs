@@ -1,5 +1,6 @@
 import { FEATURED_LEVELS, filterFeaturedArticles } from "./featured-content.mjs";
 import { loadPublicLearningContent } from "./public-content-store.mjs?v=public-retry-v1";
+import { createFeaturedRecommendations } from "./featured-recommendations.mjs";
 
 export async function renderHomeFeatured(root, openArticle) {
   const list = root.querySelector("#homeFeaturedList");
@@ -61,7 +62,7 @@ export async function renderHomeFeatured(root, openArticle) {
   });
 }
 
-export function createFeaturedPage(root, { openArticle, openPractice, getAccount }) {
+export function createFeaturedPage(root, { openArticle, openPractice, getAccount, getOwner, readScope, readProfile }) {
   const ui = Object.fromEntries(Array.from(root.querySelectorAll("[data-featured]"), element => [
     element.dataset.featured, element
   ]));
@@ -70,6 +71,10 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
   let loading;
   let articles = [];
   let exercisesByArticle = new Map();
+  let recommendationCatalog;
+  const recommendations = createFeaturedRecommendations(ui.recommendations, {
+    getOwner, readScope, readProfile, openArticle: (button, article) => act(button, article, openArticle)
+  });
 
   function options(select, label, values) {
     const previous = select.value;
@@ -146,9 +151,9 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       ui.list.replaceChildren();
     }
     try {
-      const { articles: catalog, sentences, exerciseLoadFailed, publicFallback } =
-        await loadPublicLearningContent({ signal, refreshRemote });
+      const content = await loadPublicLearningContent({ signal, refreshRemote });
       if (signal.aborted) return;
+      const { articles: catalog, sentences, exerciseLoadFailed, publicFallback } = content;
       exercisesByArticle = new Map();
       for (const sentence of sentences) {
         if (!sentence.articleId) continue;
@@ -169,6 +174,8 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       ui.status.textContent = status.join(" ");
       ui.retry.hidden = !publicFallback && !exerciseLoadFailed;
       render();
+      recommendationCatalog = content;
+      void recommendations.refresh(content, signal);
     } catch {
       if (signal.aborted) return;
       ui.status.textContent = "精选文章暂时无法加载。";
@@ -186,6 +193,8 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     lifecycle = new AbortController();
     const { signal } = lifecycle;
     let account = getAccount();
+    let owner = getOwner();
+    recommendations.mount(signal);
     ui.query.addEventListener("input", render, { signal });
     ui.topic.addEventListener("change", render, { signal });
     ui.level.addEventListener("change", render, { signal });
@@ -195,6 +204,15 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       const next = getAccount(event.detail);
       if (account !== next) pending?.abort();
       account = next;
+      const nextOwner = getOwner(event.detail);
+      if (owner !== nextOwner) recommendations.clear();
+      owner = nextOwner;
+      if (recommendationCatalog) void recommendations.refresh(recommendationCatalog, signal);
+    }, { signal });
+    browser.addEventListener("lingoflow:article-sync-status", event => {
+      if (recommendationCatalog && event.detail?.syncStatus !== "syncing") {
+        void recommendations.refresh(recommendationCatalog, signal);
+      }
     }, { signal });
     browser.addEventListener("pagehide", unmount, { signal });
     void load(signal);
@@ -205,6 +223,8 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     lifecycle = undefined;
     pending?.abort();
     pending = undefined;
+    recommendationCatalog = undefined;
+    recommendations.clear();
     ui.actionStatus.textContent = "";
   }
 
