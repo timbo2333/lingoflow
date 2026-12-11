@@ -1,5 +1,7 @@
 import { MAX_PUBLIC_CONTENT_BYTES, readPublicRelease } from "./public-content-format.mjs";
 
+const PUBLIC_READ_TIMEOUT_MS = 4000;
+
 export function publicReleaseUrl(projectUrl) {
   const url = new URL(projectUrl);
   const local = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
@@ -54,7 +56,7 @@ export async function readReleaseResponse(response) {
   }
 }
 
-export async function fetchPublicRelease(endpoint, key, { fetcher = fetch, timeoutMs = 2000 } = {}) {
+export async function fetchPublicRelease(endpoint, key, { fetcher = fetch, timeoutMs = PUBLIC_READ_TIMEOUT_MS } = {}) {
   if (!hasPublicReadKey(key)) throw new Error("Public content reads require a public key");
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), timeoutMs);

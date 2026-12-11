@@ -443,7 +443,7 @@
             <div class="homeMetaActions" aria-label="帮助与版本">
               <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
               <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
-              <span class="versionBadge">V0.9.4</span>
+              <span class="versionBadge">V0.9.4.1</span>
             </div>
           </div>
         </section>
@@ -469,7 +469,7 @@
           </div>
           <div class="featuredStatus">
             <p data-featured="status" role="status"></p>
-            <button class="secondary" type="button" data-featured="retry" hidden>重试</button>
+            <button class="secondary" type="button" data-featured="retry" hidden>重新加载精选</button>
             <p data-featured="actionStatus" role="status"></p>
           </div>
           <p class="learningCard featuredEmpty" data-featured="empty" hidden></p>
@@ -1474,7 +1474,7 @@
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
-            <strong class="settingValue">V0.9.4</strong>
+            <strong class="settingValue">V0.9.4.1</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
             <span class="settingSubValue settingsDictionaryAttribution">
               词典数据使用第三方 ECDICT 数据集；相关词典数据权利归原项目及各自数据来源所有。
@@ -1572,7 +1572,7 @@
       <div class="modalHeader">
         <div>
           <div id="helpModalTitle" class="modalTitle">❓ 一分钟上手</div>
-          <div class="modalSub">LingoFlow V0.9.4</div>
+          <div class="modalSub">LingoFlow V0.9.4.1</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
                 onclick="closeModal('helpModal')">×</button>
@@ -1612,6 +1612,15 @@
         </div>
         <button class="iconClose" type="button" aria-label="关闭更新日志"
                 onclick="closeModal('changelogModal')">×</button>
+      </div>
+
+      <div class="changeVersion">
+        <div class="changeVersionTitle">V0.9.4.1</div>
+        <div class="changeDate">精选目录读取热修复</div>
+        <ul>
+          <li>精选目录在网络较慢时有更多时间读完。暂时无法获取最新内容时，会说明当前展示的是缓存还是内置文章。</li>
+          <li>可直接重新加载精选目录，加载期间当前文章和筛选条件继续保留。</li>
+        </ul>
       </div>
 
       <div class="changeVersion">
@@ -1874,7 +1883,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=review-v2"></script>
+<script src="js/main.js?v=public-retry-v1"></script>
 
 </body>
 </html>

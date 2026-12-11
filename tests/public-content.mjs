@@ -175,6 +175,46 @@ test("browser fetch uses only the public key, blocks redirects, and bounds time 
   }), /aborted/);
 });
 
+test("the reader allows a slow response body beyond two seconds to finish and be validated", async () => {
+  const inbound = release(1, contentBundle());
+  const encoded = new TextEncoder().encode(JSON.stringify([inbound]));
+  const received = await fetchPublicRelease(endpoint, "sb_publishable_fake", {
+    fetcher: async (_url, { signal }) => new Response(new ReadableStream({
+      start(controller) {
+        const timer = setTimeout(() => {
+          controller.enqueue(encoded);
+          controller.close();
+        }, 2200);
+        signal.addEventListener("abort", () => {
+          clearTimeout(timer);
+          controller.error(signal.reason);
+        }, { once: true });
+      }
+    }))
+  });
+  assert.deepEqual(received, inbound);
+});
+
+test("a manual refresh bypasses the failure cooldown and shares the one in-flight request", async () => {
+  let requests = 0;
+  const store = createPublicContentStore({
+    loadBundled: async () => base,
+    loadRemote: async () => {
+      if (++requests === 1) throw new Error("offline");
+      return release(1, contentBundle());
+    },
+    now: () => 0
+  });
+  assert.equal((await store.load()).publicFallback, "bundled");
+  assert.equal((await store.load()).publicFallback, "bundled");
+  assert.equal(requests, 1);
+  const [first, second] = await Promise.all([store.load({ refreshRemote: true }), store.load({ refreshRemote: true })]);
+  assert.equal(requests, 2);
+  assert.equal(first.publicFallback, undefined);
+  assert.deepEqual(first, second);
+  assert.equal(first.articles.length, 6);
+});
+
 test("cache only remembers whole compatible releases and local data survives failures", async () => {
   const cached = release(3, contentBundle());
   let now = 0;
@@ -198,7 +238,9 @@ test("cache only remembers whole compatible releases and local data survives fai
   assert.equal(saved.revision, 4);
   now += 301_000;
   for (next of [new Error("offline"), cached, release(5), null, release(4, contentBundle({ version: 3 }))]) {
-    assert.equal((await store.load()).articles.find(article => article.id === "mock-garden").contentVersion, 2);
+    const content = await store.load();
+    assert.equal(content.publicFallback, "cache");
+    assert.equal(content.articles.find(article => article.id === "mock-garden").contentVersion, 2);
     assert.equal(saved.revision, 4);
     now += 31_000;
   }
@@ -216,7 +258,7 @@ test("same-version bundled conflicts and practice ID collisions fall back to the
       loadRemote: async () => release(1, bundle),
       cache: { read: async () => null, remember: () => assert.fail("must not write invalid snapshots") }
     });
-    assert.deepEqual(await store.load(), base);
+    assert.deepEqual(await store.load(), { ...base, publicFallback: "bundled" });
   }
 });
 

@@ -1,10 +1,10 @@
 import {
   analyzeInput, applyFullWordHint, determineCurrentTarget, getCorrectionRange, getHint, normalizeSentence
 } from "./lingotype-sentence-practice.mjs";
-import { loadPracticeSentences, preparePracticeSource, selectPracticeRound } from "./lingotype-content.mjs";
+import { loadPracticeSentences, preparePracticeSource, selectPracticeRound } from "./lingotype-content.mjs?v=public-retry-v1";
 
 import { learningQueries, listAttempts, recommendPractice, recordAttempt } from "./learning-memory.mjs?v=review-v1";
-import { loadPublicLearningContent, loadPublicReviewContent } from "./public-content-store.mjs?v=review-v1";
+import { loadPublicLearningContent, loadPublicReviewContent } from "./public-content-store.mjs?v=public-retry-v1";
 import { buildReviewMaterials, REVIEW_LABELS, reviewLetterHint } from "./review-materials.mjs?v=2";
 
 const reviewDescriptions = {

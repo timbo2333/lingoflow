@@ -1,5 +1,5 @@
 import { FEATURED_LEVELS, filterFeaturedArticles } from "./featured-content.mjs";
-import { loadPublicLearningContent } from "./public-content-store.mjs?v=review-v1";
+import { loadPublicLearningContent } from "./public-content-store.mjs?v=public-retry-v1";
 
 export async function renderHomeFeatured(root, openArticle) {
   const list = root.querySelector("#homeFeaturedList");
@@ -67,6 +67,7 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
   ]));
   let lifecycle;
   let pending;
+  let loading;
   let articles = [];
   let exercisesByArticle = new Map();
 
@@ -133,14 +134,20 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     ui.empty.textContent = articles.length ? "没有符合条件的文章。" : "首批精选文章正在准备中。";
   }
 
-  async function load(signal) {
-    ui.status.textContent = "正在加载精选文章…";
-    ui.retry.hidden = true;
-    ui.filters.hidden = true;
-    ui.empty.hidden = true;
-    ui.list.replaceChildren();
+  async function load(signal, refreshRemote = false) {
+    if (signal.aborted || loading === signal) return;
+    loading = signal;
+    ui.status.textContent = refreshRemote ? "正在重新加载精选目录…" : "正在加载精选文章…";
+    ui.retry.disabled = true;
+    if (!refreshRemote) {
+      ui.retry.hidden = true;
+      ui.filters.hidden = true;
+      ui.empty.hidden = true;
+      ui.list.replaceChildren();
+    }
     try {
-      const { articles: catalog, sentences, exerciseLoadFailed } = await loadPublicLearningContent({ signal });
+      const { articles: catalog, sentences, exerciseLoadFailed, publicFallback } =
+        await loadPublicLearningContent({ signal, refreshRemote });
       if (signal.aborted) return;
       exercisesByArticle = new Map();
       for (const sentence of sentences) {
@@ -152,13 +159,25 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       options(ui.topic, "全部主题", [...new Set(articles.map(article => article.topic))]);
       options(ui.level, "全部难度", FEATURED_LEVELS.filter(level => articles.some(article => article.level === level)));
       ui.filters.hidden = !articles.length;
-      ui.status.textContent = exerciseLoadFailed ? "句子练习暂时无法加载。" : "";
-      ui.retry.hidden = !exerciseLoadFailed;
+      const status = [];
+      if (publicFallback) {
+        const source = publicFallback === "cache" ? "已缓存的" : "内置的";
+        status.push(`暂时无法获取最新目录，正在显示${source}精选文章。`);
+      }
+      if (exerciseLoadFailed) status.push("句子练习暂时无法加载。");
+      if (refreshRemote && !status.length) status.push("精选目录已重新加载。");
+      ui.status.textContent = status.join(" ");
+      ui.retry.hidden = !publicFallback && !exerciseLoadFailed;
       render();
     } catch {
       if (signal.aborted) return;
       ui.status.textContent = "精选文章暂时无法加载。";
       ui.retry.hidden = false;
+    } finally {
+      if (loading === signal) {
+        loading = undefined;
+        if (!signal.aborted) ui.retry.disabled = false;
+      }
     }
   }
 
@@ -170,7 +189,7 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     ui.query.addEventListener("input", render, { signal });
     ui.topic.addEventListener("change", render, { signal });
     ui.level.addEventListener("change", render, { signal });
-    ui.retry.addEventListener("click", () => load(signal), { signal });
+    ui.retry.addEventListener("click", () => load(signal, true), { signal });
     const browser = root.ownerDocument.defaultView;
     browser.addEventListener("lingoflow:auth-state", event => {
       const next = getAccount(event.detail);
