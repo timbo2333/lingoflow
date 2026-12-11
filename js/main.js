@@ -2708,7 +2708,7 @@ function getLegacyFavoriteBackup() {
   return backup;
 }
 
-function addToVocab(word, result, sourceType = "article") {
+function addToVocab(word, result, sourceType = "article", learning) {
   if (!word) return;
 
   if (!ensureHistoryMigration({ completeEmptyBoundary: true })) {
@@ -2722,7 +2722,7 @@ function addToVocab(word, result, sourceType = "article") {
   // this preflight also protects the independent Baseline namespace.
   getQueryEventRepository().list();
   getHistoryBaselineRepository().list();
-  const event = getQueryEventRepository().append(word, result, sourceType);
+  const event = getQueryEventRepository().append(word, result, sourceType, learning);
   rebuildVocabFromMergeData();
   return event;
 }
@@ -5310,6 +5310,7 @@ async function directSearch(explicitWord = "") {
   input.value = word;
   hideSearchSuggestions();
   const lookupRequestId = ++directSearchLookupRequestId;
+  const learning = startLearningLookup();
 
   const resultBox = document.getElementById("directSearchResult");
   const view = createDirectSearchCard(word);
@@ -5320,7 +5321,8 @@ async function directSearch(explicitWord = "") {
 
   speakWord(word);
   const outcome = await window.LingoFlowDictionaryLookupService.lookup({ word });
-  if (lookupRequestId !== directSearchLookupRequestId) return;
+  const metadata = await learning.metadata;
+  if (lookupRequestId !== directSearchLookupRequestId || !learning.current()) return;
 
   resultBox.setAttribute("aria-busy", "false");
   view.card.classList.remove("dictionaryLoading");
@@ -5336,7 +5338,7 @@ async function directSearch(explicitWord = "") {
   }
 
   if (outcome.status === "not_found") {
-    addToVocab(word, null, "search");
+    addToVocab(word, null, "search", metadata);
 
     currentLookupState = {
       word,
@@ -5364,7 +5366,7 @@ async function directSearch(explicitWord = "") {
 
   const result = toLegacyLookupResult(outcome);
 
-  addToVocab(word, result, "search");
+  addToVocab(word, result, "search", metadata);
 
   currentLookupState = {
     word,
@@ -6726,6 +6728,7 @@ let wordCardLookupRequestId = 0;
 
 async function showWordCard(word, contextSentence = "", sourceType = "article") {
   const lookupRequestId = ++wordCardLookupRequestId;
+  const learning = startLearningLookup(sourceType === "article" ? contextSentence : "");
   const card = document.getElementById("wordCard");
   const emptySide = document.getElementById("emptySide");
   const identity = card.querySelector(".dictionaryIdentity");
@@ -6784,7 +6787,8 @@ async function showWordCard(word, contextSentence = "", sourceType = "article") 
     context: contextSentence || ""
   });
 
-  if (lookupRequestId !== wordCardLookupRequestId ||
+  const metadata = await learning.metadata;
+  if (lookupRequestId !== wordCardLookupRequestId || !learning.current() ||
       headword.textContent !== word) return;
 
   card.setAttribute("aria-busy", "false");
@@ -6802,7 +6806,7 @@ async function showWordCard(word, contextSentence = "", sourceType = "article") 
 
   if (outcome.status === "found") {
     const result = toLegacyLookupResult(outcome);
-    addToVocab(word, result, sourceType);
+    addToVocab(word, result, sourceType, metadata);
 
     currentLookupState = {
       word,
@@ -6847,7 +6851,7 @@ async function showWordCard(word, contextSentence = "", sourceType = "article") 
     };
     updateFavoriteButton();
 
-    addToVocab(word, null, sourceType);
+    addToVocab(word, null, sourceType, metadata);
 
     card.dataset.lookupStatus = "not_found";
     setOptionalDictionaryText(phonetic, "");
@@ -7241,7 +7245,7 @@ function getAppNavigationState(state = history.state) {
     return null;
   }
 
-  if (["home", "import", "practice", "featured"].includes(navigation.view)) {
+  if (["home", "import", "practice", "featured", "memory"].includes(navigation.view)) {
     return {
       version: APP_NAVIGATION_HISTORY_VERSION,
       view: navigation.view,
@@ -7276,7 +7280,7 @@ function getAppNavigationState(state = history.state) {
       libraryView: navigation.libraryView,
       libraryDepth: expectedLibraryDepth,
       sessionId: navigation.sessionId,
-      ...(["import", "practice", "featured"].includes(navigation.workspaceView) ? { workspaceView: navigation.workspaceView } : {})
+      ...(["import", "practice", "featured", "memory"].includes(navigation.workspaceView) ? { workspaceView: navigation.workspaceView } : {})
     };
   }
 
@@ -7354,7 +7358,7 @@ function pushMyArticlesHistoryState(view) {
     libraryView: view,
     libraryDepth,
     sessionId: myArticlesHistorySessionId,
-    ...(["import", "practice", "featured"].includes(workspaceView) ? { workspaceView } : {})
+    ...(["import", "practice", "featured", "memory"].includes(workspaceView) ? { workspaceView } : {})
   };
 
   pushAppNavigationState(navigation);
@@ -7460,18 +7464,107 @@ function getLearningAccount(state = window.LingoFlowSupabaseAuth?.getState()) {
   return state?.status === "authenticated" ? state.user?.id ?? null : null;
 }
 
+function getLearningOwner(state = window.LingoFlowSupabaseAuth?.getState()) {
+  if (state?.status === "authenticated" && /^[a-zA-Z0-9-]{1,120}$/.test(state.user?.id ?? "")) {
+    return `account:${state.user.id}`;
+  }
+  if (state?.status === "signed-out" ||
+      (state?.status === "unavailable" && state.reason === "public-config-unavailable")) return "guest";
+  return null;
+}
+
+let learningOwner = getLearningOwner();
+let learningIdentityEpoch = 0;
+window.addEventListener("lingoflow:auth-state", event => {
+  const next = getLearningOwner(event.detail);
+  if (learningOwner !== next) learningIdentityEpoch++;
+  learningOwner = next;
+});
+
+async function readLearningScope() {
+  const owner = getLearningOwner();
+  const epoch = learningIdentityEpoch;
+  if (!owner) return null;
+  try {
+    const [binding, transition] = await Promise.all([
+      window.LingoFlowSyncStateRepository.getWorkspaceBinding(),
+      window.LingoFlowArticleLibrary.getWorkspaceTransition()
+    ]);
+    if (transition || owner !== getLearningOwner() || epoch !== learningIdentityEpoch ||
+        !["missing", "ready"].includes(binding.status)) return null;
+    const boundOwner = binding.binding?.ownerId ? `account:${binding.binding.ownerId}` : null;
+    if (owner !== "guest" && boundOwner && owner !== boundOwner) return null;
+    return { owner, includeWorkspace: boundOwner === owner || (owner === "guest" && binding.status === "missing") };
+  } catch {
+    return null;
+  }
+}
+
+function startLearningLookup(sentence = "") {
+  const articleId = activeArticleId;
+  const title = readerArticleTitleState;
+  const epoch = learningIdentityEpoch;
+  const owner = getLearningOwner();
+  return {
+    current: () => learningIdentityEpoch === epoch && getLearningOwner() === owner,
+    metadata: readLearningScope().then(scope => ({
+      learningOwner: scope?.owner ?? "unassigned",
+      ...(scope?.includeWorkspace && articleId && title?.trim() && sentence.trim() ? {
+        readerContext: { articleId, title: title.trim().slice(0, 240), sentence: sentence.trim().slice(0, 600) }
+      } : {})
+    }))
+  };
+}
+
+let learningArchivePage;
+let learningArchiveLoad;
+function getLearningData(scope) {
+  return {
+    queryEvents: getQueryEventRepository().list(),
+    baselines: scope.includeWorkspace ? getHistoryBaselineRepository().list() : [],
+    favorites: scope.includeWorkspace ? window.LingoFlowFavoriteRepository.list() : [],
+    project: getQueryHistoryProjector().project
+  };
+}
+
+function showLearningArchive(visible) {
+  const root = document.getElementById("learningArchive");
+  root.hidden = !visible;
+  if (!visible) {
+    learningArchivePage?.unmount();
+    return;
+  }
+  learningArchiveLoad ??= import("./learning-memory-page.mjs").then(({ createLearningArchive }) => {
+    learningArchivePage = createLearningArchive(root, {
+      readScope: readLearningScope,
+      getData: getLearningData,
+      openPractice: (sentences, articleTitles, canOpen) => openLingoTypePractice(
+        { kind: "sentences", sentences }, { memorySource: "retry", articleTitles, canOpen }),
+      download: downloadBlob
+    });
+    return learningArchivePage;
+  });
+  void learningArchiveLoad.then(page => {
+    if (!root.hidden && !isReaderViewActive()) page.mount();
+  }).catch(() => {
+    if (!root.hidden) root.querySelector('[data-memory="notice"]').textContent = "暂时无法打开学习档案。";
+  });
+}
+
 function loadPracticePage() {
-  practicePageLoad ??= import("./lingotype-page.mjs?v=2").then(({ createPracticePage }) => {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=learning-memory-v1").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
-      getAccount: getLearningAccount
+      getAccount: getLearningOwner,
+      readScope: readLearningScope,
+      getLearningData
     });
     return practicePage;
   });
   return practicePageLoad;
 }
 
-async function openLingoTypePractice(source, { canOpen = () => true, articleTitle } = {}) {
+async function openLingoTypePractice(source, { canOpen = () => true, articleTitle, memorySource, articleTitles } = {}) {
   const account = getLearningAccount();
   const request = new AbortController();
   window.addEventListener("lingoflow:auth-state", event => {
@@ -7482,7 +7575,7 @@ async function openLingoTypePractice(source, { canOpen = () => true, articleTitl
     if (request.signal.aborted || !canOpen() || !await openLearningView("practice") ||
         request.signal.aborted || getAppNavigationState()?.view !== "practice") return false;
     controller.mount();
-    controller.selectSource(source, { articleTitle });
+    controller.selectSource(source, { articleTitle, memorySource, articleTitles });
     return true;
   } finally {
     request.abort();
@@ -7557,6 +7650,7 @@ function showLearningView(view) {
   document.getElementById("learningHome").hidden = view !== "home";
   document.getElementById("learningImport").hidden = view !== "import";
   showFeaturedView(view === "featured");
+  showLearningArchive(view === "memory");
   const practice = document.getElementById("learningPractice");
   practice.hidden = view !== "practice";
   if (practice.hidden) practicePage?.unmount();
@@ -7587,7 +7681,7 @@ async function openLearningView(view, { focus = true } = {}) {
   }
   if (focus) {
     const focusId = {
-      home: "learningHome", import: "learningImportTitle", practice: "learningPracticeTitle", featured: "learningFeaturedTitle"
+      home: "learningHome", import: "learningImportTitle", practice: "learningPracticeTitle", featured: "learningFeaturedTitle", memory: "learningArchiveTitle"
     }[view];
     if (focusId) document.getElementById(focusId).focus();
   }
@@ -7646,7 +7740,7 @@ async function restoreHomeView(view = "home") {
 }
 
 async function restoreViewFromHistory(navigation, options = {}) {
-  if (!navigation || ["home", "import", "practice", "featured"].includes(navigation.view)) {
+  if (!navigation || ["home", "import", "practice", "featured", "memory"].includes(navigation.view)) {
     return restoreHomeView(navigation?.view);
   }
 
@@ -8447,6 +8541,7 @@ function setReaderShellActive(active) {
   if (active) {
     practicePage?.unmount();
     featuredPage?.unmount();
+    learningArchivePage?.unmount();
   }
   const toolbar = document.getElementById("readingToolbar");
   const layout = document.getElementById("readerLayout");

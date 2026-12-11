@@ -388,3 +388,18 @@ body:not(.readerActive) .appFooter { margin-top: 24px; padding-top: 16px; }
   .learningSidebar.show .learningSidebarCard { animation: none; }
   .learningNav button, .learningRecentButton { transition: none; }
 }
+
+.memoryGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.memoryGrid h3 { margin: 0 0 12px; font-size: 1rem; }
+.memoryGrid ul { margin: 0; padding: 0; list-style: none; }
+.memoryGrid li { padding: 9px 0; overflow-wrap: anywhere; }
+.memoryGrid li + li { border-top: 1px solid var(--color-border); }
+.memoryGrid details summary { cursor: pointer; }
+.memoryGrid details p { margin: 6px 0 0; }
+.memoryGrid li button { margin-top: 9px; }
+.memoryNotice, .memoryGrid small, .memoryGrid .memoryEmpty { color: var(--color-text-secondary); }
+.memoryGrid small { display: block; margin-top: 4px; }
+.memoryNotice:not(:empty), .practiceControls.memoryPracticeActions { margin: 12px 0; }
+@media (max-width: 720px) {
+  .memoryGrid { grid-template-columns: 1fr; gap: 12px; }
+}

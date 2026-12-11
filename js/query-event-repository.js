@@ -312,7 +312,7 @@
     return cloneJsonSafe(value, "dictionaryResult");
   }
 
-  function buildCreatedEvent(word, dictionaryResult, source, id, deviceId, timestamp) {
+  function buildCreatedEvent(word, dictionaryResult, source, id, deviceId, timestamp, learning) {
     if (typeof word !== "string") {
       throw createRepositoryError(
         "invalid-query-event-create-input",
@@ -337,7 +337,9 @@
       meaning: result?.meaning || "",
       dictionaryFound: Boolean(result),
       source,
-      timestamp
+      timestamp,
+      ...(learning?.learningOwner !== undefined ? { learningOwner: learning.learningOwner } : {}),
+      ...(learning?.readerContext !== undefined ? { readerContext: cloneJsonSafe(learning.readerContext) } : {})
     };
     try {
       return validateAndSnapshotQueryEvent(candidate);
@@ -351,7 +353,7 @@
     }
   }
 
-  function append(word, dictionaryResult, source = "article") {
+  function append(word, dictionaryResult, source = "article", learning) {
     if (typeof word !== "string") {
       throw createRepositoryError(
         "invalid-query-event-create-input",
@@ -369,7 +371,8 @@
       source,
       id,
       deviceId,
-      new Date().toISOString()
+      new Date().toISOString(),
+      learning
     );
 
     if (Object.prototype.hasOwnProperty.call(records, event.id)) {
