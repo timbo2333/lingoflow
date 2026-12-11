@@ -262,6 +262,20 @@
       errors.push(createError("invalid-source", "source"));
     }
 
+    if (hasOwnDataProperty(queryEvent, "learningOwner") &&
+        (typeof queryEvent.learningOwner !== "string" ||
+         !/^(guest|unassigned|account:[a-zA-Z0-9-]{1,120})$/.test(queryEvent.learningOwner))) {
+      errors.push(createError("invalid-field", "learningOwner"));
+    }
+    if (hasOwnDataProperty(queryEvent, "readerContext")) {
+      const context = queryEvent.readerContext;
+      const validText = (value, max) => isNonEmptyUnpaddedString(value) && value.length <= max;
+      if (queryEvent.source !== "article" || !isPlainObject(context) ||
+          !validText(context.articleId, 200) || !validText(context.title, 240) || !validText(context.sentence, 600)) {
+        errors.push(createError("invalid-field", "readerContext"));
+      }
+    }
+
     if (hasOwnDataProperty(queryEvent, "timestamp") &&
         !isCanonicalTimestamp(getOwnDataValue(queryEvent, "timestamp"))) {
       errors.push(createError("invalid-timestamp", "timestamp"));
