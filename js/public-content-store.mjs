@@ -1,8 +1,8 @@
 import { loadFeaturedCatalog } from "./featured-content.mjs";
-import { loadPracticeCatalog, parsePracticeCatalog } from "./lingotype-content.mjs";
+import { loadPracticeCatalog, parsePracticeCatalog } from "./lingotype-content.mjs?v=public-retry-v1";
 import { assertReleaseUpdate, parsePublicSnapshot } from "./public-content-format.mjs";
 import { createPublicContentCache } from "./public-content-cache.mjs";
-import { fetchPublicRelease, hasPublicReadKey, publicReleaseUrl } from "./public-content-remote.mjs";
+import { fetchPublicRelease, hasPublicReadKey, publicReleaseUrl } from "./public-content-remote.mjs?v=1";
 
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const RETRY_INTERVAL_MS = 30 * 1000;
@@ -52,6 +52,7 @@ export function createPublicContentStore({ loadBundled = loadBase, loadRemote, c
   let lastBundled;
   let refresh;
   let nextCheck = 0;
+  let remoteUnavailable = false;
 
   async function checkRemote(base) {
     const cached = await cache?.read().catch(() => null);
@@ -71,14 +72,15 @@ export function createPublicContentStore({ loadBundled = loadBase, loadRemote, c
         const saved = await cache?.remember(remote).catch(() => remote);
         lastRelease = saved ?? remote;
       }
-      nextCheck = now() + (remote ? REFRESH_INTERVAL_MS : RETRY_INTERVAL_MS);
+      remoteUnavailable = !remote;
     } catch {
-      nextCheck = now() + RETRY_INTERVAL_MS;
+      remoteUnavailable = true;
     }
+    nextCheck = now() + (remoteUnavailable ? RETRY_INTERVAL_MS : REFRESH_INTERVAL_MS);
   }
 
   return {
-    async load({ signal } = {}) {
+    async load({ signal, refreshRemote = false } = {}) {
       let bundledError;
       let base;
       try {
@@ -90,16 +92,17 @@ export function createPublicContentStore({ loadBundled = loadBase, loadRemote, c
         bundledError = error;
         base = lastBundled;
       }
-      if (loadRemote && (refresh || now() >= nextCheck)) {
+      if (loadRemote && (refresh || refreshRemote || now() >= nextCheck)) {
         refresh ??= checkRemote(base ?? EMPTY_BASE).finally(() => { refresh = undefined; });
         await refresh;
       }
       if (signal?.aborted) throw signal.reason;
       if (!base && !lastRelease?.payload.articles.length) throw bundledError;
       try {
-        return mergeContent(base ?? EMPTY_BASE, lastRelease);
+        const content = mergeContent(base ?? EMPTY_BASE, lastRelease);
+        return remoteUnavailable ? { ...content, publicFallback: lastRelease ? "cache" : "bundled" } : content;
       } catch (error) {
-        if (base) return base;
+        if (base) return { ...base, publicFallback: "bundled" };
         throw error;
       }
     }

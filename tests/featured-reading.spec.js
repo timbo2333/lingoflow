@@ -1,6 +1,7 @@
 const { test, expect } = require("./progress-strict-test");
 const { openArticleImport } = require("./learning-space-support");
 const { catalog, sentences, editorial, readOnly, practiceOnly } = require("./featured-fixture");
+const { contentBundle } = require("./public-content-fixture");
 
 const articles = page => page.evaluate(() => window.LingoFlowArticleLibrary.listArticles({ includeDeleted: true }));
 const card = (page, title) => page.locator(".featuredArticle").filter({ hasText: title });
@@ -177,8 +178,44 @@ test("practice catalog failure leaves reading available and retry restores real 
   await expect(card(page, editorial.titleEn).getByRole("button", { name: "开始阅读" })).toBeVisible();
   await expect(card(page, editorial.titleEn).getByRole("button", { name: "句子练习" })).toHaveCount(0);
   await page.unroute(path, bad);
-  await page.getByRole("button", { name: "重试" }).click();
+  await page.getByRole("button", { name: "重新加载精选" }).click();
   await expect(card(page, editorial.titleEn).getByRole("button", { name: "句子练习" })).toBeVisible();
+});
+
+test("a cold public directory keeps bundled articles visible until a manual retry loads the complete list", async ({ page }) => {
+  let requests = 0;
+  let recover;
+  const recovered = new Promise(resolve => { recover = resolve; });
+  await page.route("**/js/supabase-config.js*", route => route.fulfill({
+    contentType: "application/javascript",
+    body: 'window.LingoFlowSupabaseConfig = {projectUrl: location.origin, publishableKey: "sb_publishable_fixture", publicContentEnabled: true};'
+  }));
+  const release = [{ revision: 1, payload: { schemaVersion: 1, articles: [contentBundle()] } }];
+  await page.route("**/rest/v1/lingoflow_public_content?*", async route => {
+    if (++requests === 1) return route.abort("internetdisconnected");
+    await recovered;
+    return route.fulfill({ json: release });
+  });
+  await prepare(page);
+  await openFeatured(page);
+  await expect(page.getByText(/正在显示内置的精选文章/)).toBeVisible();
+  await expect(page.locator(".featuredArticle")).toHaveCount(3);
+  expect(requests).toBe(1);
+  const search = page.getByRole("searchbox", { name: "标题搜索" });
+  await search.fill("Market");
+  const retry = page.getByRole("button", { name: "重新加载精选" });
+  await retry.click();
+  await expect.poll(() => requests).toBe(2);
+  await expect(retry).toBeDisabled();
+  await expect(card(page, editorial.titleEn)).toBeVisible();
+  recover();
+  await expect(retry).toBeHidden();
+  await expect(page.getByText("精选目录已重新加载。")).toBeVisible();
+  await expect(search).toHaveValue("Market");
+  await search.clear();
+  await expect(page.locator(".featuredArticle")).toHaveCount(4);
+  await expect(card(page, "Herbs by the Window")).toBeVisible();
+  expect(await articles(page)).toEqual([]);
 });
 
 test("an identity change before lookup completes discards the old open action", async ({ page }) => {

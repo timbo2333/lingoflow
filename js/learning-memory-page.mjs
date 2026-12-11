@@ -1,5 +1,5 @@
 import { difficultAttempts, exportAttempts, importAttempts, learningQueries, listAttempts, recommendPractice } from "./learning-memory.mjs?v=review-v1";
-import { loadPublicLearningContent } from "./public-content-store.mjs?v=review-v1";
+import { loadPublicLearningContent } from "./public-content-store.mjs?v=public-retry-v1";
 import { REVIEW_LABELS } from "./review-materials.mjs?v=2";
 
 const MAX_ROWS = 6;
