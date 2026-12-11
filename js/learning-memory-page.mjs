@@ -1,6 +1,6 @@
-import { difficultAttempts, exportAttempts, importAttempts, learningQueries, listAttempts, recommendPractice } from "./learning-memory.mjs?v=review-v1";
+import { difficultAttempts, exportAttempts, importAttempts, learningQueries, listAttempts, recommendPractice } from "./learning-memory.mjs?v=recommendations-v1";
 import { loadPublicLearningContent } from "./public-content-store.mjs?v=public-retry-v1";
-import { REVIEW_LABELS } from "./review-materials.mjs?v=2";
+import { REVIEW_LABELS } from "./review-materials.mjs?v=recommendations-v1";
 
 const MAX_ROWS = 6;
 const RECENT_QUERY_WINDOW = 30 * 24 * 60 * 60 * 1000;
