@@ -1,24 +1,40 @@
-import { difficultAttempts, exportAttempts, importAttempts, learningQueries, listAttempts } from "./learning-memory.mjs";
+import { difficultAttempts, exportAttempts, importAttempts, learningQueries, listAttempts, recommendPractice } from "./learning-memory.mjs";
 import { loadPublicLearningContent } from "./public-content-store.mjs";
 
 const MAX_ROWS = 6;
+const RECENT_QUERY_WINDOW = 30 * 24 * 60 * 60 * 1000;
 const date = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 const timestamp = value => value && Number.isFinite(Date.parse(value)) ? date.format(new Date(value)) : "时间未知";
 const results = {
-  "in-progress": "未结束", matched: "最终与原句一致", revealed: "查看了原句",
-  skipped: "跳过", ended: "主动结束", interrupted: "离开时未完成"
+  "in-progress": "尚未完成", revealed: "查看了原句",
+  skipped: "已跳过", ended: "主动结束", interrupted: "离开时未完成"
 };
 const sourceLabels = {
-  builtin: "内置例句", article: "文章配套练习", sentences: "指定句集",
-  lookup: "按近期查词练习", retry: "困难句再练"
+  builtin: "随心练习", article: "文章配套练习", sentences: "指定句集",
+  lookup: "根据近期查词练习", retry: "温习困难句子"
 };
 
-export function createLearningArchive(root, { readScope, getData, openPractice, download }) {
+function reviewReason(record) {
+  return [record.firstCheck === "different" && "首次作答与原句有差异",
+    record.hintCount > 0 && "用过字母提示", record.heardOriginal && "默写时听过原句",
+    record.result === "revealed" && "查看了原句"].filter(Boolean).join("、");
+}
+
+function practiceOutcome(record) {
+  if (record.result === "matched") {
+    return record.hintCount > 0 || record.heardOriginal ? "使用提示后回忆成功" : "独立回忆成功";
+  }
+  if (record.result === "in-progress" && record.firstCheck === "different") return "与原句有差异";
+  return results[record.result];
+}
+
+export function createLearningArchive(root, { readScope, getData, openPractice, dictionaryLines, download }) {
   const ui = Object.fromEntries([...root.querySelectorAll("[data-memory]")].map(element => [element.dataset.memory, element]));
   const browser = root.ownerDocument.defaultView;
   const lists = [ui.recent, ui.frequent, ui.favorites, ui.practice, ui.retry];
   let lifecycle;
   let generation = 0;
+  let practiceRequest = 0;
   let scope;
   let fileScope;
 
@@ -42,9 +58,13 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
       const button = root.ownerDocument.createElement("button");
       button.className = "secondary";
       button.type = "button";
-      button.textContent = "再练这句";
-      button.addEventListener("click", () => void action(button));
-      entry.append(button);
+      button.textContent = action.label;
+      if (action.description) button.setAttribute("aria-label", action.description);
+      const status = root.ownerDocument.createElement("p");
+      status.className = "memoryActionStatus";
+      status.setAttribute("role", "status");
+      button.addEventListener("click", () => void action.run(button, status));
+      entry.append(button, status);
     }
     return entry;
   }
@@ -59,63 +79,104 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
     }
   }
 
-  function queryRow(row) {
+  function definitionLines(record) {
+    const meanings = dictionaryLines(record.meaning, "暂无释义");
+    const pos = dictionaryLines(record.pos).filter(label => !meanings.some(line => line.startsWith(label)));
+    return { pos, meanings };
+  }
+
+  function queryRow(row, showPractice = false) {
     const original = row.displayWord || row.word;
     const label = original === row.word || !row.dictionaryFound ? original : `${original} · ${row.word}`;
+    const { pos, meanings } = definitionLines(row);
     return item(label, `查询 ${row.count} 次 · ${timestamp(row.lastSeen)}`, [
-      row.meaning || "暂无释义",
+      ...pos, ...meanings,
       row.context ? `出自《${row.context.title}》` : "原文出处未知",
       ...(row.context ? [row.context.sentence] : [])
-    ]);
+    ], showPractice ? {
+      label: "练习相关原句", description: `练习 ${original} 的相关原句`,
+      run: (button, status) => launchPractice(button, status, catalog => {
+        const matches = recommendPractice("lookup", catalog.sentences, { queries: [row] });
+        return {
+          sentences: matches.map(({ sentence }) => sentence),
+          memorySource: "lookup", reason: matches[0]?.reason,
+          empty: `当前题库没有与 ${original} 匹配的原句（0 句）。`
+        };
+      })
+    } : undefined);
   }
 
   function favoriteRow(record) {
-    return item(record.text, record.meaning || "收藏表达",
-      [typeof record.context === "string" && record.context, record.note].filter(Boolean));
+    const { pos, meanings: [first, ...rest] } = definitionLines(record);
+    return item(record.text, first,
+      [...pos, ...rest, typeof record.context === "string" && record.context, record.note].filter(Boolean));
   }
 
-  function practiceRow(record, action) {
+  function practiceRow(record, suggest = false) {
+    const reason = reviewReason(record);
+    const outcome = `${practiceOutcome(record)} · ${timestamp(record.at)}`;
     const details = [
+      suggest && outcome,
       [sourceLabels[record.source], record.articleTitle || record.articleId].filter(Boolean).join(" · "),
-      record.firstCheck === "different" ? "首次检查与原句有差异。"
-        : record.firstCheck === "matched" ? "首次检查与原句一致。" : "未提交检查。",
-      record.answered ? "本句作过答。" : "未作答。",
-      `字母提示 ${record.hintCount} 次${record.heardOriginal ? " · 默写时听过原句" : ""}`
-    ];
+      !suggest && reason,
+      !record.answered && "还没作答",
+      record.hintCount > 0 && `用了 ${record.hintCount} 次字母提示`
+    ].filter(Boolean);
     if (record.differences.length) details.push(`与原句的差异：${record.differences.map(change =>
       change.type === "insertion" ? `多写 ${change.entered}` :
         change.type === "deletion" ? `漏写 ${change.expected}` :
           `${change.entered} → ${change.expected}`).join("，")}`);
-    return item(record.english, `${results[record.result]} · ${timestamp(record.at)}`, details, action);
+    const caption = suggest ? `再练理由：${reason}` : outcome;
+    return item(record.english, caption, details, suggest ? {
+      label: "再练这句", run: (button, status) => launchPractice(button, status, catalog => ({
+        sentences: catalog.sentences.filter(row => row.id === record.sentenceId &&
+          row.contentVersion === record.contentVersion && row.english === record.english),
+        memorySource: "retry", reason: `再练理由：${reason}`,
+        empty: "这个版本的句子暂不可用，历史练习仍保留。"
+      }))
+    } : undefined);
   }
 
-  async function replay(record, button) {
+  async function launchPractice(button, status, select) {
     const initial = generation;
-    const owner = scope?.owner;
+    const activeScope = scope;
     const signal = lifecycle?.signal;
-    if (!owner || !signal || button.disabled) return;
-    const current = () => initial === generation && !signal.aborted && scope?.owner === owner;
+    if (!activeScope || !signal || button.disabled) return;
+    const request = ++practiceRequest;
+    const current = () => initial === generation && request === practiceRequest && !signal.aborted;
     button.disabled = true;
+    status.textContent = "正在查找原句…";
     try {
       const catalog = await loadPublicLearningContent({ signal });
       const liveScope = await readScope();
-      if (!current() || liveScope?.owner !== owner) return;
-      const sentence = catalog.sentences.find(row =>
-        row.id === record.sentenceId && row.contentVersion === record.contentVersion && row.english === record.english);
-      if (!sentence) {
-        ui.notice.textContent = "这个版本的句子暂不可用，历史练习仍保留。";
+      if (!current()) return;
+      if (liveScope?.owner !== activeScope.owner || liveScope.includeWorkspace !== activeScope.includeWorkspace) {
+        status.textContent = "本机档案已切换，请重新打开此页。";
         return;
       }
-      await openPractice([sentence], new Map(catalog.articles.map(article => [article.id, article.titleZh])), current);
+      const { sentences, memorySource, reason, empty } = select(catalog);
+      if (!sentences.length) {
+        status.textContent = empty;
+        return;
+      }
+      const opened = await openPractice(sentences, {
+        memorySource, reason, articleTitles: new Map(catalog.articles.map(article => [article.id, article.titleZh]))
+      }, current);
+      if (!opened && current()) status.textContent = "暂时无法打开练习。";
     } catch {
-      if (current()) ui.notice.textContent = "暂时无法加载这句练习。";
-    } finally { button.disabled = false; }
+      if (current()) status.textContent = "暂时无法加载练习。";
+    } finally {
+      if (request !== practiceRequest) status.textContent = "";
+      button.disabled = false;
+    }
   }
 
   async function refresh(message = "") {
     const current = ++generation;
     scope = null;
     lists.forEach(list => list.replaceChildren());
+    ui.overview.hidden = true;
+    ui.history.open = false;
     ui.export.disabled = ui.import.disabled = true;
     ui.notice.textContent = "正在读取本机档案…";
     try {
@@ -135,12 +196,18 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
         return;
       }
       scope = next;
+      const recentCutoff = Date.now() - RECENT_QUERY_WINDOW;
+      const frequent = rows.filter(row => Date.parse(row.lastSeen) >= recentCutoff).sort((a, b) => b.count - a.count);
+      ui.queryCount.textContent = rows.reduce((total, row) => total + row.count, 0);
+      ui.favoriteCount.textContent = data.favorites.length;
+      ui.practiceCount.textContent = attempts.length;
+      ui.overview.hidden = false;
+      display(ui.retry, difficultAttempts(attempts), record => practiceRow(record, true),
+        "用过提示或与原句有差异的句子，可以在这里再练。");
+      display(ui.frequent, frequent, row => queryRow(row, true), "近 30 天的查询会出现在这里。");
       display(ui.recent, rows, queryRow, "查过的单词会出现在这里。");
-      display(ui.frequent, [...rows].sort((a, b) => b.count - a.count), queryRow, "多次查询后，可以在这里回顾。");
       display(ui.favorites, data.favorites, favoriteRow, "收藏的单词或短语会出现在这里。");
       display(ui.practice, attempts, record => practiceRow(record), "开始一次原句练习后，可以在这里回顾。");
-      display(ui.retry, difficultAttempts(attempts), record => practiceRow(record, button => replay(record, button)),
-        "用过提示或与原句有差异的句子，可以在这里再练。");
       ui.notice.textContent = message;
       ui.export.disabled = ui.import.disabled = false;
     } catch {
@@ -202,6 +269,7 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
     lifecycle = scope = fileScope = undefined;
     generation++;
     lists.forEach(list => list.replaceChildren());
+    ui.overview.hidden = true;
   }
 
   return { mount, unmount };

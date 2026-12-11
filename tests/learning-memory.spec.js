@@ -4,18 +4,19 @@ const part = (page, name) => page.locator(`[data-practice="${name}"]`);
 const section = (page, name) => page.locator(`[data-memory="${name}"]`);
 const attempts = (page, owner = "guest") => page.evaluate(async owner =>
   (await import("/js/learning-memory.mjs")).listAttempts(owner), owner);
+const definition = "n. 商店\\nv. 购物";
 
 async function launch(page) {
   await page.addInitScript(() => localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1"));
   await page.goto("/");
   await expect(page.locator("#learningHome")).toBeVisible();
-  await page.evaluate(() => {
+  await page.evaluate(definition => {
     LingoFlowDictionaryLookupService.setProviders([{name: "isolated dictionary", lookup: async ({ word }) =>
       ["shop", "shops"].includes(word.toLowerCase()) ? {
-        status: "found", headword: "shop", translation: "商店", pos: "n."
+        status: "found", headword: "shop", translation: definition, pos: "n."
       } : { status: "not_found" }
     }]);
-  });
+  }, definition);
 }
 
 async function nav(page, name) {
@@ -51,7 +52,7 @@ test("visitor reading to lookup to recommended practice to relearning survives r
   expect(exported.payload.queryEvents).toHaveLength(2);
   expect(exported.payload.queryEvents[0]).toMatchObject({
     word: "shop", displayWord: "shop", learningOwner: "guest",
-    readerContext: { title: "Just Five More Minutes" }
+    readerContext: { title: "Just Five More Minutes" }, meaning: definition
   });
   await page.locator("#closeCard").click();
   await page.goBack();
@@ -59,12 +60,22 @@ test("visitor reading to lookup to recommended practice to relearning survives r
   await expect(section(page, "recent")).toContainText("查询 2 次");
   await section(page, "recent").getByText("shop", { exact: true }).click();
   await expect(section(page, "recent")).toContainText(/出自.*Five More Minutes/);
-  await expect(section(page, "favorites")).toContainText("shop");
+  await expect(section(page, "recent").locator("details p")).toHaveText([
+    "n. 商店", "v. 购物", "出自《Just Five More Minutes》", /shop/i
+  ]);
+  await section(page, "favorites").getByText("shop", { exact: true }).click();
+  await expect(section(page, "favorites").getByText("v. 购物", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => LingoFlowFavoriteRepository.list()[0].meaning)).toBe(definition);
+  await expect(section(page, "queryCount")).toHaveText("2");
+  await expect(section(page, "favoriteCount")).toHaveText("1");
+  await expect(section(page, "practiceCount")).toHaveText("0");
 
-  await nav(page, "学习练习");
-  await part(page, "lookupRecommendations").click();
-  await expect(part(page, "recommendationReason")).toContainText("shop");
+  await section(page, "frequent").getByRole("button", { name: "练习 shop 的相关原句" }).click();
+  await expect(part(page, "recommendationReason")).toHaveText("匹配近期查过的 shop · 可用 1 句");
+  await expect(part(page, "lookupRecommendations")).toHaveAttribute("aria-pressed", "true");
+  await expect(part(page, "defaultPractice")).toBeVisible();
   await part(page, "start").click();
+  await expect(part(page, "progress")).toHaveText("第 1 句 / 共 1 句");
   await expect(part(page, "studyEnglish")).toHaveText("There was nobody else in the shop.");
   await part(page, "beginRecall").click();
   await part(page, "answer").fill("Nobody was in the shop.");
@@ -77,9 +88,13 @@ test("visitor reading to lookup to recommended practice to relearning survives r
 
   await nav(page, "我的学习档案");
   await expect(section(page, "retry")).toContainText("There was nobody else in the shop.");
+  await expect(section(page, "retry")).toContainText("首次作答与原句有差异、用过字母提示");
   await page.reload();
   await expect(section(page, "recent")).toContainText("查询 2 次");
-  await expect(section(page, "practice")).toContainText("最终与原句一致");
+  await expect(section(page, "practiceCount")).toHaveText("1");
+  await expect(section(page, "practice")).toBeHidden();
+  await section(page, "history").locator(":scope > summary").click();
+  await expect(section(page, "practice").getByText(/使用提示后回忆成功/)).toBeVisible();
   const records = await attempts(page);
   expect(records).toHaveLength(1);
   expect(records[0]).toMatchObject({ sentenceId: "lf-b001-five-more-minutes-s004", contentVersion: 2,
@@ -95,7 +110,8 @@ test("visitor reading to lookup to recommended practice to relearning survives r
   await (await picker).setFiles(await file.path());
   await expect(section(page, "notice")).toContainText("没有需要新增");
   await section(page, "retry").getByRole("button", { name: "再练这句" }).click();
-  await expect(part(page, "source")).toHaveText("困难句再练");
+  await expect(part(page, "source")).toHaveText("温习困难句子");
+  await expect(part(page, "recommendationReason")).toContainText("可用 1 句");
   await part(page, "start").click();
   await expect(part(page, "studyEnglish")).toHaveText(records[0].english);
 });
@@ -108,11 +124,15 @@ test("mobile shows legacy history with unknown context, and no word-substring su
   await expect(section(page, "recent")).toContainText("查询 1 次");
   await section(page, "recent").getByText("hop", { exact: true }).click();
   await expect(section(page, "recent")).toContainText("原文出处未知");
+  const titles = page.locator("#learningArchive .memoryGrid h3");
+  await expect(titles).toHaveText(["建议再练", "近期高频查询", "最近查询", "收藏表达", "练习历史", "本机练习备份"]);
+  await section(page, "frequent").getByRole("button", { name: "练习 hop 的相关原句" }).click();
+  await expect(section(page, "frequent").getByRole("status")).toHaveText("当前题库没有与 hop 匹配的原句（0 句）。");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await nav(page, "学习练习");
   await part(page, "lookupRecommendations").click();
   await expect(part(page, "notice")).toContainText("没有与近期查词匹配");
-  await expect(part(page, "source")).toHaveText("内置例句");
+  await expect(part(page, "source")).toHaveText("随心练习 · 内置例句");
 });
 
 test("revealed, skipped, and ended without an answer are distinct local records", async ({ page }) => {
@@ -131,6 +151,11 @@ test("revealed, skipped, and ended without an answer are distinct local records"
   await part(page, "end").click();
   expect((await attempts(page)).map(row => [row.result, row.answered, row.firstCheck]))
     .toEqual([["ended", false, null], ["revealed", false, null], ["skipped", false, null]]);
+  await nav(page, "我的学习档案");
+  await section(page, "history").locator(":scope > summary").click();
+  for (const label of ["主动结束", "查看了原句", "已跳过"]) {
+    await expect(section(page, "practice").getByText(new RegExp(`${label} ·`))).toBeVisible();
+  }
 });
 
 test("authenticated account namespaces stay separate and stale practice backups cannot cross accounts", async ({ page }) => {
@@ -154,6 +179,9 @@ test("authenticated account namespaces stay separate and stale practice backups 
   await part(page, "answer").fill("The sky is blue.");
   await part(page, "next").click();
   expect(await attempts(page, "account:first-learner")).toHaveLength(1);
+  await nav(page, "我的学习档案");
+  await section(page, "history").locator(":scope > summary").click();
+  await expect(section(page, "practice").getByText(/独立回忆成功/)).toBeVisible();
   await authenticate("second-learner");
   await nav(page, "我的学习档案");
   await expect(section(page, "practice")).toContainText("开始一次原句练习后");

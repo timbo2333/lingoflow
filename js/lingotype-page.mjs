@@ -147,8 +147,8 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
       });
       if (!matches.length) {
         ui.notice.textContent = mode === "retry"
-          ? "当前题库里没有可再次练习的困难句子。"
-          : "当前题库中没有与近期查词匹配的句子。可以继续练习内置例句。";
+          ? "当前题库里没有可再次练习的困难句子（0 句）。"
+          : "当前题库中没有与近期查词匹配的句子（0 句）。可以选择随心练习。";
         return;
       }
       selectSource({ kind: "sentences", sentences: matches.map(({ sentence }) => sentence) }, {
@@ -360,14 +360,16 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     source = next;
     sourceOptions = options;
     ui.memoryStatus.textContent = "";
-    ui.recommendationReason.textContent = reason || (memorySource === "retry" ? "来自学习档案中的练习记录。" : "");
-    ui.recommendationReason.hidden = !ui.recommendationReason.textContent;
-    ui.defaultPractice.hidden = source.kind === "builtin";
+    ui.recommendationReason.textContent = memorySource ? `${reason} · 可用 ${next.sentences.length} 句` : "";
+    ui.recommendationReason.hidden = !memorySource;
+    ui.defaultPractice.setAttribute("aria-pressed", source.kind === "builtin");
+    ui.lookupRecommendations.setAttribute("aria-pressed", memorySource === "lookup");
+    ui.retryRecommendations.setAttribute("aria-pressed", memorySource === "retry");
     const title = source.kind === "article" ? articleTitle : "";
     ui.articleTitle.textContent = title ? `文章来源 · ${title}` : "";
     ui.articleTitle.hidden = !title;
-    ui.source.textContent = { lookup: "近期查词", retry: "困难句再练" }[memorySource] ??
-      { builtin: "内置例句", sentences: "指定句集", article: "文章配套练习" }[source.kind];
+    ui.source.textContent = { lookup: "根据近期查词练习", retry: "温习困难句子" }[memorySource] ??
+      { builtin: "随心练习 · 内置例句", sentences: "指定句集", article: "文章配套练习" }[source.kind];
     showSetup();
   }
 

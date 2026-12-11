@@ -7534,12 +7534,13 @@ function showLearningArchive(visible) {
     learningArchivePage?.unmount();
     return;
   }
-  learningArchiveLoad ??= import("./learning-memory-page.mjs").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=2").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
-      openPractice: (sentences, articleTitles, canOpen) => openLingoTypePractice(
-        { kind: "sentences", sentences }, { memorySource: "retry", articleTitles, canOpen }),
+      openPractice: (sentences, options, canOpen) => openLingoTypePractice(
+        { kind: "sentences", sentences }, { ...options, canOpen }),
+      dictionaryLines: getDictionaryPresentationLines,
       download: downloadBlob
     });
     return learningArchivePage;
@@ -7552,7 +7553,7 @@ function showLearningArchive(visible) {
 }
 
 function loadPracticePage() {
-  practicePageLoad ??= import("./lingotype-page.mjs?v=learning-memory-v1").then(({ createPracticePage }) => {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=learning-memory-v2").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
       getAccount: getLearningOwner,
@@ -7564,7 +7565,7 @@ function loadPracticePage() {
   return practicePageLoad;
 }
 
-async function openLingoTypePractice(source, { canOpen = () => true, articleTitle, memorySource, articleTitles } = {}) {
+async function openLingoTypePractice(source, { canOpen = () => true, articleTitle, memorySource, articleTitles, reason } = {}) {
   const account = getLearningAccount();
   const request = new AbortController();
   window.addEventListener("lingoflow:auth-state", event => {
@@ -7575,7 +7576,7 @@ async function openLingoTypePractice(source, { canOpen = () => true, articleTitl
     if (request.signal.aborted || !canOpen() || !await openLearningView("practice") ||
         request.signal.aborted || getAppNavigationState()?.view !== "practice") return false;
     controller.mount();
-    controller.selectSource(source, { articleTitle, memorySource, articleTitles });
+    controller.selectSource(source, { articleTitle, memorySource, articleTitles, reason });
     return true;
   } finally {
     request.abort();

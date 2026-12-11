@@ -149,7 +149,7 @@ test("leaving via history cancels pending speech and Forward starts a fresh sess
   expect(await page.evaluate(() => window.spoken)).toEqual([]);
   await page.goForward();
   await expect(practice(page, "setup")).toBeVisible();
-  await expect(practice(page, "source")).toHaveText("内置例句");
+  await expect(practice(page, "source")).toHaveText("随心练习 · 内置例句");
   await expect(practice(page, "studyEnglish")).toBeEmpty();
 });
 
