@@ -1,5 +1,7 @@
 const RESULTS = ["in-progress", "matched", "revealed", "skipped", "ended", "interrupted"];
 const SOURCES = ["builtin", "article", "sentences", "lookup", "retry"];
+const REVIEW_SOURCES = ["favorite", "query", "public"];
+const ACTIVITIES = ["word", "phrase", "cloze"];
 const validText = (text, maximum) => typeof text === "string" && text.trim() && text.length <= maximum;
 const ownerId = /^(guest|account:[a-zA-Z0-9-]{1,120})$/;
 const attemptId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -9,10 +11,12 @@ const attemptKey = ({ sentenceId, contentVersion }) => sentenceKey({ id: sentenc
 
 function attempt(value) {
   const { owner, id, sentenceId, contentVersion, english, source, articleId, articleTitle = null, firstCheck,
-    result, answered, hintCount, heardOriginal, differences, at } = value ?? {};
+    result, answered, hintCount, heardOriginal, differences, at, activity, materialSource, usedContext } = value ?? {};
+  const validActivity = activity === undefined ? materialSource === undefined && usedContext === undefined
+    : source === "sentences" && ACTIVITIES.includes(activity) && REVIEW_SOURCES.includes(materialSource) && typeof usedContext === "boolean";
   if (typeof owner !== "string" || !ownerId.test(owner) || typeof id !== "string" || !attemptId.test(id) || !validText(sentenceId, 128) ||
       !Number.isSafeInteger(contentVersion) || contentVersion < 1 || !validText(english, 480) ||
-      !SOURCES.includes(source) || !(articleId === null || validText(articleId, 128)) ||
+      !SOURCES.includes(source) || !validActivity || !(articleId === null || validText(articleId, 128)) ||
       !(articleTitle === null || validText(articleTitle, 240)) ||
       ![null, "matched", "different"].includes(firstCheck) || !RESULTS.includes(result) ||
       typeof answered !== "boolean" || !Number.isSafeInteger(hintCount) || hintCount < 0 ||
@@ -21,7 +25,7 @@ function attempt(value) {
     throw new Error("Invalid learning attempt");
   }
   return { owner, id, sentenceId, contentVersion, english, source, articleId, articleTitle, firstCheck, result,
-    answered, hintCount, heardOriginal, differences: differences.map(change => {
+    answered, hintCount, heardOriginal, ...(activity ? { activity, materialSource, usedContext } : {}), differences: differences.map(change => {
       const { type, expected, entered } = change ?? {};
       if (!["deletion", "insertion", "substitution"].includes(type) ||
           typeof expected !== "string" || expected.length > 100 || typeof entered !== "string" || entered.length > 100) {
@@ -107,9 +111,13 @@ export async function importAttempts(owner, backup) {
   return restored;
 }
 
-export function learningQueries(events, baselines, scope, project) {
-  const visible = events.filter(event => event.learningOwner === scope.owner ||
+export function scopedQueryEvents(events, scope) {
+  return events.filter(event => event.learningOwner === scope.owner ||
     (scope.includeWorkspace && event.learningOwner === undefined));
+}
+
+export function learningQueries(events, baselines, scope, project) {
+  const visible = scopedQueryEvents(events, scope);
   const mostRecent = new Map();
   for (const event of visible) {
     if (!mostRecent.has(event.word) || event.timestamp >= mostRecent.get(event.word).timestamp) {
@@ -126,6 +134,7 @@ export function difficultAttempts(attempts) {
   const isDifficult = record => record.result === "revealed" || record.firstCheck === "different" ||
     record.hintCount > 0 || record.heardOriginal;
   for (const record of [...attempts].sort(latestFirst)) {
+    if (record.activity) continue;
     if ((isDifficult(record) || record.result === "matched") && !latest.has(attemptKey(record))) {
       latest.set(attemptKey(record), record);
     }

@@ -1,10 +1,18 @@
 import {
-  analyzeInput, applyFullWordHint, determineCurrentTarget, getCorrectionRange, getHint
+  analyzeInput, applyFullWordHint, determineCurrentTarget, getCorrectionRange, getHint, normalizeSentence
 } from "./lingotype-sentence-practice.mjs";
 import { loadPracticeSentences, preparePracticeSource, selectPracticeRound } from "./lingotype-content.mjs";
 
-import { learningQueries, listAttempts, recommendPractice, recordAttempt } from "./learning-memory.mjs";
-import { loadPublicLearningContent } from "./public-content-store.mjs";
+import { learningQueries, listAttempts, recommendPractice, recordAttempt } from "./learning-memory.mjs?v=review-v1";
+import { loadPublicLearningContent, loadPublicReviewContent } from "./public-content-store.mjs?v=review-v1";
+import { buildReviewMaterials, REVIEW_LABELS, reviewLetterHint } from "./review-materials.mjs";
+
+const reviewDescriptions = {
+  word: "根据已有查询和收藏中的中文释义，回忆对应的英文单词。",
+  phrase: "根据中文含义，回忆已收藏或精选文章中的英文短语。",
+  cloze: "根据真实原文和中文提示，填入原文使用的词或短语。"
+};
+const reviewSources = { query: "本机查词", favorite: "我的收藏", public: "精选阅读" };
 
 export function createPracticePage(root, { speak, getAccount, readScope, getLearningData }) {
   const ui = Object.fromEntries(Array.from(root.querySelectorAll("[data-practice]"), node => [
@@ -21,6 +29,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   let phase;
   let memory;
   let sourceOptions;
+  let activity;
   let suggestions;
   let submitted, composing, hint, audioHintUsed, reported;
 
@@ -65,6 +74,11 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     ui.feedback.replaceChildren();
     ui.feedbackStatus.textContent = "";
     ui.hintReadout.textContent = "";
+    for (const field of [ui.recallContext, ui.extraContext, ui.recallSource]) {
+      field.textContent = "";
+      field.hidden = true;
+    }
+    ui.contextHint.hidden = true;
     submitted = false;
     composing = false;
     hint = null;
@@ -115,7 +129,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   function saveMemory(result = "in-progress") {
     if (!memory || getAccount() !== memory.owner) return;
     if (result === "interrupted" && !memory.answered && !memory.firstCheck &&
-        !memory.hintCount && !memory.heardOriginal) return;
+        !memory.hintCount && !memory.heardOriginal && !memory.usedContext) return;
     void recordAttempt({ ...memory, result, at: new Date().toISOString() }).catch(() => {
       if (lifecycle && !root.hidden) ui.memoryStatus.textContent = "本次练习暂未能保存到本机。";
     });
@@ -167,22 +181,48 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   function startSentence() {
     stopAudio();
     resetSentence();
-    const { id, english, chinese, chunks, contentVersion, articleId = null } = round.sentences[round.index];
+    const item = round.sentences[round.index];
+    const { id, english, chinese, chunks, contentVersion, articleId = null } = item;
     memory = round.owner && globalThis.crypto?.randomUUID ? {
       owner: round.owner, id: crypto.randomUUID(), sentenceId: id, contentVersion, english,
-      source: sourceOptions.memorySource || source.kind, articleId,
-      articleTitle: (sourceOptions.articleTitles?.get(articleId) || sourceOptions.articleTitle || "").slice(0, 240) || null,
+      source: activity ? "sentences" : sourceOptions.memorySource || source.kind, articleId,
+      articleTitle: (item.articleTitle || sourceOptions.articleTitles?.get(articleId) || sourceOptions.articleTitle || "").slice(0, 240) || null,
+      ...(activity ? { activity, materialSource: item.source, usedContext: false } : {}),
       firstCheck: null, answered: false, hintCount: 0, heardOriginal: false, differences: []
     } : undefined;
-    ui.studyEnglish.textContent = english;
-    ui.studyChinese.textContent = chinese;
-    renderWords(ui.studyChunks, chunks);
-    ui.progress.textContent = `第 ${round.index + 1} 句 / 共 ${round.sentences.length} 句`;
+    const unit = activity ? "题" : "句";
+    ui.progress.textContent = `第 ${round.index + 1} ${unit} / 共 ${round.sentences.length} ${unit}`;
     ui.progress.hidden = false;
     ui.roundMeter.max = round.sentences.length;
     ui.roundMeter.value = round.completed + round.skipped + round.revealed;
     ui.roundMeter.hidden = false;
+    if (activity) {
+      ui.prompt.textContent = chinese;
+      ui.recallContext.textContent = activity === "cloze" ? item.context : "";
+      ui.recallContext.hidden = activity !== "cloze";
+      ui.recallSource.textContent = [reviewSources[item.source], item.promptSourceTitle].filter(Boolean).join(" · ");
+      ui.recallSource.hidden = false;
+      ui.contextHint.hidden = !contextHintText();
+      ui.contextHint.textContent = activity === "cloze" ? "查看中文语境" : "查看原文语境";
+      ui.hint.disabled = !english.split(/\s+/).some(word => word.length > 1);
+      show(ui.recall);
+      return;
+    }
+    ui.studyEnglish.textContent = english;
+    ui.studyChinese.textContent = chinese;
+    renderWords(ui.studyChunks, chunks);
     show(ui.study);
+  }
+
+  async function loadReview(signal) {
+    const scope = await readScope();
+    if (signal.aborted || !scope || scope.owner !== getAccount()) return { scope: null, sentences: [] };
+    const catalog = activity && activity !== "word" ? await loadPublicReviewContent({ signal }).catch(() => ({})) : {};
+    const latest = await readScope();
+    if (signal.aborted || scope.owner !== latest?.owner || scope.includeWorkspace !== latest.includeWorkspace || scope.owner !== getAccount()) {
+      return { scope: null, sentences: [] };
+    }
+    return { scope, sentences: buildReviewMaterials(activity, getLearningData(scope), scope, catalog) };
   }
 
   async function startRound() {
@@ -193,12 +233,15 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     ui.start.disabled = true;
     ui.notice.textContent = "正在加载练习内容…";
     try {
-      const [sentences, scope] = await Promise.all([
-        loadPracticeSentences(source, { signal: controller.signal }), readScope()
-      ]);
+      const { sentences, scope } = activity ? await loadReview(controller.signal)
+        : await Promise.all([loadPracticeSentences(source, { signal: controller.signal }), readScope()])
+          .then(([sentences, scope]) => ({ sentences, scope }));
       if (controller.signal.aborted) return;
       if (!sentences.length) {
-        showSetup("这组内容暂无可用的练习句子。");
+        const message = !activity ? "这组内容暂无可用的练习句子。" : !scope
+          ? "暂时无法确认本机档案归属，请稍后再试。"
+          : "目前没有适合这项练习的材料。可以先阅读、查词或收藏，也可以练习英文原句。";
+        showSetup(message);
         return;
       }
       round = {
@@ -234,16 +277,17 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     if (revealed) round.revealed++;
     else round.completed++;
     ui.roundMeter.value = round.completed + round.skipped + round.revealed;
-    ui.reviewTitle.textContent = revealed ? "对照原句" : "默写完成，再听一遍";
-    const { english, chinese, chunks, keywords } = round.sentences[round.index];
+    ui.reviewTitle.textContent = activity ? (revealed ? "对照目标答案" : "回忆成功")
+      : (revealed ? "对照原句" : "默写完成，再听一遍");
+    const { english, chinese, chunks = [], keywords = [] } = round.sentences[round.index];
     resetSentence();
     ui.reviewEnglish.textContent = english;
     ui.reviewChinese.textContent = chinese;
     renderWords(ui.reviewChunks, chunks);
     renderWords(ui.reviewKeywords, keywords);
-    ui.next.textContent = round.index + 1 === round.sentences.length ? "查看本轮结果" : "学习下一句";
+    ui.next.textContent = round.index + 1 === round.sentences.length ? "查看本轮结果" : (activity ? "下一题" : "学习下一句");
     show(ui.review);
-    playAudio();
+    if (!activity) playAudio();
   }
 
   function renderFeedback(analysis) {
@@ -278,6 +322,18 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
       submitted, caretIndex: ui.answer.selectionStart
     });
     if (check) rememberFirstCheck(analysis);
+    if (activity) {
+      if (!check) return;
+      if (analysis.complete) showReview();
+      else if (ui.answer.value.trim()) {
+        const entered = normalizeSentence(ui.answer.value);
+        if (!reported.has(entered)) round.differences++;
+        reported.add(entered);
+        saveMemory();
+        ui.feedbackStatus.textContent = "与目标表达不同。你可以继续作答或选择提示。";
+      } else ui.feedbackStatus.textContent = "请先输入你的答案。";
+      return;
+    }
     if (analysis.complete) {
       showReview();
       return;
@@ -302,6 +358,20 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
 
   function useHint() {
     if (composing) return;
+    if (activity) {
+      const level = (hint?.level ?? 0) + 1;
+      if (level > 2) return;
+      hint = { level };
+      const target = round.sentences[round.index].english;
+      ui.hintReadout.textContent = reviewLetterHint(target, level);
+      ui.hint.disabled = level === 2 || ui.hintReadout.textContent === reviewLetterHint(target, 2);
+      round.hints++;
+      if (memory) {
+        memory.hintCount++;
+        saveMemory();
+      }
+      return;
+    }
     const target = getTarget();
     if (!target) return;
     const level = hint?.index === target.index ? hint.level + 1 : 1;
@@ -324,6 +394,24 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
       }
     }
     updateFeedback();
+  }
+
+  function contextHintText() {
+    const item = round.sentences[round.index];
+    return activity === "cloze" ? item.translation : item.context;
+  }
+
+  function showContextHint() {
+    if (!activity || composing || phase !== ui.recall || ui.contextHint.hidden) return;
+    ui.extraContext.textContent = contextHintText();
+    ui.extraContext.lang = activity === "cloze" ? "zh-CN" : "en";
+    ui.extraContext.hidden = false;
+    ui.contextHint.hidden = true;
+    round.hints++;
+    if (memory) {
+      memory.usedContext = true;
+      saveMemory();
+    }
   }
 
   function endRound(manual = false) {
@@ -359,12 +447,30 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     const next = preparePracticeSource(value);
     source = next;
     sourceOptions = options;
+    activity = options.activity;
     ui.memoryStatus.textContent = "";
     ui.recommendationReason.textContent = memorySource ? `${reason} · 可用 ${next.sentences.length} 句` : "";
     ui.recommendationReason.hidden = !memorySource;
     ui.defaultPractice.setAttribute("aria-pressed", source.kind === "builtin");
     ui.lookupRecommendations.setAttribute("aria-pressed", memorySource === "lookup");
     ui.retryRecommendations.setAttribute("aria-pressed", memorySource === "retry");
+    for (const button of root.querySelectorAll("[data-review-mode]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.reviewMode === (activity || "sentence")));
+    }
+    ui.setupTitle.textContent = activity ? REVIEW_LABELS[activity] : "英文原句默写";
+    ui.setupDescription.textContent = activity ? reviewDescriptions[activity]
+      : "先学习英文原句，再根据中文提示凭记忆写出来。检查结果以你刚学过的原句为准。";
+    ui.sentenceOptions.hidden = Boolean(activity);
+    ui.recallTitle.textContent = activity ? REVIEW_LABELS[activity] : "凭记忆写出原句";
+    ui.answerLabel.textContent = activity ? "你的英文答案" : "英文原句";
+    ui.answer.placeholder = activity ? "Type the target expression" : "Type the sentence you just learned";
+    ui.replayRecall.textContent = activity ? "听目标答案" : "听原句";
+    ui.reveal.textContent = activity ? "查看完整答案" : "查看原句";
+    ui.skipRecall.textContent = activity ? "跳过这题" : "跳过这句";
+    ui.sentenceInstructions.hidden = Boolean(activity);
+    ui.revealCountLabel.textContent = activity ? "查看答案" : "查看原句";
+    ui.roundSizeLabel.textContent = activity ? "每轮题数" : "每轮句数";
+    for (const option of ui.size.options) option.textContent = `${option.value} ${activity ? "题" : "句"}`;
     const title = source.kind === "article" ? articleTitle : "";
     ui.articleTitle.textContent = title ? `文章来源 · ${title}` : "";
     ui.articleTitle.hidden = !title;
@@ -381,7 +487,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     selectSource();
     const actions = {
       start: startRound, beginRecall: startRecall, check: () => updateFeedback(true),
-      hint: useHint, replayStudy: playAudio, replayRecall: playAudio, replayReview: playAudio,
+      hint: useHint, contextHint: showContextHint, replayStudy: playAudio, replayRecall: playAudio, replayReview: playAudio,
       skipStudy: () => advance(true), skipRecall: () => advance(true), next: () => advance(false),
       reveal: () => { if (!composing) showReview(true); },
       lookupRecommendations: () => chooseRecommendations("lookup"),
@@ -391,6 +497,9 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     };
     for (const [name, action] of Object.entries(actions)) {
       ui[name].addEventListener("click", action, { signal });
+    }
+    for (const button of root.querySelectorAll("[data-review-mode]")) {
+      button.addEventListener("click", () => selectActivity(button.dataset.reviewMode), { signal });
     }
     for (const button of [ui.hint, ui.replayRecall, ui.check]) {
       button.addEventListener("pointerdown", event => {
@@ -437,5 +546,9 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     selectSource();
   }
 
-  return { mount, unmount, selectSource };
+  function selectActivity(mode) {
+    selectSource(undefined, { activity: Object.hasOwn(REVIEW_LABELS, mode) ? mode : undefined });
+  }
+
+  return { mount, unmount, selectSource, selectActivity };
 }

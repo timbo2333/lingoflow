@@ -1,5 +1,6 @@
-import { difficultAttempts, exportAttempts, importAttempts, learningQueries, listAttempts, recommendPractice } from "./learning-memory.mjs";
-import { loadPublicLearningContent } from "./public-content-store.mjs";
+import { difficultAttempts, exportAttempts, importAttempts, learningQueries, listAttempts, recommendPractice } from "./learning-memory.mjs?v=review-v1";
+import { loadPublicLearningContent } from "./public-content-store.mjs?v=review-v1";
+import { REVIEW_LABELS } from "./review-materials.mjs";
 
 const MAX_ROWS = 6;
 const RECENT_QUERY_WINDOW = 30 * 24 * 60 * 60 * 1000;
@@ -11,20 +12,22 @@ const results = {
 };
 const sourceLabels = {
   builtin: "随心练习", article: "文章配套练习", sentences: "指定句集",
-  lookup: "根据近期查词练习", retry: "温习困难句子"
+  lookup: "根据近期查词练习", retry: "温习困难句子", favorite: "我的收藏", query: "本机查词", public: "精选阅读"
 };
 
 function reviewReason(record) {
-  return [record.firstCheck === "different" && "首次作答与原句有差异",
-    record.hintCount > 0 && "用过字母提示", record.heardOriginal && "默写时听过原句",
-    record.result === "revealed" && "查看了原句"].filter(Boolean).join("、");
+  const original = record.activity ? "目标答案" : "原句";
+  return [record.firstCheck === "different" && `首次作答与${original}有差异`,
+    record.hintCount > 0 && "用过字母提示", record.usedContext && "看过语境提示", record.heardOriginal && `默写时听过${original}`,
+    record.result === "revealed" && `查看了${original}`].filter(Boolean).join("、");
 }
 
 function practiceOutcome(record) {
   if (record.result === "matched") {
-    return record.hintCount > 0 || record.heardOriginal ? "使用提示后回忆成功" : "独立回忆成功";
+    return record.hintCount > 0 || record.heardOriginal || record.usedContext ? "使用提示后回忆成功" : "独立回忆成功";
   }
-  if (record.result === "in-progress" && record.firstCheck === "different") return "与原句有差异";
+  if (record.result === "revealed" && record.activity) return "查看答案后完成";
+  if (record.result === "in-progress" && record.firstCheck === "different") return record.activity ? "与目标答案有差异" : "与原句有差异";
   return results[record.result];
 }
 
@@ -117,12 +120,12 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
     const outcome = `${practiceOutcome(record)} · ${timestamp(record.at)}`;
     const details = [
       suggest && outcome,
-      [sourceLabels[record.source], record.articleTitle || record.articleId].filter(Boolean).join(" · "),
+      [REVIEW_LABELS[record.activity], sourceLabels[record.materialSource || record.source], record.articleTitle || record.articleId].filter(Boolean).join(" · "),
       !suggest && reason,
       !record.answered && "还没作答",
       record.hintCount > 0 && `用了 ${record.hintCount} 次字母提示`
     ].filter(Boolean);
-    if (record.differences.length) details.push(`与原句的差异：${record.differences.map(change =>
+    if (record.differences.length) details.push(`与${record.activity ? "目标答案" : "原句"}的差异：${record.differences.map(change =>
       change.type === "insertion" ? `多写 ${change.entered}` :
         change.type === "deletion" ? `漏写 ${change.expected}` :
           `${change.entered} → ${change.expected}`).join("，")}`);
@@ -207,7 +210,7 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
       display(ui.frequent, frequent, row => queryRow(row, true), "近 30 天的查询会出现在这里。");
       display(ui.recent, rows, queryRow, "查过的单词会出现在这里。");
       display(ui.favorites, data.favorites, favoriteRow, "收藏的单词或短语会出现在这里。");
-      display(ui.practice, attempts, record => practiceRow(record), "开始一次原句练习后，可以在这里回顾。");
+      display(ui.practice, attempts, record => practiceRow(record), "完成一次练习后，可以在这里回顾。");
       ui.notice.textContent = message;
       ui.export.disabled = ui.import.disabled = false;
     } catch {

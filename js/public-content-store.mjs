@@ -1,6 +1,6 @@
 import { loadFeaturedCatalog } from "./featured-content.mjs";
 import { loadPracticeCatalog, parsePracticeCatalog } from "./lingotype-content.mjs";
-import { assertReleaseUpdate } from "./public-content-format.mjs";
+import { assertReleaseUpdate, parsePublicSnapshot } from "./public-content-format.mjs";
 import { createPublicContentCache } from "./public-content-cache.mjs";
 import { fetchPublicRelease, hasPublicReadKey, publicReleaseUrl } from "./public-content-remote.mjs";
 
@@ -15,11 +15,12 @@ function mergeContent(base, release) {
   if (!release) return base;
   const articles = new Map(base.articles.map(article => [article.id, article]));
   const exercises = new Map();
+  const learningAssets = [];
   for (const sentence of base.sentences) {
     if (!exercises.has(sentence.articleId)) exercises.set(sentence.articleId, []);
     exercises.get(sentence.articleId).push(sentence);
   }
-  for (const { article, sentences } of release.payload.articles) {
+  for (const { article, sentences, assets } of release.payload.articles) {
     const bundled = articles.get(article.id);
     if (bundled?.contentVersion > article.contentVersion) continue;
     if (bundled?.contentVersion === article.contentVersion) {
@@ -31,8 +32,9 @@ function mergeContent(base, release) {
     }
     articles.set(article.id, article);
     exercises.set(article.id, sentences);
+    learningAssets.push(assets);
   }
-  return { ...base, articles: [...articles.values()], sentences: parsePracticeCatalog([...exercises.values()].flat()) };
+  return { ...base, articles: [...articles.values()], sentences: parsePracticeCatalog([...exercises.values()].flat()), learningAssets };
 }
 
 async function loadBase({ signal }) {
@@ -121,3 +123,24 @@ function configuredStore(config) {
 
 const store = configuredStore(globalThis.LingoFlowSupabaseConfig);
 export const loadPublicLearningContent = options => store.load(options);
+
+export async function loadPublicReviewContent({ signal } = {}) {
+  const content = await loadPublicLearningContent({ signal });
+  if (content.learningAssets?.length === content.articles.length) return content;
+  const learningAssets = [...(content.learningAssets ?? [])];
+  try {
+    const response = await fetch(new URL("../data/featured/batch-001/learning-assets.json", import.meta.url), { signal });
+    if (!response.ok) return { ...content, learningAssets };
+    const file = await response.json();
+    const missing = content.articles.flatMap(article => {
+      if (learningAssets.some(assets => assets.articleId === article.id)) return [];
+      const assets = file.articles.find(item => item.articleId === article.id && item.contentVersion === article.contentVersion);
+      return assets ? [{ article, assets, sentences: content.sentences.filter(sentence => sentence.articleId === article.id) }] : [];
+    });
+    learningAssets.push(...parsePublicSnapshot({ schemaVersion: file.schemaVersion, articles: missing }).articles.map(bundle => bundle.assets));
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    // The personal questions remain useful when the optional public assets are unavailable.
+  }
+  return { ...content, learningAssets };
+}

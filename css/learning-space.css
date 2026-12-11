@@ -412,6 +412,21 @@ body:not(.readerActive) .appFooter { margin-top: 24px; padding-top: 16px; }
 .memoryGrid small { display: block; margin-top: 4px; }
 .memoryNotice:not(:empty), .practiceControls.memoryPracticeActions { margin: 12px 0; }
 .memoryPracticeActions button[aria-pressed="true"] { background: var(--color-text); color: var(--color-surface); border-color: var(--color-text); }
+.learningPrimary:has(#homeReviewCard[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.learningStartCard .homeStarterEnglish { color: var(--color-text); font: 500 1.12rem/1.45 Georgia, serif; }
+.learningStartCard .homeStarterMeta, #homeStarterNotice { font-size: .84rem; }
+#homeStarterNotice:empty { margin: 0; }
+.homeLearningFlow { margin: 14px 2px 17px; font-size: .88rem; color: var(--color-text-secondary); }
+#learningHome[data-learning-state="returning"] .homeLearningFlow,
+#learningHome[data-learning-state="first"] .featuredHomeList { display: none; }
+#learningHome[data-learning-state="first"] .featuredHomeEntry { padding-block: 10px; }
+.appFooter a { color: inherit; text-underline-offset: 2px; }
+.practiceControls.practiceModes { margin: 0 0 20px; }
+.practiceWorkspace [data-practice="setupDescription"] { margin-bottom: 14px; }
+.practicePrompt [data-practice="prompt"] { white-space: pre-line; }
+.practicePrompt [data-practice="recallContext"] { margin-bottom: 12px; }
+.practicePrompt [data-practice="recallSource"], .practiceContextHint { margin-top: 10px; }
+.practiceContextHint { white-space: pre-line; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 10px; }
 @media (max-width: 720px) {
   .memoryGrid { grid-template-columns: 1fr; gap: 12px; }
   .memoryOverview > div { padding-inline: 8px; }
