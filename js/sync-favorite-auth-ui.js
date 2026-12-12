@@ -446,7 +446,7 @@
       );
       const articleMessage = articleCount > 0
         ? articleSyncEnabled
-          ? "文章会在 Workspace 确认后安全同步。阅读进度云同步默认关闭，可在设置中开启。"
+          ? "确认本机数据关联后，文章会自动同步。阅读进度云同步默认关闭，可在设置中开启。"
           : "文章同步能力尚未向普通用户启用，因此文章目前仍只保存在本设备。"
         : "";
       activationMessage.textContent = assets.length
@@ -773,7 +773,7 @@
     setFeedback(
       result.reason?.startsWith("backup-")
         ? "备份未能导出，账号尚未切换。请稍后重试。"
-        : "账号切换未完成，原 Workspace 关联已保留。请稍后重试。",
+        : "账号切换未完成，本机数据仍关联原账号。请稍后重试。",
       "error"
     );
     render();

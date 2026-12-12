@@ -21,6 +21,7 @@
  <link rel="stylesheet" href="css/learning-reader-settings.css?v=1">
  <link rel="stylesheet" href="css/lingotype.css?v=3">
  <link rel="stylesheet" href="css/featured.css?v=4">
+ <link rel="stylesheet" href="css/reading-experience.css?v=1">
 
 
 </head>
@@ -102,7 +103,7 @@
       <div class="modalHeader">
         <div>
           <div id="authModalTitle" class="modalTitle">账号</div>
-          <div class="modalSub">无需登录也能使用。登录并关联 Workspace 后，可同步收藏、收藏学习状态与文章。阅读进度云同步可在设置中开启。</div>
+          <div class="modalSub">无需登录也能使用。登录并关联本机数据 后，可同步收藏、收藏学习状态与文章。阅读进度云同步可在设置中开启。</div>
         </div>
         <button id="authModalClose" class="iconClose" type="button" aria-label="关闭账号">×</button>
       </div>
@@ -259,7 +260,7 @@
                 <dd id="workspaceCurrentAccountLabel">当前账号</dd>
               </div>
               <div>
-                <dt>原 Workspace 关联账号</dt>
+                <dt>本机数据原关联账号</dt>
                 <dd id="workspaceBoundAccountLabel">此前关联的账号</dd>
               </div>
             </dl>
@@ -267,7 +268,7 @@
               <button id="workspaceUseOriginalAccountButton" class="secondary" type="button">使用原账号</button>
               <button id="workspaceChooseCurrentAccountButton" type="button">切换到当前账号</button>
             </div>
-            <div class="workspaceConflictHelp">也可以使用新的浏览器用户配置，分别保留两个账号的本地 Workspace。</div>
+            <div class="workspaceConflictHelp">也可以使用新的浏览器用户配置，分别保留两个账号在本机的数据。</div>
           </div>
 
           <div id="workspaceSwitchConfirmation" hidden>
@@ -291,7 +292,7 @@
 
       <div id="authFeedback" class="authFeedback" role="status" aria-live="polite"></div>
       <div id="authPrivacyNote" class="settingsNote">
-        未登录时，数据主要保存在本设备。登录并关联 Workspace 后，收藏、收藏学习状态与文章会同步到云端。阅读进度云同步可在设置中开启，查询记录与阅读偏好保存在本机。退出登录不会删除本地数据。目前暂不提供自助删除账号，如需删除账号及云端数据，请通过项目反馈渠道联系开发者处理。
+        未登录时，数据主要保存在本设备。登录并关联本机数据 后，收藏、收藏学习状态与文章会同步到云端。阅读进度云同步可在设置中开启，查询记录与阅读偏好保存在本机。退出登录不会删除本地数据。目前暂不提供自助删除账号，如需删除账号及云端数据，请通过项目反馈渠道联系开发者处理。
       </div>
     </div>
   </div>
@@ -321,8 +322,8 @@
       <main class="learningMain">
         <section id="learningHome" aria-label="首页" tabindex="-1" data-learning-state="first">
           <header class="learningIntro">
-            <h2>我的英语学习空间</h2>
-            <p id="homeLearningIntro">读你感兴趣的英文，随手查词，再把读过的表达变成自己的。</p>
+            <h2 id="homeLearningTitle">读你喜欢的英文，学你真正用得上的英语。</h2>
+            <p id="homeLearningIntro">点词看释义，收藏喜欢的表达，随时回来复习。无需注册。</p>
           </header>
 
           <div class="learningPrimary">
@@ -339,9 +340,6 @@
                   <button id="homeContinueButton" type="button" onclick="continueReadingFromHome()">
                     继续阅读 <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-arrow"/></svg>
                   </button>
-                  <button class="secondary" type="button" data-learning-view="import">
-                    <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-import"/></svg>导入文章
-                  </button>
                 </div>
               </div>
               <div id="homeContinuePreview" class="learningPreview" lang="en" hidden>
@@ -349,19 +347,20 @@
               </div>
             </section>
 
-            <section id="learningStartCard" class="learningCard learningStartCard" aria-labelledby="learningStartTitle">
-              <div class="learningEyebrow">从一篇短文开始</div>
-              <h3 id="learningStartTitle" class="learningTitle">开始阅读</h3>
-              <p id="learningStartDescription">从精选文章开始，也可以导入自己感兴趣的英文材料。</p>
-              <p id="homeStarterEnglish" class="homeStarterEnglish" lang="en" hidden></p>
-              <p id="homeStarterMeta" class="homeStarterMeta" hidden></p>
-              <div class="learningCardActions">
-                <button id="startFromFeatured" type="button" hidden>开始阅读 <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg></button>
-                <button id="startFromImport" class="secondary" type="button" data-learning-view="import">导入文章</button>
-                <button class="secondary" type="button" data-learning-view="practice">开始练习</button>
-                <button id="homeExample" type="button" data-learning-example>试读示例</button>
+            <section id="learningStartCard" class="learningCard learningStartCard" aria-labelledby="homeStarterEnglish">
+              <div>
+                <div class="learningEyebrow">适合入门的短文</div>
+                <h3 id="homeStarterEnglish" class="learningTitle" lang="en">Just Five More Minutes</h3>
+                <p id="learningStartTitle">再待五分钟</p>
+                <p id="homeStarterMeta" class="homeStarterMeta">A2 · 生活故事 · 约 3 分钟</p>
+                <p id="learningStartDescription">周日的洗衣店里，艾米只想早点回家。收音机里的一首歌，却让爸爸放下了刚叠好的衣服。</p>
+                <div class="learningCardActions">
+                  <button id="startFromFeatured" type="button">开始阅读 <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg></button>
+                  <button id="homeExample" class="homeTextButton" type="button" data-learning-example hidden>使用示例文本</button>
+                </div>
+                <p id="homeStarterNotice" role="status"></p>
               </div>
-              <p id="homeStarterNotice" role="status"></p>
+              <blockquote id="homeStarterExcerpt" lang="en">On Sundays, Amy and Dad did their washing at the little shop on North Street. Amy always took a book, but it was hard to read there.</blockquote>
             </section>
 
             <section id="homeReviewCard" class="learningCard learningPracticeCard" aria-labelledby="homePracticeTitle" hidden>
@@ -372,7 +371,10 @@
               </div>
             </section>
           </div>
-          <p class="homeLearningFlow">阅读时点词看释义，收藏想记住的表达。下次可以用中文提示回忆，或回到原文做填空。无需注册即可开始。</p>
+          <div class="homeSecondaryActions" aria-label="其他学习方式">
+            <button id="startFromImport" class="homeTextButton" type="button" data-learning-view="import">导入文章</button>
+            <button class="homeTextButton" type="button" data-learning-view="practice">开始练习</button>
+          </div>
 
           <section id="homeFeatured" class="learningCard featuredHomeEntry" aria-labelledby="featuredHomeTitle">
             <div class="learningSectionHeading">
@@ -443,7 +445,7 @@
             <div class="homeMetaActions" aria-label="帮助与版本">
               <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
               <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
-              <span class="versionBadge">V0.9.5</span>
+              <span class="versionBadge">V0.9.6</span>
             </div>
           </div>
         </section>
@@ -475,8 +477,8 @@
             <ul class="featuredRecommendationList" data-recommendation="list"></ul>
             <template data-recommendation="template">
               <li class="featuredRecommendation">
-                <h4 data-recommendation-card="chinese"></h4>
-                <p lang="en" data-recommendation-card="english"></p>
+                <h4 lang="en" data-recommendation-card="english"></h4>
+                <p data-recommendation-card="chinese"></p>
                 <p class="featuredRecommendationMeta" data-recommendation-card="meta"></p>
                 <ul class="featuredRecommendationReasons" data-recommendation-card="reasons"></ul>
                 <button class="secondary" type="button" data-recommendation-card="read">开始阅读</button>
@@ -506,9 +508,9 @@
           <div class="featuredArticles" data-featured="list"></div>
           <template data-featured="template">
             <article class="learningCard featuredArticle">
-              <p class="featuredArticleMeta" data-card="meta"></p>
               <h3 class="learningTitle" lang="en" data-card="english"></h3>
               <p class="featuredArticleTitleZh" data-card="chinese"></p>
+              <p class="featuredArticleMeta" data-card="meta"></p>
               <p class="featuredArticleSummary" data-card="summary"></p>
               <p class="featuredArticleAttribution" data-card="attribution"></p>
               <details class="featuredArticleSources">
@@ -531,6 +533,11 @@
             <p>回顾查过的词、收藏和练习。练习记录保存在本浏览器。</p>
           </header>
           <p data-memory="notice" class="memoryNotice" role="status"></p>
+          <section class="learningCard memoryWelcome" data-memory="welcome" hidden>
+            <h3>让每次练习留下记录</h3>
+            <p>先试着回忆一句英文，之后可以在这里回顾练习。</p>
+            <button type="button" class="homeTextButton" data-learning-view="practice">试一次原句练习</button>
+          </section>
           <dl class="learningCard memoryOverview" data-memory="overview" aria-label="本机学习概览" hidden>
             <div><dt>查词次数</dt><dd data-memory="queryCount"></dd></div>
             <div><dt>收藏表达</dt><dd data-memory="favoriteCount"></dd></div>
@@ -727,7 +734,7 @@
     </div>
 
     <div id="backupReminder" class="backupReminder">
-      <span>💾 旧版学习备份（legacy）已经有一段时间没有导出。</span>
+      <span>💾 旧版学习备份已经有一段时间没有导出。</span>
       <button class="secondary compactButton" onclick="openSettings('compatibility')">查看旧版备份</button>
       <button class="secondary compactButton" onclick="dismissBackupReminder()">今天不提醒</button>
     </div>
@@ -869,11 +876,21 @@
     <button id="progressSyncLocalOnly" class="secondary" type="button">继续在本机阅读</button>
   </div>
   <main id="readerLayout">
-    <article id="article" aria-labelledby="readerArticleTitle"></article>
+    <div class="readerReadingColumn">
+      <header class="readerIntroduction">
+        <h1 id="readerHeading" lang="en" hidden></h1>
+        <p id="readerSubtitle" hidden></p>
+        <p id="readerArticleMeta" hidden></p>
+        <p class="readerTapHint"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-search"/></svg>点一下英文单词，即可查词</p>
+      </header>
+      <article id="article" aria-labelledby="readerArticleTitle"></article>
+    </div>
 
     <aside aria-label="单词释义">
       <div id="emptySide">
-        点击原文中的任意英文单词，释义会显示在这里。
+        <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-search"/></svg>
+        <h2>随读随查</h2>
+        <p>点一下英文单词，在这里看释义、听发音，或收藏想记住的词。</p>
       </div>
 
       <div id="wordCard" role="region" aria-label="单词释义" aria-busy="false">
@@ -995,6 +1012,8 @@
         <button class="secondary myArticlesFilterButton" type="button"
                 data-filter="not-started" aria-pressed="false"
                 onclick="setMyArticlesFilter('not-started')">未开始</button>
+        <button type="button" class="secondary myArticlesFilterButton" data-filter="opened" aria-pressed="false"
+                onclick="setMyArticlesFilter('opened')">已打开</button>
         <button class="secondary myArticlesFilterButton" type="button"
                 data-filter="reading" aria-pressed="false"
                 onclick="setMyArticlesFilter('reading')">阅读中</button>
@@ -1409,7 +1428,7 @@
 
             <div class="dictStatusGrid">
               <div id="dictImportStatus">完整 ECDICT：未检查（可选）</div>
-              <div id="lemmaImportStatus">Legacy Lemma：未检查（可选）</div>
+              <div id="lemmaImportStatus">旧版词形库：未检查（可选）</div>
             </div>
 
             <div id="dictProgressWrap" class="dictProgressWrap" role="progressbar"
@@ -1437,7 +1456,7 @@
                   </div>
 
                   <div class="settingItem">
-                    <div class="settingLabel">Legacy Lemma 数据</div>
+                    <div class="settingLabel">旧版词形库 数据</div>
                     <div id="settingsLemmaStatus" class="settingValue">检查中…</div>
                     <div id="settingsLemmaSize" class="settingSubValue">大小：待统计</div>
                   </div>
@@ -1504,7 +1523,7 @@
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
-            <strong class="settingValue">V0.9.5</strong>
+            <strong class="settingValue">V0.9.6</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
             <span class="settingSubValue settingsDictionaryAttribution">
               词典数据使用第三方 ECDICT 数据集；相关词典数据权利归原项目及各自数据来源所有。
@@ -1602,14 +1621,14 @@
       <div class="modalHeader">
         <div>
           <div id="helpModalTitle" class="modalTitle">❓ 一分钟上手</div>
-          <div class="modalSub">LingoFlow V0.9.5</div>
+          <div class="modalSub">LingoFlow V0.9.6</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
                 onclick="closeModal('helpModal')">×</button>
       </div>
 
       <div class="helpSteps">
-        <div class="helpStep"><b>1. 开始阅读</b><span>无需登录，从首页或「精选阅读」挑一篇文章。「为你推荐」根据本机的查词、收藏、练习记录和可选的学习偏好推荐文章。兴趣主题和偏好难度可以随时调整。若暂时无法获取最新目录，仍可阅读已缓存或内置的精选文章。也可以在「导入文章」中粘贴英文或导入 TXT。开始阅读后，文章会保存在「我的文章」。</span></div>
+        <div class="helpStep"><b>1. 读一篇英文短文</b><span>无需登录，从首页推荐的短文开始，或在「精选阅读」选一篇感兴趣的文章。「为你推荐」根据本机的查词、收藏、练习记录和可选的学习偏好推荐文章。兴趣主题和偏好难度可以随时调整。若暂时无法获取最新目录，仍可阅读已缓存或内置的精选文章。也可以在「导入文章」中粘贴英文或导入 TXT。开始阅读后，文章会保存在「我的文章」。</span></div>
         <div class="helpStep"><b>2. 练习英文原句</b><span>在精选文章里点「句子练习」，或从「学习练习」打开内置例句。先读原句，再根据中文提示默写，最后核对答案。阅读和练习均可直接以访客身份使用。</span></div>
         <div class="helpStep"><b>3. 我的文章与继续阅读</b><span>阅读进度会自动保存。首页的「继续阅读」可回到未读完的文章，「最近阅读」可重新打开近期读过的文章。</span></div>
         <div class="helpStep"><b>4. 管理文章</b><span>可查看阅读状态、按状态筛选、搜索标题或来源文件名，并从“最近删除”恢复文章。</span></div>
@@ -1644,6 +1663,15 @@
                 onclick="closeModal('changelogModal')">×</button>
       </div>
 
+      <div class="changeVersion">
+        <div class="changeVersionTitle">V0.9.6</div>
+        <div class="changeDate">更舒适的英文阅读</div>
+        <ul>
+          <li>首页从一篇适合入门的短文开始，回来时优先显示继续阅读。</li>
+          <li>精选正文增加双语标题、难度和读时，查词面板更易扫读。</li>
+          <li>文章列表区分「已打开」和已有阅读进度的文章。</li>
+        </ul>
+      </div>
       <div class="changeVersion">
         <div class="changeVersionTitle">V0.9.5</div>
         <div class="changeDate">个性化阅读推荐</div>
@@ -1904,7 +1932,7 @@
 <script src="js/supabase-sync-service.js"></script>
 <script src="js/sync-favorite-app-coordinator.js"></script>
 <script src="js/account-switch-service.js"></script>
-<script src="js/sync-favorite-auth-ui.js?v=learning-space-v2"></script>
+<script src="js/sync-favorite-auth-ui.js?v=reading-experience-v1"></script>
 <script src="js/query-history-projector.js"></script>
 <script src="js/query-history-migration-coordinator.js"></script>
 <script src="js/favorite-backup-export.js"></script>
@@ -1920,9 +1948,9 @@
 <script src="js/cloud-lemma-resolver.js"></script>
 <script src="js/legacy-ecdict-provider.js"></script>
 <script src="js/core-lemma-pack.js"></script>
-<script src="js/announcements.js"></script>
+<script src="js/announcements.js?v=public-copy-v1"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=recommendations-v1"></script>
+<script src="js/main.js?v=reading-experience-v1"></script>
 
 </body>
 </html>

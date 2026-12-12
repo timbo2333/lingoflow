@@ -1,65 +1,113 @@
-import { FEATURED_LEVELS, filterFeaturedArticles } from "./featured-content.mjs";
+import { FEATURED_LEVELS, filterFeaturedArticles, loadFeaturedCatalog } from "./featured-content.mjs";
 import { loadPublicLearningContent } from "./public-content-store.mjs?v=public-retry-v1";
 import { createFeaturedRecommendations } from "./featured-recommendations.mjs";
 
-export async function renderHomeFeatured(root, openArticle) {
+const openedCatalogs = new Map();
+const starterId = "lf-b001-five-more-minutes";
+const bundledCatalog = options => loadFeaturedCatalog(options).then(articles => {
+  rememberArticles(articles);
+  return articles;
+});
+
+function rememberArticles(articles) {
+  for (const article of articles) {
+    const versions = openedCatalogs.get(article.id) ?? new Map();
+    versions.set(article.contentVersion, article);
+    openedCatalogs.set(article.id, versions);
+  }
+}
+
+export async function featuredReaderPresentation(saved) {
+  if (saved.sourceType !== "library" || !saved.sourceId?.startsWith("featured:")) return null;
+  const id = saved.sourceId.slice("featured:".length);
+  const find = () => [...(openedCatalogs.get(id)?.values() ?? [])]
+    .sort((a, b) => b.contentVersion - a.contentVersion).find(item => item.content === saved.content);
+  const existing = find();
+  if (existing) return existing;
+  const config = globalThis.LingoFlowSupabaseConfig;
+  const controller = new AbortController();
+  const local = bundledCatalog({ signal: controller.signal });
+  let timer;
+  try {
+    const cached = config?.publicContentEnabled ? Promise.all([
+      import("./public-content-cache.mjs"), import("./public-content-remote.mjs?v=1")
+    ]).then(async ([{ createPublicContentCache }, { publicReleaseUrl }]) => {
+      const release = await createPublicContentCache(publicReleaseUrl(config.projectUrl)).read();
+      rememberArticles(release?.payload.articles.map(bundle => bundle.article) ?? []);
+    }) : null;
+    // Optional labels must never hold up reopening one's local copy.
+    await Promise.race([Promise.allSettled([local, cached]), new Promise(resolve => { timer = setTimeout(resolve, 400); })]);
+    return find() ?? null;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
+function publicAttribution(attribution) {
+  return attribution === "LingoFlow Content Lab · 原创候选稿（AI 辅助创作）"
+    ? "LingoFlow Content Lab · 原创（AI 辅助创作）"
+    : attribution;
+}
+
+export function renderHomeFeatured(root, openArticle) {
   const list = root.querySelector("#homeFeaturedList");
   const status = root.querySelector("#homeFeaturedStatus");
-  let articles;
-  try {
-    articles = (await loadPublicLearningContent()).articles.filter(article => article.content);
-  } catch {
-    return;
-  }
-  if (!articles.length) return;
-  const template = root.querySelector("#homeFeaturedItem");
-  let opening = false;
-  const starter = [...articles].sort((a, b) => FEATURED_LEVELS.indexOf(a.level) - FEATURED_LEVELS.indexOf(b.level) ||
-    a.minutes - b.minutes)[0];
-  list.replaceChildren(...articles.slice(0, 3).map(article => {
-    const row = template.content.firstElementChild.cloneNode(true);
-    const button = row.querySelector("button");
-    button.setAttribute("aria-label", `阅读精选文章：${article.titleZh}`);
-    row.querySelector(".featuredHomeEnglish").textContent = article.titleEn;
-    row.querySelector(".featuredHomeChinese").textContent = article.titleZh;
-    row.querySelector(".featuredHomeMeta").textContent = `${article.level} · 约 ${article.minutes} 分钟`;
-    button.addEventListener("click", async () => {
-      if (opening) return;
-      opening = button.disabled = true;
-      status.textContent = "";
-      try {
-        await openArticle(article);
-      } catch (error) {
-        status.textContent = error.message || "暂时无法打开文章。";
-      } finally {
-        opening = button.disabled = false;
-      }
-    });
-    return row;
-  }));
-  list.hidden = false;
   const start = root.querySelector("#startFromFeatured");
+  const template = root.querySelector("#homeFeaturedItem");
   const headline = root.querySelector("#homeStarterEnglish");
   const meta = root.querySelector("#homeStarterMeta");
   const notice = root.querySelector("#homeStarterNotice");
-  root.querySelector("#learningStartTitle").textContent = starter.titleZh;
-  root.querySelector("#learningStartDescription").textContent = starter.summary;
-  headline.textContent = starter.titleEn;
-  meta.textContent = `${starter.level} · 约 ${starter.minutes} 分钟`;
-  headline.hidden = meta.hidden = start.hidden = false;
-  root.querySelector("#homeExample").classList.add("homeTextButton");
-  start.addEventListener("click", async () => {
-    if (opening) return;
-    opening = start.disabled = true;
-    notice.textContent = "";
+  let opening = false;
+  async function open(button, label, article) {
+    if (!article || opening) return;
+    opening = button.disabled = true;
+    label.textContent = "";
     try {
-      await openArticle(starter);
+      await openArticle(article);
     } catch (error) {
-      notice.textContent = error.message || "暂时无法打开文章。";
+      label.textContent = error.message || "暂时无法打开文章。";
     } finally {
-      opening = start.disabled = false;
+      opening = button.disabled = false;
     }
+  }
+  const starter = bundledCatalog().then(articles => {
+    const usable = articles.filter(article => article.content);
+    const selected = usable.find(article => article.id === starterId) ?? usable.sort((a, b) =>
+      FEATURED_LEVELS.indexOf(a.level) - FEATURED_LEVELS.indexOf(b.level) || a.minutes - b.minutes)[0];
+    if (!selected) throw Error("Bundled article unavailable");
+    root.querySelector("#learningStartTitle").textContent = selected.titleZh;
+    root.querySelector("#learningStartDescription").textContent = selected.summary;
+    headline.textContent = selected.titleEn;
+    meta.textContent = `${selected.level} · ${selected.topic} · 约 ${selected.minutes} 分钟`;
+    const preview = selected.content.trimStart().slice(0, 150);
+    const lastSentence = preview.lastIndexOf(". ");
+    const excerpt = lastSentence > 65 ? preview.slice(0, lastSentence + 1) : preview.trimEnd() + "…";
+    root.querySelector("#homeStarterExcerpt").textContent = excerpt;
+    return selected;
+  }).catch(() => {
+    start.hidden = true;
+    root.querySelector("#homeStarterExcerpt").hidden = true;
+    root.querySelector("#homeExample").hidden = false;
+    notice.textContent = "入门短文暂不可用，也可以使用示例文本。";
+    return null;
   });
+  start.addEventListener("click", async () => open(start, notice, await starter));
+  void loadPublicLearningContent().then(({ articles }) => {
+    rememberArticles(articles);
+    const readable = articles.filter(article => article.content && article.id !== starterId);
+    list.replaceChildren(...readable.slice(0, 3).map(article => {
+      const row = template.content.firstElementChild.cloneNode(true);
+      const button = row.querySelector("button");
+      button.setAttribute("aria-label", `阅读精选文章：${article.titleZh}`);
+      row.querySelector(".featuredHomeEnglish").textContent = article.titleEn;
+      row.querySelector(".featuredHomeChinese").textContent = article.titleZh;
+      row.querySelector(".featuredHomeMeta").textContent = `${article.level} · ${article.topic} · 约 ${article.minutes} 分钟`;
+      button.addEventListener("click", () => void open(button, status, article));
+      return row;
+    }));
+    list.hidden = !readable.length;
+  }).catch(() => {});
 }
 
 export function createFeaturedPage(root, { openArticle, openPractice, getAccount, getOwner, readScope, readProfile }) {
@@ -110,7 +158,7 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       set("chinese", article.titleZh);
       set("summary", article.summary);
       set("meta", `${article.topic} · ${article.level} · 约 ${article.minutes} 分钟`);
-      set("attribution", article.source.attribution);
+      set("attribution", publicAttribution(article.source.attribution));
       set("rights", article.source.rights);
       set("sourceNote", article.source.note);
       card.querySelector('[data-card="sourceNote"]').hidden = !article.source.note;
@@ -154,6 +202,7 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       const content = await loadPublicLearningContent({ signal, refreshRemote });
       if (signal.aborted) return;
       const { articles: catalog, sentences, exerciseLoadFailed, publicFallback } = content;
+      rememberArticles(catalog);
       exercisesByArticle = new Map();
       for (const sentence of sentences) {
         if (!sentence.articleId) continue;
