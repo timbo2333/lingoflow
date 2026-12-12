@@ -382,14 +382,14 @@ test("Direct Search 与正文查词不会污染 Reader 标题，新正文会更�
   await expect(page.locator("#readerArticleTitle")).toHaveText(secondTitle);
 });
 
-test("宽屏 Word Card 避开 Header，打开关闭时正文阅读轴保持稳定", async ({ page }) => {
+test("宽屏正文和释义栏整体居中，面板避开顶栏且不移动正文", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await startReading(page, "Stable reading axis with a visible dictionary note");
   await installReaderLookupStub(page);
 
   const before = await page.locator("#article").evaluate(element => {
     const rect = element.getBoundingClientRect();
-    return { left: rect.left, center: rect.left + rect.width / 2 };
+    return { left: rect.left, center: rect.left + rect.width / 2, scrollY };
   });
   await page.locator("#article .word").first().click();
   await expect(page.locator("#wordCard")).toHaveClass(/show/);
@@ -399,27 +399,32 @@ test("宽屏 Word Card 避开 Header，打开关闭时正文阅读轴保持稳�
     const card = document.getElementById("wordCard").getBoundingClientRect();
     const headword = document.getElementById("currentWord").getBoundingClientRect();
     const article = document.getElementById("article").getBoundingClientRect();
+    const rail = document.querySelector("#readerLayout > aside").getBoundingClientRect();
     return {
       headerBottom: header.bottom,
       cardTop: card.top,
       headwordTop: headword.top,
       articleLeft: article.left,
-      articleCenter: article.left + article.width / 2
+      articleCenter: article.left + article.width / 2,
+      groupCenter: (article.left + rail.right) / 2,
+      scrollY
     };
   });
   expect(visibleHeader.cardTop).toBeGreaterThanOrEqual(visibleHeader.headerBottom + 8);
   expect(visibleHeader.headwordTop).toBeGreaterThanOrEqual(visibleHeader.cardTop);
   expect(Math.abs(visibleHeader.articleLeft - before.left)).toBeLessThan(1);
   expect(Math.abs(visibleHeader.articleCenter - before.center)).toBeLessThan(1);
-  expect(Math.abs(visibleHeader.articleCenter - 720)).toBeLessThan(2);
+  expect(Math.abs(visibleHeader.groupCenter - 720)).toBeLessThan(2);
+  expect(visibleHeader.scrollY).toBe(before.scrollY);
 
   await page.locator("#closeCard").click();
   const afterClose = await page.locator("#article").evaluate(element => {
     const rect = element.getBoundingClientRect();
-    return { left: rect.left, center: rect.left + rect.width / 2 };
+    return { left: rect.left, center: rect.left + rect.width / 2, scrollY };
   });
   expect(Math.abs(afterClose.left - before.left)).toBeLessThan(1);
   expect(Math.abs(afterClose.center - before.center)).toBeLessThan(1);
+  expect(afterClose.scrollY).toBe(before.scrollY);
 
   await page.waitForTimeout(380);
   await page.evaluate(() => window.scrollTo(0, 620));

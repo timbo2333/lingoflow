@@ -24,17 +24,73 @@ test("the starter title, action and geometry are stable while the public catalog
   });
   await page.goto("/");
   const starter = page.locator("#learningStartCard");
+  const picks = page.locator("#homeFeaturedList");
   await expect(starter.locator("h3")).toHaveText("Just Five More Minutes");
   await expect(starter.getByRole("button", { name: "开始阅读" })).toBeVisible();
+  await expect(picks.locator("li:visible")).toHaveCount(2);
+  await expect(picks).not.toContainText("Just Five More Minutes");
+  const picksBefore = { text: await picks.textContent(), bounds: await picks.boundingBox() };
   const before = await starter.boundingBox();
   release();
   await responseArrived;
-  await expect.poll(() => page.locator("#homeFeaturedList li").count()).toBeGreaterThan(0);
+  await page.evaluate(async () => (await import("/js/public-content-store.mjs?v=public-retry-v1")).loadPublicLearningContent());
   await expect(starter.locator("h3")).toHaveText("Just Five More Minutes");
   const after = await starter.boundingBox();
   expect(after).toEqual(before);
+  expect({ text: await picks.textContent(), bounds: await picks.boundingBox() }).toEqual(picksBefore);
+  await page.keyboard.press("Control+k");
+  await expect(page.locator("#directSearchInput")).toBeFocused();
   await starter.getByRole("button", { name: "开始阅读" }).click();
   await expect(page.locator("#readerHeading")).toHaveText("Just Five More Minutes");
+});
+
+test("mobile article picks are compact and dictionary actions stay reachable above scrolling definitions", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("/");
+  const firstTitle = page.locator(".homeFirstTitle");
+  await expect(firstTitle.locator("span").first()).toBeVisible();
+  expect(await firstTitle.locator("span").evaluateAll(lines => lines.every(line => {
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    return range.getClientRects().length === 1;
+  }))).toBe(true);
+  await expect(page.locator("#homeFeaturedList li:visible")).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("body")).toHaveClass(/darkMode/);
+  await expect(page.locator(".learningLookupCard")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.evaluate(() => {
+    LingoFlowDictionaryLookupService.setProviders([{
+      name: "isolated-long-definition",
+      lookup: async ({ word }) => ({
+        status: "found", headword: word, phonetic: "/te.st/", pos: "n.",
+        translation: Array.from({ length: 25 }, (_, index) => `第 ${index + 1} 条示例释义`).join("\n")
+      })
+    }]);
+  });
+  await page.locator("#startFromFeatured").click();
+  await expect(page.locator("#readerHeading")).toHaveText("Just Five More Minutes");
+  await page.locator("#article .word").first().click();
+  const panel = page.locator("#wordCard");
+  const details = panel.locator(".wordCardDetails");
+  const favorite = panel.locator("#favoriteCurrentButton");
+  await expect(panel).toHaveAttribute("data-lookup-status", "found");
+  await expect(favorite).toBeInViewport({ ratio: 1 });
+  await expect(panel.locator("#wordCardPronunciation")).toBeInViewport({ ratio: 1 });
+  await expect(panel.locator("#closeCard")).toBeInViewport({ ratio: 1 });
+  expect((await panel.boundingBox()).height).toBeLessThanOrEqual(680 * .4 + 1);
+  const readingY = await page.evaluate(() => window.scrollY);
+  await details.hover();
+  await page.mouse.wheel(0, 800);
+  await expect.poll(() => details.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(readingY);
+  await favorite.click();
+  await expect(favorite).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#article .word").nth(1).click();
+  await expect(panel).toHaveAttribute("data-lookup-status", "found");
+  expect(await details.evaluate(element => element.scrollTop)).toBe(0);
+  await panel.locator("#closeCard").click();
+  await expect(panel).toBeHidden();
 });
 
 test("featured headings are presentation only, and opening an article records no reading progress", async ({ page }) => {

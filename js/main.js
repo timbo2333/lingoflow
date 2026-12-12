@@ -6781,6 +6781,8 @@ async function showWordCard(word, contextSentence = "", sourceType = "article") 
 
   emptySide.style.display = "none";
   card.classList.add("show");
+  card.scrollTop = 0;
+  card.querySelector(".wordCardDetails").scrollTop = 0;
   document.body.classList.add("readerWordCardOpen");
   resetReaderHeaderScrollIntent();
 
@@ -7114,8 +7116,6 @@ async function refreshHomeReview() {
   function renderState(hasRecords) {
     const returning = hasReading || hasRecords;
     home.dataset.learningState = returning ? "returning" : "first";
-    document.getElementById("homeLearningTitle").textContent = returning
-      ? "继续你的英文阅读" : "读你喜欢的英文，学你真正用得上的英语。";
     intro.textContent = returning ? "接着读手边的文章，也可以读一篇与你查过的词相关的短文。"
       : "点词看释义，收藏喜欢的表达，随时回来复习。无需注册。";
   }
@@ -7721,7 +7721,7 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=reading-experience-v1").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=reading-experience-v2").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       getOwner: getLearningOwner,
@@ -8564,7 +8564,7 @@ async function openSavedArticle(articleId, options = {}) {
     if (!openCurrent()) return false;
     const presentation = options.featured?.content === article.content ? options.featured :
       article.sourceType === "library" && article.sourceId?.startsWith("featured:")
-        ? import("./featured-page.mjs?v=reading-experience-v1")
+        ? import("./featured-page.mjs?v=reading-experience-v2")
           .then(page => page.featuredReaderPresentation(article)).catch(() => null)
         : null;
     const restore = new AbortController();
@@ -9022,7 +9022,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=reading-experience-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=reading-experience-v2").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();

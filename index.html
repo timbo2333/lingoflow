@@ -16,12 +16,12 @@
 
 
  <link rel="stylesheet" href="css/style.css?v=reader-typography-v1">
- <link rel="stylesheet" href="css/learning-space.css?v=review-v1">
+ <link rel="stylesheet" href="css/learning-space.css?v=home-preview-v1">
  <link rel="stylesheet" href="css/learning-collections.css?v=1">
  <link rel="stylesheet" href="css/learning-reader-settings.css?v=1">
  <link rel="stylesheet" href="css/lingotype.css?v=3">
  <link rel="stylesheet" href="css/featured.css?v=4">
- <link rel="stylesheet" href="css/reading-experience.css?v=1">
+ <link rel="stylesheet" href="css/reading-experience.css?v=2">
 
 
 </head>
@@ -322,7 +322,7 @@
       <main class="learningMain">
         <section id="learningHome" aria-label="首页" tabindex="-1" data-learning-state="first">
           <header class="learningIntro">
-            <h2 id="homeLearningTitle">读你喜欢的英文，学你真正用得上的英语。</h2>
+            <h2 id="homeLearningTitle"><span class="homeFirstTitle"><span>读你喜欢的英文，</span><span>学你真正用得上的英语。</span></span><span class="homeReturnTitle">继续你的英文阅读</span></h2>
             <p id="homeLearningIntro">点词看释义，收藏喜欢的表达，随时回来复习。无需注册。</p>
           </header>
 
@@ -908,31 +908,31 @@
             </div>
           </div>
 
-          <button id="closeCard" type="button" onclick="closeWordCard()"
-                  title="关闭释义" aria-label="关闭单词释义"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
+          <div class="wordCardActions">
+            <button id="favoriteCurrentButton" class="cardButton dictionaryFavoriteButton"
+                    type="button" onclick="toggleCurrentFavorite()"
+                    aria-pressed="false" aria-label="收藏当前单词"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>收藏</button>
+            <button id="closeCard" type="button" onclick="closeWordCard()"
+                    title="关闭释义" aria-label="关闭单词释义"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
+          </div>
         </div>
 
-        <div id="meaning" class="dictionaryDefinition" aria-live="polite"></div>
+        <div class="wordCardDetails" role="region" aria-label="词义及相关用法" tabindex="0">
+          <div id="meaning" class="dictionaryDefinition" aria-live="polite"></div>
 
-        <div id="morphologyBox" class="morphologyBox">
-          <div class="morphologyTitle">词形关系</div>
-          <div id="morphologyRelation" class="morphologyRelation"></div>
-          <div id="surfaceMeaning" class="surfaceMeaning"></div>
-          <div id="exchangeList" class="exchangeList"></div>
+          <div id="morphologyBox" class="morphologyBox">
+            <div class="morphologyTitle">词形关系</div>
+            <div id="morphologyRelation" class="morphologyRelation"></div>
+            <div id="surfaceMeaning" class="surfaceMeaning"></div>
+            <div id="exchangeList" class="exchangeList"></div>
+          </div>
+
+          <div id="ieltsBox">
+            <div id="ieltsTitle">IELTS 雅思提示</div>
+            <div id="ieltsText"></div>
+          </div>
+          <div id="dictionaryStatus"></div>
         </div>
-
-        <div id="ieltsBox">
-          <div id="ieltsTitle">IELTS 雅思提示</div>
-          <div id="ieltsText"></div>
-        </div>
-
-        <div class="cardButtons dictionaryActions">
-          <button id="favoriteCurrentButton" class="cardButton dictionaryFavoriteButton"
-                  type="button" onclick="toggleCurrentFavorite()"
-                  aria-pressed="false" aria-label="收藏当前单词"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>收藏</button>
-        </div>
-
-        <div id="dictionaryStatus"></div>
       </div>
     </aside>
   </main>
@@ -1950,7 +1950,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js?v=public-copy-v1"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=reading-experience-v1"></script>
+<script src="js/main.js?v=reading-experience-v2"></script>
 
 </body>
 </html>

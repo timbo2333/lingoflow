@@ -71,7 +71,8 @@ export function renderHomeFeatured(root, openArticle) {
       opening = button.disabled = false;
     }
   }
-  const starter = bundledCatalog().then(articles => {
+  const bundled = bundledCatalog();
+  const starter = bundled.then(articles => {
     const usable = articles.filter(article => article.content);
     const selected = usable.find(article => article.id === starterId) ?? usable.sort((a, b) =>
       FEATURED_LEVELS.indexOf(a.level) - FEATURED_LEVELS.indexOf(b.level) || a.minutes - b.minutes)[0];
@@ -93,10 +94,14 @@ export function renderHomeFeatured(root, openArticle) {
     return null;
   });
   start.addEventListener("click", async () => open(start, notice, await starter));
-  void loadPublicLearningContent().then(({ articles }) => {
+  const publicCatalog = loadPublicLearningContent().then(({ articles }) => {
     rememberArticles(articles);
-    const readable = articles.filter(article => article.content && article.id !== starterId);
-    list.replaceChildren(...readable.slice(0, 3).map(article => {
+    return articles;
+  }).catch(() => []);
+  // Keep the home picks stable while the full public catalog loads in the background.
+  void Promise.all([bundled.catch(() => publicCatalog), starter]).then(([articles, selected]) => {
+    const readable = articles.filter(article => article.content && article.id !== (selected?.id ?? starterId));
+    list.replaceChildren(...readable.slice(0, 2).map(article => {
       const row = template.content.firstElementChild.cloneNode(true);
       const button = row.querySelector("button");
       button.setAttribute("aria-label", `阅读精选文章：${article.titleZh}`);
@@ -107,7 +112,7 @@ export function renderHomeFeatured(root, openArticle) {
       return row;
     }));
     list.hidden = !readable.length;
-  }).catch(() => {});
+  });
 }
 
 export function createFeaturedPage(root, { openArticle, openPractice, getAccount, getOwner, readScope, readProfile }) {
