@@ -179,6 +179,7 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
     scope = null;
     lists.forEach(list => list.replaceChildren());
     ui.overview.hidden = true;
+    ui.welcome.hidden = true;
     ui.history.open = false;
     ui.export.disabled = ui.import.disabled = true;
     ui.notice.textContent = "正在读取本机档案…";
@@ -205,6 +206,7 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
       ui.favoriteCount.textContent = data.favorites.length;
       ui.practiceCount.textContent = attempts.length;
       ui.overview.hidden = false;
+      ui.welcome.hidden = Boolean(rows.length || data.favorites.length || attempts.length);
       display(ui.retry, difficultAttempts(attempts), record => practiceRow(record, true),
         "用过提示或与原句有差异的句子，可以在这里再练。");
       display(ui.frequent, frequent, row => queryRow(row, true), "近 30 天的查询会出现在这里。");

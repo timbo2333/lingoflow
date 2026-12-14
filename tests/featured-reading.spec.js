@@ -37,8 +37,9 @@ test("home previews real readable articles and reuses the same Reader copy as th
   const list = home.locator("#homeFeaturedList");
   await expect(home.getByRole("button", { name: "开始阅读", exact: true })).toBeVisible();
   await expect(home.getByRole("button", { name: "导入文章" }).first()).toBeVisible();
-  await expect(list.locator("button")).toHaveCount(2);
-  await expect(list).toContainText(editorial.titleEn);
+  await expect(list.locator("button")).toHaveCount(1);
+  await expect(list).toContainText(readOnly.titleEn);
+  await expect(list).not.toContainText(editorial.titleEn);
   await expect(list).not.toContainText(practiceOnly.titleEn);
   expect(await articles(page)).toEqual([]);
   await expect(home.locator("#homeStarterEnglish")).toHaveText(editorial.titleEn);

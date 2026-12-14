@@ -1791,9 +1791,9 @@ function renderDictionaryIntegrity(integrity) {
   lemmaStatus.textContent = integrity.lemma.complete
     ? `✅ Lemma 已就绪：${integrity.lemma.actualCount.toLocaleString()} 条映射`
     : integrity.databasePresent === false
-      ? "Legacy Lemma：未安装（可选）"
+      ? "旧版词形库：未安装（可选）"
       : integrity.databasePresent === null
-        ? "Legacy Lemma：可在设置中检查（可选）"
+        ? "旧版词形库：可在设置中检查（可选）"
         : `Lemma 需要恢复（本地实际 ${integrity.lemma.actualCount.toLocaleString()} 条映射）`;
 }
 
@@ -2801,7 +2801,7 @@ function renderVocabBook() {
   if (!data.length) {
     box.innerHTML = allData.length
       ? '<div class="collectionEmpty"><strong>没有找到匹配的查询记录。</strong><span>换一个词试试。</span></div>'
-      : '<div class="collectionEmpty"><strong>还没有查询过单词。</strong><span>阅读时点一下单词，或在首页直接查词，记录会出现在这里。</span></div>';
+      : '<div class="collectionEmpty"><strong>还没有查询过单词。</strong><span>阅读时点过的词会在这里留下记录。</span><button class="secondary" type="button" onclick="openHomeLookup()">去查一个词</button></div>';
     return;
   }
 
@@ -3313,7 +3313,7 @@ function renderFavorites() {
   if (!items.length) {
     box.innerHTML = allItems.length
       ? '<div class="collectionEmpty"><strong>这个筛选下还没有收藏。</strong><span>试试“全部”，或换一个关键词。</span></div>'
-      : '<div class="collectionEmpty"><strong>还没有收藏的词。</strong><span>阅读时点一下「收藏」，值得复习的词会出现在这里。</span></div>';
+      : '<div class="collectionEmpty"><strong>还没有收藏的词。</strong><span>在阅读中遇到喜欢的词，可以从释义面板收藏。</span><button class="secondary" type="button" onclick="openLearningView(\'featured\')">找一篇文章</button></div>';
     return;
   }
 
@@ -3662,7 +3662,7 @@ const TRANSIENT_NAVIGATION_MODAL_IDS = Object.freeze([
   "changelogModal"
 ]);
 const MY_ARTICLES_FILTER_KEYS = new Set([
-  "all", "not-started", "reading", "near-complete", "completed"
+  "all", "not-started", "opened", "reading", "near-complete", "completed"
 ]);
 let currentArticleText = "";
 let activeArticleId = null;
@@ -4183,7 +4183,8 @@ function observeReaderDocumentTitle() {
   readerTitleVisibilityObserver = null;
 
   const toolbar = document.getElementById("readingToolbar");
-  const marker = document.getElementById("readerDocumentTitleMarker");
+  const heading = document.getElementById("readerHeading");
+  const marker = heading && !heading.hidden ? heading : document.getElementById("readerDocumentTitleMarker");
   toolbar?.classList.remove("readerTitleVisible");
   if (!toolbar || !marker || typeof IntersectionObserver !== "function") return;
 
@@ -6780,6 +6781,8 @@ async function showWordCard(word, contextSentence = "", sourceType = "article") 
 
   emptySide.style.display = "none";
   card.classList.add("show");
+  card.scrollTop = 0;
+  card.querySelector(".wordCardDetails").scrollTop = 0;
   document.body.classList.add("readerWordCardOpen");
   resetReaderHeaderScrollIntent();
 
@@ -6936,7 +6939,9 @@ function getArticleReadingStatus(article) {
   const percent = Math.round(progress * 100);
 
   if (progress === 0 && !article?.reading?.updatedAt) {
-    return { key: "not-started", label: "未开始", progress, percent };
+    return hasOpenedArticle(article)
+      ? { key: "opened", label: "已打开", progress, percent }
+      : { key: "not-started", label: "未开始", progress, percent };
   }
   if (progress >= ARTICLE_COMPLETED_PROGRESS) {
     return { key: "completed", label: "已读完", progress, percent };
@@ -6947,9 +6952,19 @@ function getArticleReadingStatus(article) {
   return { key: "reading", label: "阅读中", progress, percent };
 }
 
+function hasOpenedArticle(article) {
+  return Boolean(article?.lastReadAt && article?.createdAt && article.lastReadAt > article.createdAt);
+}
+
+function articleOpenedAt(article) {
+  const now = Date.now();
+  // Creation initializes lastReadAt. Preserve evidence of an open in the same millisecond.
+  return new Date(now === Date.parse(article.createdAt) ? now + 1 : now).toISOString();
+}
+
 function getArticleReadingLabel(article) {
   const status = getArticleReadingStatus(article);
-  return status.key === "not-started"
+  return status.key === "not-started" || status.key === "opened"
     ? status.label
     : `${status.label} · ${status.percent}%`;
 }
@@ -6957,6 +6972,7 @@ function getArticleReadingLabel(article) {
 function calculateArticleReadingSummary(articles) {
   const counts = {
     "not-started": 0,
+    opened: 0,
     reading: 0,
     "near-complete": 0,
     completed: 0
@@ -6985,6 +7001,7 @@ function updateMyArticlesSummary(articles, deletedView = false) {
   const summary = calculateArticleReadingSummary(articles);
   summaryElement.textContent =
     `共 ${summary.total} 篇 · 未开始 ${summary.counts["not-started"]} · ` +
+    (summary.counts.opened ? `已打开 ${summary.counts.opened} · ` : "") +
     `阅读中 ${summary.counts.reading} · 接近读完 ${summary.counts["near-complete"]} · ` +
     `已读完 ${summary.counts.completed}`;
   summaryElement.hidden = false;
@@ -7042,7 +7059,7 @@ function renderHomeRecentReading(articles) {
   const list = document.getElementById("homeRecentList");
   const template = document.getElementById("homeRecentRow");
   const recent = articles.filter(article => !article.deletedAt && (
-    article.reading?.updatedAt || article.lastReadAt > article.createdAt
+    article.reading?.updatedAt || hasOpenedArticle(article)
   )).slice(0, 4);
 
   list.replaceChildren(...recent.map(article => {
@@ -7099,8 +7116,8 @@ async function refreshHomeReview() {
   function renderState(hasRecords) {
     const returning = hasReading || hasRecords;
     home.dataset.learningState = returning ? "returning" : "first";
-    intro.textContent = returning ? "继续读喜欢的文章，也可以回顾曾经查过的表达。"
-      : "读你感兴趣的英文，随手查词，再把读过的表达变成自己的。";
+    intro.textContent = returning ? "接着读手边的文章，也可以读一篇与你查过的词相关的短文。"
+      : "点词看释义，收藏喜欢的表达，随时回来复习。无需注册。";
   }
   card.hidden = true;
   renderHomeRecentFavorites([]);
@@ -7159,7 +7176,8 @@ async function refreshHomeContinueReading(articles = null) {
       : await library.listArticles();
     if (renderVersion !== homeReadingRenderVersion) return false;
     renderHomeRecentReading(availableArticles);
-    const article = getContinueReadingArticle(availableArticles);
+    const article = getContinueReadingArticle(availableArticles) ??
+      availableArticles.find(item => !item.deletedAt && getArticleReadingStatus(item).key === "opened");
 
     if (!article) {
       container.hidden = true;
@@ -7179,9 +7197,10 @@ async function refreshHomeContinueReading(articles = null) {
     start.hidden = true;
     button.disabled = false;
     button.dataset.articleId = article.id;
-    button.setAttribute("aria-label", `继续阅读文章：${title}，已阅读 ${status.percent}%`);
+    button.setAttribute("aria-label", `继续阅读文章：${title}，${status.key === "opened" ? "已打开" : `已阅读 ${status.percent}%`}`);
     titleElement.textContent = title;
-    metaElement.textContent = `已阅读 ${status.percent}%`;
+    metaElement.textContent = status.key === "opened" ? "已打开" : `已阅读 ${status.percent}%`;
+    progress.hidden = status.key === "opened";
     progress.value = status.percent;
     excerptElement.textContent = getHomeArticleExcerpt(article.content, title);
     preview.hidden = !excerptElement.textContent;
@@ -7611,7 +7630,7 @@ function showLearningArchive(visible) {
     learningArchivePage?.unmount();
     return;
   }
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=recommendations-v1").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=reading-experience-v1").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
@@ -7692,7 +7711,7 @@ async function openFeaturedArticle(article, signal, view = "featured") {
   }
   if (!isCurrent()) return false;
   if (saved.deletedAt) throw new Error("这篇文章在「我的文章 → 最近删除」中。恢复后可以继续阅读。");
-  return openSavedArticle(saved.id, { draftConfirmed: true, isCurrent });
+  return openSavedArticle(saved.id, { draftConfirmed: true, isCurrent, featured: article });
 }
 
 function showFeaturedView(visible) {
@@ -7702,7 +7721,7 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=recommendations-v1").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=reading-experience-v2").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       getOwner: getLearningOwner,
@@ -7766,6 +7785,10 @@ async function openLearningView(view, { focus = true } = {}) {
     if (focusId) document.getElementById(focusId).focus();
   }
   return true;
+}
+
+async function openHomeLookup() {
+  if (await openLearningView("home", { focus: false })) document.getElementById("directSearchInput").focus();
 }
 
 function initializeLearningSpace() {
@@ -8289,7 +8312,7 @@ function createMyArticleListItem(article, options = {}) {
   sourceMeta.className = "myArticleSourceMeta";
   sourceMeta.textContent = getArticleSourceLabel(article);
   sourceMeta.title = sourceMeta.textContent;
-  if (!deletedView && readingStatus.key !== "not-started") {
+  if (!deletedView && readingStatus.key !== "not-started" && readingStatus.key !== "opened") {
     const meter = document.createElement("progress");
     meter.className = "myArticleProgress";
     meter.max = 100;
@@ -8539,6 +8562,11 @@ async function openSavedArticle(articleId, options = {}) {
     const article = await library.getArticle(articleId);
     if (!article || article.deletedAt) throw new Error("这篇文章已经不存在。");
     if (!openCurrent()) return false;
+    const presentation = options.featured?.content === article.content ? options.featured :
+      article.sourceType === "library" && article.sourceId?.startsWith("featured:")
+        ? import("./featured-page.mjs?v=reading-experience-v2")
+          .then(page => page.featuredReaderPresentation(article)).catch(() => null)
+        : null;
     const restore = new AbortController();
     pendingCloudResumeRestore = restore;
     try {
@@ -8553,8 +8581,9 @@ async function openSavedArticle(articleId, options = {}) {
     if (!openCurrent()) return false;
 
     const openedArticle = await library.updateArticleReading(article.id, {
-      lastReadAt: new Date().toISOString()
+      lastReadAt: articleOpenedAt(article)
     });
+    const featured = await presentation;
     if (!openCurrent()) return false;
 
     speechSynthesis.cancel();
@@ -8571,6 +8600,7 @@ async function openSavedArticle(articleId, options = {}) {
     hideMyArticlesModalUI();
     await renderArticleText(openedArticle.content, {
       articleTitle: openedArticle.title,
+      featured: featured?.content === openedArticle.content ? featured : null,
       restoreReading: openedArticle.reading
     });
     if (!options.fromHistory) pushReaderHistoryState(openedArticle.id);
@@ -8621,6 +8651,20 @@ function setReaderArticleTitleState(title) {
   const titleMarker = document.getElementById("readerDocumentTitleMarker");
   if (titleElement) titleElement.textContent = readerArticleTitleState;
   if (titleMarker) titleMarker.dataset.title = readerArticleTitleState;
+}
+
+function renderReaderIntroduction(text, featured) {
+  const heading = document.getElementById("readerHeading");
+  const subtitle = document.getElementById("readerSubtitle");
+  const meta = document.getElementById("readerArticleMeta");
+  heading.textContent = readerArticleTitleState;
+  heading.lang = featured ? "en" : "";
+  heading.hidden = text.trimStart().split(/\r?\n/, 1)[0]?.trim() === readerArticleTitleState;
+  subtitle.textContent = featured?.titleZh ?? "";
+  subtitle.hidden = !subtitle.textContent;
+  meta.textContent = featured ? `${featured.level} · ${featured.topic} · 约 ${featured.minutes} 分钟` : "";
+  meta.hidden = !meta.textContent;
+  document.getElementById("article").setAttribute("aria-labelledby", heading.hidden ? "readerArticleTitle" : heading.id);
 }
 
 function setReaderShellActive(active) {
@@ -8725,6 +8769,7 @@ async function renderArticleText(text, options = {}) {
     currentArticle?.title ||
     deriveArticleTitle(text, getArticleSource(currentArticle))
   );
+  renderReaderIntroduction(text, options.featured);
   articleMatches = [];
   articleMatchIndex = -1;
 
@@ -8844,6 +8889,11 @@ function generateArticle() {
         articleTitle: savedArticle.title,
         restoreReading: restoreExistingReading ? savedArticle.reading : null
       });
+      if (!hasOpenedArticle(savedArticle)) {
+        await window.LingoFlowArticleLibrary.updateArticleReading(savedArticle.id, {
+          lastReadAt: articleOpenedAt(savedArticle)
+        }).catch(() => {});
+      }
       pushReaderHistoryState(savedArticle.id);
       void requestPersistentStorageBestEffort();
       return savedArticle;
@@ -8972,7 +9022,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=recommendations-v1").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=reading-experience-v2").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();

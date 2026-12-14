@@ -1771,6 +1771,7 @@ test("阅读统计与列表状态一致且纯展示不会修改文章数据", as
     total: 4,
     counts: {
       "not-started": 1,
+      opened: 0,
       reading: 1,
       "near-complete": 1,
       completed: 1
@@ -1876,10 +1877,10 @@ test("一屏短文章不会仅因正文完整可见而自动成为已读完", as
 
   await openMyArticles(page);
   const item = getMyArticleItem(page, "Short article");
-  await expect(item).toHaveAttribute("data-reading-status", "not-started");
-  await expect(item.locator(".myArticleMeta")).toContainText("未开始");
+  await expect(item).toHaveAttribute("data-reading-status", "opened");
+  await expect(item.locator(".myArticleMeta")).toContainText("已打开");
   await expect(page.locator("#myArticlesSummary")).toHaveText(
-    "共 1 篇 · 未开始 1 · 阅读中 0 · 接近读完 0 · 已读完 0"
+    "共 1 篇 · 未开始 0 · 已打开 1 · 阅读中 0 · 接近读完 0 · 已读完 0"
   );
 });
 

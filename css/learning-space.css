@@ -417,9 +417,6 @@ body:not(.readerActive) .appFooter { margin-top: 24px; padding-top: 16px; }
 .learningStartCard .homeStarterMeta, #homeStarterNotice { font-size: .84rem; }
 #homeStarterNotice:empty { margin: 0; }
 .homeLearningFlow { margin: 14px 2px 17px; font-size: .88rem; color: var(--color-text-secondary); }
-#learningHome[data-learning-state="returning"] .homeLearningFlow,
-#learningHome[data-learning-state="first"] .featuredHomeList { display: none; }
-#learningHome[data-learning-state="first"] .featuredHomeEntry { padding-block: 10px; }
 .appFooter a { color: inherit; text-underline-offset: 2px; }
 .practiceControls.practiceModes { margin: 0 0 20px; }
 .practiceWorkspace [data-practice="setupDescription"] { margin-bottom: 14px; }

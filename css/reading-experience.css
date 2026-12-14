@@ -1,0 +1,213 @@
+:root {
+  --color-page: #f5f6f3;
+  --color-text: #202722;
+  --color-text-secondary: #58635b;
+  --color-surface-subtle: #f0f3ef;
+  --color-border: #d4ded5;
+  --color-accent: #34654f;
+  --reading-selected: #e5efe7;
+  --reading-on-accent: #fff;
+  --focus-ring: 0 0 0 3px #34654f48;
+}
+
+body.darkMode {
+  --color-page: #141915;
+  --color-surface: #1c231e;
+  --color-surface-subtle: #252f28;
+  --color-text: #eff4ef;
+  --color-text-secondary: #b3c2b7;
+  --color-border: #3b4a40;
+  --color-accent: #9ac6a9;
+  --reading-selected: #263d30;
+  --reading-on-accent: #15281f;
+  --focus-ring: 0 0 0 3px #9ac6a955;
+}
+
+.learningNav button[aria-current="page"] {
+  background: var(--reading-selected);
+  color: var(--color-accent);
+}
+.learningCardActions button:not(.secondary, .homeTextButton),
+.practiceWorkspace button[data-practice="check"],
+.practiceWorkspace button[data-practice="start"],
+#startReadingButton {
+  color: var(--reading-on-accent);
+  background: var(--color-accent);
+}
+.homeSecondaryActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  margin: 6px 0 10px;
+}
+.homeSecondaryActions button { min-height: 42px; }
+#learningHome .learningIntro { margin-bottom: 18px; }
+#learningHome .learningIntro h2 {
+  max-width: 30ch;
+  font-size: clamp(28px, 3.5vw, 48px);
+  font-weight: 680;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+#learningHome[data-learning-state="first"] .homeReturnTitle,
+#learningHome[data-learning-state="returning"] .homeFirstTitle { display: none; }
+#learningHome .learningIntro p { font-size: 15px; margin-top: 8px; }
+.learningStartCard, .learningContinueCard { border-color: var(--color-border); }
+.learningStartCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 62px);
+  padding: clamp(20px, 3vw, 33px);
+}
+#homeStarterExcerpt {
+  margin: 0;
+  padding: 6px 0 6px 21px;
+  border-inline-start: 2px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font: 1.2rem/1.65 Georgia, "Times New Roman", serif;
+}
+.learningStartCard h3, .learningContinueCard h3 {
+  color: var(--color-text);
+  font: 600 clamp(26px, 3vw, 38px)/1.12 Georgia, "Times New Roman", serif;
+  letter-spacing: -.025em;
+}
+.learningStartCard #learningStartTitle { margin-top: 6px; color: var(--color-text); }
+.learningStartCard #learningStartDescription { max-width: 50ch; line-height: 1.65; }
+.learningStartCard .learningEyebrow { color: var(--color-accent); }
+.learningStartCard .homeStarterMeta, #homeStarterNotice { font-size: 13px; }
+#homeStarterNotice:empty { display: none; }
+#learningHome .learningLookupCard {
+  padding-block: 10px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.learningLookupCard .learningSectionHeading h3 { color: var(--color-text-secondary); font-size: 14px; }
+.learningLookupCard .searchRow { margin-top: 6px; }
+#learningHome .learningLookupCard .directSearchButton,
+#learningHome #directSearchInput {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.featuredHomeEntry { margin-top: 8px; padding-block: 12px 15px; }
+.featuredHomeList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.featuredHomeArticle { gap: 3px; padding: 9px 12px; }
+.featuredHomeEnglish { font-family: Georgia, "Times New Roman", serif; font-size: 16px; }
+.learningFavorites .homeTextButton, .learningRecent .homeTextButton { color: var(--color-accent); }
+.learningProgress progress { accent-color: var(--color-accent); }
+.learningProgress progress::-webkit-progress-value { background: var(--color-accent); }
+.learningProgress progress::-moz-progress-bar { background: var(--color-accent); }
+.learningProgress progress[hidden] { display: none; }
+.featuredArticle .learningTitle, .featuredRecommendation h4 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 600;
+}
+.featuredRecommendation h4 { font-size: 17px; }
+.featuredArticle .featuredArticleTitleZh, .featuredRecommendation [data-recommendation-card="chinese"] {
+  color: var(--color-text);
+}
+
+.readerReadingColumn {
+  width: min(100%, 760px);
+  margin-inline: auto;
+  min-width: 0;
+}
+@media (min-width: 1360px) {
+  #readerLayout { grid-template-columns: minmax(0, 740px) minmax(0, 320px); }
+  .readerReadingColumn { grid-column: 1; }
+  #readerLayout > aside { grid-column: 2; }
+}
+.readerIntroduction {
+  padding: 24px var(--space-8) 15px;
+}
+.readerIntroduction:not(:has(#readerHeading:not([hidden]), #readerSubtitle:not([hidden]), #readerArticleMeta:not([hidden]))) {
+  display: none;
+}
+.readerIntroduction h1 {
+  margin: 0;
+  color: var(--color-text);
+  font: 600 clamp(30px, 3vw, 45px)/1.12 Georgia, "Times New Roman", serif;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.readerIntroduction p { margin: 7px 0 0; color: var(--color-text-secondary); }
+.readerIntroduction #readerSubtitle { color: var(--color-text); font-size: 16px; }
+.readerIntroduction #readerArticleMeta { font-size: 13px; }
+.readerIntroduction .readerTapHint {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.readerTapHint .learningIcon { width: 14px; height: 14px; }
+.readerReadingColumn #article {
+  border-radius: 13px;
+  box-shadow: none;
+}
+#readingProgress { background: var(--color-accent); }
+#article .word.active:not(.findCurrent), body.darkMode #article .word.active:not(.findCurrent) {
+  background: var(--reading-selected);
+  color: var(--color-text);
+  box-shadow: inset 0 -1px var(--color-accent);
+}
+#emptySide {
+  padding: 22px;
+  border-radius: 13px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+#emptySide h2 { margin: 7px 0 4px; font-size: 16px; color: var(--color-text); }
+#emptySide p { margin: 0; }
+#emptySide .learningIcon { color: var(--color-accent); }
+.wordCardActions {
+  display: flex;
+  align-items: start;
+  flex: none;
+  gap: 3px;
+}
+#wordCard .wordCardActions .dictionaryFavoriteButton {
+  padding-inline: 9px;
+  white-space: nowrap;
+}
+#wordCard .wordCardDetails:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+#wordCard .dictionaryFavoriteButton.favoriteCardActive,
+#wordCard .dictionaryPronunciationButton:hover {
+  background: var(--reading-selected);
+  color: var(--color-accent);
+}
+.memoryWelcome { margin-bottom: 14px; }
+.memoryWelcome h3 { margin: 0 0 6px; font-size: 17px; }
+.collectionEmpty button { align-self: center; margin-top: 4px; }
+
+@media (max-width: 820px) {
+  .learningStartCard { grid-template-columns: minmax(0, 1fr); }
+  #homeStarterExcerpt { display: none; }
+  .readerIntroduction { padding: 10px 18px 13px; }
+  .readerIntroduction .readerTapHint { display: flex; }
+  #wordCard { max-height: min(40dvh, 335px); overflow: hidden; }
+  #wordCard.show { display: flex; flex-direction: column; }
+  #wordCard .cardHeader {
+    flex: none;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  #wordCard .wordCardDetails {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+  }
+  #wordCard #meaning { margin-top: 8px; }
+}
+
+@media (max-width: 560px) {
+  #learningHome .learningIntro h2 { font-size: clamp(23px, 7.3vw, 28px); }
+  .homeFirstTitle > span { display: block; }
+  .featuredHomeList { grid-template-columns: minmax(0, 1fr); }
+}

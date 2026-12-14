@@ -3,6 +3,7 @@
 
   const SEEN_KEY = "lingoflow_announcements_seen_v1";
   const MAX_SEEN_IDS = 200;
+  const TEST_ANNOUNCEMENT_ID = "fb7bd1a5-1180-4d75-b74f-3ce49746b9c7";
   const REQUEST_TIMEOUT_MS = 5000;
   const REFRESH_INTERVAL_MS = 60000;
   let announcements = [];
@@ -39,7 +40,7 @@
     return rows.filter(row => {
       const published = Date.parse(row?.published_at);
       const expires = row?.expires_at == null ? Infinity : Date.parse(row.expires_at);
-      return typeof row?.id === "string" && row.id.length > 0 &&
+      return typeof row?.id === "string" && row.id.length > 0 && row.id !== TEST_ANNOUNCEMENT_ID &&
         typeof row.title === "string" && typeof row.content === "string" &&
         row.is_active === true && Number.isFinite(published) && published <= now &&
         expires > now;
