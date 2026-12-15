@@ -445,7 +445,7 @@
             <div class="homeMetaActions" aria-label="帮助与版本">
               <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
               <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
-              <span class="versionBadge">V0.9.6</span>
+              <span class="versionBadge">V0.9.7</span>
             </div>
           </div>
         </section>
@@ -1528,7 +1528,7 @@
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
-            <strong class="settingValue">V0.9.6</strong>
+            <strong class="settingValue">V0.9.7</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
             <span class="settingSubValue settingsDictionaryAttribution">
               词典数据使用第三方 ECDICT 数据集；相关词典数据权利归原项目及各自数据来源所有。
@@ -1626,7 +1626,7 @@
       <div class="modalHeader">
         <div>
           <div id="helpModalTitle" class="modalTitle">❓ 一分钟上手</div>
-          <div class="modalSub">LingoFlow V0.9.6</div>
+          <div class="modalSub">LingoFlow V0.9.7</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
                 onclick="closeModal('helpModal')">×</button>
@@ -1637,7 +1637,7 @@
         <div class="helpStep"><b>2. 练习英文原句</b><span>在精选文章里点「句子练习」，或从「学习练习」打开内置例句。先读原句，再根据中文提示默写，最后核对答案。阅读和练习均可直接以访客身份使用。</span></div>
         <div class="helpStep"><b>3. 我的文章与继续阅读</b><span>阅读进度会自动保存。首页的「继续阅读」可回到未读完的文章，「最近阅读」可重新打开近期读过的文章。</span></div>
         <div class="helpStep"><b>4. 管理文章</b><span>打开文章但还没有保存进度时，会显示「已打开」。可以按阅读状态筛选、搜索标题或来源文件名，并从「最近删除」恢复文章。</span></div>
-        <div class="helpStep"><b>5. 查词与收藏</b><span>在首页快速查词，也可在阅读时点词看释义。手机上的朗读和收藏在释义面板顶部，较长的释义可在面板内滚动。在「设置 → 高级设置」可安装完整离线词典，「数据与备份」可保存本机学习资料。</span></div>
+        <div class="helpStep"><b>5. 查词与收藏</b><span>阅读时点击单词或选中完整短语。有标注时，本文含义优先显示，点击来源可查看出处。单词的通用释义默认展开。收藏时保留首次原句，单词释义取自通用词典，缺少释义时可稍后补充。手机上的朗读和收藏在释义面板顶部，较长的释义可在面板内滚动。在「设置 → 高级设置」可安装完整离线词典，「数据与备份」可保存本机学习资料。</span></div>
         <div class="helpStep"><b>6. 回顾学习</b><span>打开「我的学习档案」，回顾查过的词和做过的原句练习，也可以从常查的词直接找相关原句。新增练习记录只保存在本机，可在档案中导出备份。</span></div>
         <div class="helpStep"><b>7. 可选云同步</b><span>登录后可在“设置 → 账户与同步”开启阅读进度云同步，在其他设备继续读。收藏首次关联账号前会先征求确认。</span></div>
       </div>
@@ -1668,6 +1668,15 @@
                 onclick="closeModal('changelogModal')">×</button>
       </div>
 
+      <div class="changeVersion">
+        <div class="changeVersionTitle">V0.9.7</div>
+        <div class="changeDate">语境词典与收藏</div>
+        <ul>
+          <li>在精选文章中点词或选中短语，有对应标注时优先显示它在这句话里的含义。通用词典释义默认展开。</li>
+          <li>收藏单词时保留通用释义、原句和出处。再次遇到不同用法时，已有收藏不会被改写。</li>
+          <li>通用词典暂时不可用时仍可收藏，释义留空，稍后可以手动补充。</li>
+        </ul>
+      </div>
       <div class="changeVersion">
         <div class="changeVersionTitle">V0.9.6</div>
         <div class="changeDate">更舒适的英文阅读</div>
