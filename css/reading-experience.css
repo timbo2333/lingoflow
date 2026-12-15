@@ -211,3 +211,18 @@ body.darkMode {
   .homeFirstTitle > span { display: block; }
   .featuredHomeList { grid-template-columns: minmax(0, 1fr); }
 }
+
+#readerGloss { margin: 14px 0; border-left: 3px solid var(--color-accent); padding-left: 12px; }
+#readerGloss strong, #phraseGloss strong { font-size: 16px; font-weight: 600; line-height: 1.65; }
+#readerGloss details, #otherMeanings summary, #phraseGloss details {
+  margin-top: 7px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;
+}
+#readerGloss details, #otherMeanings summary { color: var(--color-text-secondary); }
+#readerGloss summary, #otherMeanings summary, #phraseGloss summary { cursor: pointer; }
+#readerGloss details div, #phraseGloss details div { margin-top: 5px; }
+#phraseSelectionToolbar.withGloss {
+  width: min(330px, calc(100vw - 20px)); box-sizing: border-box;
+  flex-wrap: wrap; justify-content: space-between; color: white;
+}
+#phraseGloss { width: 100%; padding: 8px 10px; max-height: 25vh; overflow: auto; }
+#phraseGloss details { color: #d4ded5; }

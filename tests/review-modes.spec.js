@@ -143,6 +143,8 @@ test("touch cloze preserves the original inflection and audio only follows a del
 });
 
 test("phrase review works with both an explicit favorite and approved public assets", async ({ page }) => {
+  // Isolate both stages from independently published additions to the public catalog.
+  await page.route("**/rest/v1/lingoflow_public_content?**", route => route.abort());
   await boot(page);
   await localRecords(page);
   await nav(page, "学习练习");

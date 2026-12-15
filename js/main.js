@@ -2886,18 +2886,44 @@ async function favoriteHistoryWord(word, button = null) {
   }
 
   try {
+    // History can contain a reading-specific gloss. Resolve the general entry
+    // without appending another query or sending the sentence to the provider.
+    const latest = getQueryEventRepository().list()
+      .filter(event => event.word === text)
+      .sort((a, b) => b.timestamp.localeCompare(a.timestamp) || b.id.localeCompare(a.id))[0];
+    // The aggregate can retain an earlier meaning after a later lookup missed.
+    let entry = latest ?? historyItem;
+    let context = "";
+    const origin = { kind: "query-history" };
+    if (latest?.source === "article" && (latest.readerContext || latest.learningOwner)) {
+      const epoch = learningIdentityEpoch;
+      const outcome = await window.LingoFlowDictionaryLookupService.lookup({ word: text });
+      const scope = await readLearningScope();
+      if (epoch !== learningIdentityEpoch) {
+        renderVocabBook();
+        return null;
+      }
+      const matches = findActiveFavorites("word", text);
+      if (matches.length) return matches[0];
+      entry = outcome.status === "found" ? toLegacyLookupResult(outcome) : null;
+      if (scope?.includeWorkspace && latest.learningOwner === scope.owner && latest.readerContext) {
+        context = latest.readerContext.sentence;
+        origin.articleId = latest.readerContext.articleId;
+        origin.articleTitleSnapshot = latest.readerContext.title;
+      }
+    }
     const favorite = requireFavoriteMutation(
       await getFavoriteAppSync().create({
         type: "word",
         text,
         displayText: historyItem.word || word,
-        phonetic: historyItem.phonetic || "",
-        partOfSpeech: historyItem.pos || "",
-        meaning: historyItem.meaning || "",
-        context: "",
+        phonetic: entry?.phonetic || "",
+        partOfSpeech: entry?.pos || "",
+        meaning: entry?.meaning || "",
+        context,
         note: "",
         tags: [],
-        origin: { kind: "query-history" }
+        origin
       }),
       "create"
     );
@@ -3136,7 +3162,7 @@ function updateFavoriteButton() {
     return;
   }
 
-  btn.disabled = false;
+  btn.disabled = Boolean(currentLookupState.awaitingDictionary);
   setDictionaryFavoriteAction(
     btn,
     currentLookupState.word,
@@ -3197,7 +3223,7 @@ async function savePhraseFavorite(snapshot) {
     phonetic: "",
     partOfSpeech: "",
     meaning: "",
-    context: snapshot?.context || "",
+    context: snapshot?.gloss?.sentence || snapshot?.context || "",
     note: "",
     tags: []
   };
@@ -3839,6 +3865,7 @@ function getValidPhraseSelectionSnapshot() {
 
   return {
     text,
+    gloss: glossAt(selectionStart, selectionEnd, true),
     context: extractPhraseSentenceAt(sourceText, selectionStart, selectionEnd),
     wordCount: words.length,
     range: range.cloneRange()
@@ -3887,6 +3914,10 @@ function showPhraseSelectionToolbar(snapshot) {
   const toolbar = document.getElementById("phraseSelectionToolbar");
   if (!toolbar) return;
 
+  const phraseGloss = document.getElementById("phraseGloss");
+  if (snapshot.gloss && document.getElementById("wordCard").classList.contains("show")) closeWordCard();
+  renderGloss(phraseGloss, snapshot.gloss);
+  toolbar.classList.toggle("withGloss", Boolean(snapshot.gloss));
   phraseSelectionSnapshot = snapshot;
   suppressArticleWordClickUntil = Date.now() + 600;
   toolbar.classList.add("show");
@@ -3977,6 +4008,8 @@ function setupPhraseSelection() {
     event.preventDefault();
     event.stopPropagation();
   });
+
+  document.getElementById("phraseGloss").addEventListener("toggle", positionPhraseSelectionToolbar, true);
 
   favoriteButton.addEventListener("click", event => {
     event.stopPropagation();
@@ -6728,7 +6761,44 @@ document.getElementById("lemmaFileInput").addEventListener(
 
 let wordCardLookupRequestId = 0;
 
-async function showWordCard(word, contextSentence = "", sourceType = "article") {
+let readerGlossIndex = new Map();
+function glossAt(start, end, phrase) {
+  const hit = readerGlossIndex.get(start + ":" + end);
+  return hit?.phrase === phrase && currentArticleText.slice(start, end) === hit.surface ? hit : null;
+}
+
+function renderGloss(box, hit) {
+  box.replaceChildren();
+  box.hidden = !hit;
+  if (!hit) return;
+  const lead = document.createElement("strong");
+  lead.textContent = [hit.phrase ? "" : "本文 ·", hit.partOfSpeech, hit.meaningZh].filter(Boolean).join("  ");
+  const detail = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = hit.definition ? "英文原释与来源" : "释义来源";
+  detail.append(summary);
+  const lines = [
+    hit.phrase && hit.expression && hit.expression !== hit.surface ? hit.expression : "",
+    hit.definition,
+    hit.credit, hit.source.replace("原创候选稿", "原创"),
+    "中文释义由 AI 辅助制作，未经人工专家审核。"
+  ];
+  for (const value of lines.filter(Boolean)) {
+    const line = document.createElement("div");
+    line.textContent = value;
+    detail.append(line);
+  }
+  box.append(lead, detail);
+}
+
+async function showWordCard(word, contextSentence = "", sourceType = "article", gloss = null) {
+  renderGloss(document.getElementById("readerGloss"), gloss);
+  const general = document.getElementById("otherMeanings");
+  general.open = true;
+  general.querySelector("summary").hidden = !gloss;
+  // Only the query event receives the contextual definition. Favorites use the provider result.
+  const forHistory = result => gloss
+    ? { ...result, meaning: gloss.meaningZh, pos: gloss.partOfSpeech } : result;
   const lookupRequestId = ++wordCardLookupRequestId;
   const learning = startLearningLookup(sourceType === "article" ? contextSentence : "");
   const card = document.getElementById("wordCard");
@@ -6774,6 +6844,7 @@ async function showWordCard(word, contextSentence = "", sourceType = "article") 
   currentLookupState = {
     word,
     result: null,
+    awaitingDictionary: Boolean(gloss),
     sentence: contextSentence || "",
     source: sourceType
   };
@@ -6798,6 +6869,15 @@ async function showWordCard(word, contextSentence = "", sourceType = "article") 
   card.setAttribute("aria-busy", "false");
   card.classList.remove("dictionaryLoading");
 
+  if (gloss && outcome.status !== "found") {
+    currentLookupState.awaitingDictionary = false;
+    updateFavoriteButton();
+    addToVocab(word, forHistory(null), sourceType, metadata);
+    card.dataset.lookupStatus = "found";
+    renderDictionaryText(meaning, "通用词典暂无可用释义。");
+    return;
+  }
+
   if (outcome.status === "unavailable") {
     card.dataset.lookupStatus = "unavailable";
     renderDictionaryText(
@@ -6810,7 +6890,7 @@ async function showWordCard(word, contextSentence = "", sourceType = "article") 
 
   if (outcome.status === "found") {
     const result = toLegacyLookupResult(outcome);
-    addToVocab(word, result, sourceType, metadata);
+    addToVocab(word, forHistory(result), sourceType, metadata);
 
     currentLookupState = {
       word,
@@ -6829,7 +6909,7 @@ async function showWordCard(word, contextSentence = "", sourceType = "article") 
       presentation.phonetic,
       presentation.query
     );
-    setOptionalDictionaryText(pos, presentation.pos);
+    setOptionalDictionaryText(pos, gloss ? "" : presentation.pos);
     renderDictionaryText(
       meaning,
       presentation.meaning,
@@ -7721,7 +7801,7 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=reading-experience-v2").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=context-1").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       getOwner: getLearningOwner,
@@ -8564,7 +8644,7 @@ async function openSavedArticle(articleId, options = {}) {
     if (!openCurrent()) return false;
     const presentation = options.featured?.content === article.content ? options.featured :
       article.sourceType === "library" && article.sourceId?.startsWith("featured:")
-        ? import("./featured-page.mjs?v=reading-experience-v2")
+        ? import("./featured-page.mjs?v=context-1")
           .then(page => page.featuredReaderPresentation(article)).catch(() => null)
         : null;
     const restore = new AbortController();
@@ -8585,6 +8665,11 @@ async function openSavedArticle(articleId, options = {}) {
     });
     const featured = await presentation;
     if (!openCurrent()) return false;
+    const glossIndex = featured && openedArticle.sourceType === "library" &&
+      openedArticle.sourceId === "featured:" + featured.id && featured.content === openedArticle.content
+      ? await import("./featured-page.mjs?v=context-1").then(page => page.readerGlosses(featured)).catch(() => null)
+      : null;
+    if (!openCurrent()) return false;
 
     speechSynthesis.cancel();
     hidePhraseSelectionToolbar(true);
@@ -8599,6 +8684,7 @@ async function openSavedArticle(articleId, options = {}) {
 
     hideMyArticlesModalUI();
     await renderArticleText(openedArticle.content, {
+      glossIndex,
       articleTitle: openedArticle.title,
       featured: featured?.content === openedArticle.content ? featured : null,
       restoreReading: openedArticle.reading
@@ -8757,6 +8843,7 @@ async function renderArticleText(text, options = {}) {
   suppressReadingProgressSave = true;
   cancelScheduledReadingSave();
   hidePhraseSelectionToolbar(true);
+  readerGlossIndex = options.glossIndex ?? new Map();
   currentArticleText = text;
   article.innerHTML = "";
   const titleMarker = document.createElement("span");
@@ -8792,6 +8879,7 @@ async function renderArticleText(text, options = {}) {
     }
 
     const piece = match[0];
+    const start = match.index;
     const span = document.createElement("span");
     span.className = "word";
     span.textContent = piece;
@@ -8811,7 +8899,8 @@ async function renderArticleText(text, options = {}) {
 
       span.classList.add("active");
       speakWord(piece);
-      showWordCard(piece, span.dataset.sentence || "", "article");
+      const gloss = glossAt(start, start + piece.length, false);
+      showWordCard(piece, gloss?.sentence || span.dataset.sentence || "", "article", gloss);
     });
 
     article.appendChild(span);
@@ -9022,7 +9111,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=reading-experience-v2").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=context-1").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();
