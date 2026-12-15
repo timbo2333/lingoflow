@@ -113,12 +113,18 @@ test("Reader keeps occurrence meanings local to a specific range, including afte
   await roses.first().click();
   await expect(gloss).toContainText("玫瑰");
   await expect(page.locator("#meaning")).toHaveText("通用义");
+  await expect(page.locator("#meaning")).toBeVisible();
   await page.locator("#favoriteCurrentButton").click();
   await expect(page.locator("#favoriteCurrentButton")).toHaveAttribute("aria-pressed", "true");
+  const favorites = () => page.evaluate(() => window.LingoFlowFavoriteRepository.list());
+  const first = await favorites();
+  expect(first).toMatchObject([{ meaning: "通用义", context: english, origin: { kind: "article" } }]);
   await roses.last().click();
   await expect(gloss).toContainText("升起");
   await expect.poll(history).toHaveLength(2);
-  expect(await page.evaluate(() => window.LingoFlowFavoriteRepository.list()[0].meaning)).toBe("玫瑰");
+  expect((await history()).map(row => row.meaning)).toEqual(expect.arrayContaining(["玫瑰", "升起"]));
+  await expect(page.locator("#favoriteCurrentButton")).toHaveAttribute("aria-pressed", "true");
+  expect(await favorites()).toEqual(first);
   expect(await page.evaluate(() => window.nextLookup.translation)).toBe("通用义");
   await page.evaluate(() => {
     window.LingoFlowDictionaryLookupService.setProviders([{ name: "delayed", lookup: ({ word }) => word === "rose"
@@ -126,6 +132,7 @@ test("Reader keeps occurrence meanings local to a specific range, including afte
       : Promise.resolve({ status: "found", headword: word, translation: "窗户" }) }]);
   });
   await roses.first().click();
+  await expect(page.locator("#favoriteCurrentButton")).toBeDisabled();
   await page.locator("#article .word").last().click();
   await page.evaluate(() => window.finishOld());
   await expect(gloss).toBeHidden();
@@ -137,4 +144,36 @@ test("Reader keeps occurrence meanings local to a specific range, including afte
   await read();
   await roses.last().click();
   await expect(gloss).toContainText("升起");
+  await expect(page.locator("#favoriteCurrentButton")).toHaveAttribute("aria-pressed", "true");
+  expect(await favorites()).toEqual(first);
+});
+
+test("unavailable general dictionary leaves favorite fields empty, with the source retained", async ({ page }) => {
+  const bundle = contentBundle();
+  const sentence = bundle.article.content;
+  bundle.assets.vocabulary[0].context = { form: "grows", sentence, paragraphIndex: 0, sentenceIndex: 0 };
+  await prepare(page, route => route.fulfill({ json: [{ revision: 1, payload: { schemaVersion: 1, articles: [bundle] } }] }));
+  await openFeatured(page);
+  await card(page).locator('[data-card="read"]').click();
+  await page.evaluate(() => window.LingoFlowDictionaryLookupService.setProviders([{
+    name: "offline", lookup: async () => ({ status: "unavailable", reason: "legacy_dictionary_not_ready" })
+  }]));
+  await page.locator("#article .word").filter({ hasText: /^grows$/ }).click();
+  await expect(page.locator("#readerGloss")).toContainText("种植");
+  await page.locator("#favoriteCurrentButton").click();
+  await expect(page.locator("#favoriteCurrentButton")).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => window.LingoFlowFavoriteRepository.list())).toMatchObject([
+    { meaning: "", partOfSpeech: "", context: sentence, origin: { kind: "article" } }
+  ]);
+  expect(await page.evaluate(() => getQueryEventRepository().list())).toMatchObject([{ meaning: "种植" }]);
+  const historyFavorite = await page.evaluate(async () => {
+    window.LingoFlowDictionaryLookupService.setProviders([{
+      name: "general", lookup: async () => ({ status: "found", headword: "herbs", translation: "草本植物" })
+    }]);
+    const learning = startLearningLookup(currentArticleText);
+    addToVocab("herbs", { meaning: "文中特定义" }, "article", await learning.metadata);
+    return favoriteHistoryWord("herbs");
+  });
+  expect(historyFavorite).toMatchObject({ meaning: "草本植物", context: sentence, origin: { kind: "query-history" } });
+  expect(await page.evaluate(() => getQueryEventRepository().list())).toHaveLength(2);
 });

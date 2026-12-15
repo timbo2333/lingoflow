@@ -2886,18 +2886,44 @@ async function favoriteHistoryWord(word, button = null) {
   }
 
   try {
+    // History can contain a reading-specific gloss. Resolve the general entry
+    // without appending another query or sending the sentence to the provider.
+    const latest = getQueryEventRepository().list()
+      .filter(event => event.word === text)
+      .sort((a, b) => b.timestamp.localeCompare(a.timestamp) || b.id.localeCompare(a.id))[0];
+    // The aggregate can retain an earlier meaning after a later lookup missed.
+    let entry = latest ?? historyItem;
+    let context = "";
+    const origin = { kind: "query-history" };
+    if (latest?.source === "article" && (latest.readerContext || latest.learningOwner)) {
+      const epoch = learningIdentityEpoch;
+      const outcome = await window.LingoFlowDictionaryLookupService.lookup({ word: text });
+      const scope = await readLearningScope();
+      if (epoch !== learningIdentityEpoch) {
+        renderVocabBook();
+        return null;
+      }
+      const matches = findActiveFavorites("word", text);
+      if (matches.length) return matches[0];
+      entry = outcome.status === "found" ? toLegacyLookupResult(outcome) : null;
+      if (scope?.includeWorkspace && latest.learningOwner === scope.owner && latest.readerContext) {
+        context = latest.readerContext.sentence;
+        origin.articleId = latest.readerContext.articleId;
+        origin.articleTitleSnapshot = latest.readerContext.title;
+      }
+    }
     const favorite = requireFavoriteMutation(
       await getFavoriteAppSync().create({
         type: "word",
         text,
         displayText: historyItem.word || word,
-        phonetic: historyItem.phonetic || "",
-        partOfSpeech: historyItem.pos || "",
-        meaning: historyItem.meaning || "",
-        context: "",
+        phonetic: entry?.phonetic || "",
+        partOfSpeech: entry?.pos || "",
+        meaning: entry?.meaning || "",
+        context,
         note: "",
         tags: [],
-        origin: { kind: "query-history" }
+        origin
       }),
       "create"
     );
@@ -3136,7 +3162,7 @@ function updateFavoriteButton() {
     return;
   }
 
-  btn.disabled = false;
+  btn.disabled = Boolean(currentLookupState.awaitingDictionary);
   setDictionaryFavoriteAction(
     btn,
     currentLookupState.word,
@@ -3195,8 +3221,8 @@ async function savePhraseFavorite(snapshot) {
     text,
     displayText: text,
     phonetic: "",
-    partOfSpeech: snapshot?.gloss?.partOfSpeech || "",
-    meaning: snapshot?.gloss?.meaningZh || "",
+    partOfSpeech: "",
+    meaning: "",
     context: snapshot?.gloss?.sentence || snapshot?.context || "",
     note: "",
     tags: []
@@ -6746,7 +6772,7 @@ function renderGloss(box, hit) {
   box.hidden = !hit;
   if (!hit) return;
   const lead = document.createElement("strong");
-  lead.textContent = [hit.partOfSpeech, hit.meaningZh].filter(Boolean).join("  ");
+  lead.textContent = [hit.phrase ? "" : "本文 ·", hit.partOfSpeech, hit.meaningZh].filter(Boolean).join("  ");
   const detail = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = hit.definition ? "英文原释与来源" : "释义来源";
@@ -6768,9 +6794,10 @@ function renderGloss(box, hit) {
 async function showWordCard(word, contextSentence = "", sourceType = "article", gloss = null) {
   renderGloss(document.getElementById("readerGloss"), gloss);
   const general = document.getElementById("otherMeanings");
-  general.open = !gloss;
+  general.open = true;
   general.querySelector("summary").hidden = !gloss;
-  const contextual = result => gloss
+  // Only the query event receives the contextual definition. Favorites use the provider result.
+  const forHistory = result => gloss
     ? { ...result, meaning: gloss.meaningZh, pos: gloss.partOfSpeech } : result;
   const lookupRequestId = ++wordCardLookupRequestId;
   const learning = startLearningLookup(sourceType === "article" ? contextSentence : "");
@@ -6816,7 +6843,8 @@ async function showWordCard(word, contextSentence = "", sourceType = "article", 
   card.classList.add("dictionaryLoading");
   currentLookupState = {
     word,
-    result: contextual(null),
+    result: null,
+    awaitingDictionary: Boolean(gloss),
     sentence: contextSentence || "",
     source: sourceType
   };
@@ -6842,7 +6870,9 @@ async function showWordCard(word, contextSentence = "", sourceType = "article", 
   card.classList.remove("dictionaryLoading");
 
   if (gloss && outcome.status !== "found") {
-    addToVocab(word, contextual(null), sourceType, metadata);
+    currentLookupState.awaitingDictionary = false;
+    updateFavoriteButton();
+    addToVocab(word, forHistory(null), sourceType, metadata);
     card.dataset.lookupStatus = "found";
     renderDictionaryText(meaning, "通用词典暂无可用释义。");
     return;
@@ -6860,12 +6890,11 @@ async function showWordCard(word, contextSentence = "", sourceType = "article", 
 
   if (outcome.status === "found") {
     const result = toLegacyLookupResult(outcome);
-    const entry = contextual(result);
-    addToVocab(word, entry, sourceType, metadata);
+    addToVocab(word, forHistory(result), sourceType, metadata);
 
     currentLookupState = {
       word,
-      result: entry,
+      result,
       sentence: contextSentence || "",
       source: sourceType
     };

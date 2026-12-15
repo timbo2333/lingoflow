@@ -10,7 +10,7 @@ node scripts/preview-content-batch.cjs <完整目录包> --public-content 4197 <
 
 ## 定位契约
 
-- Reader 校验精选来源 ID 与完整正文，内容包内绑定文章和学习资产版本。旧收藏沿用原有去重规则。查询记录使用当次语境和原句，通用词典结果保持独立。
+- Reader 校验精选来源 ID 与完整正文，内容包内绑定文章和学习资产版本。旧收藏沿用原有去重规则。查询记录使用当次语境和原句，通用词典结果保持独立。首次收藏采用通用词典释义和实际原句；无通用释义时留空，短语仍按原选区机制保存原句。再次查询不改写已收藏内容。
 - 旧词表沿用 context 的段落、句子和 form，原句内完整词形须唯一。同一范围有多条记录时放弃该范围。无可靠位置时保留普通查词和选区功能。
 - 可选的 assets.occurrences 为位置级数组。每项使用 kind、expression、partOfSpeech、meaningZh、credit、可选 definition 和 context。context 增加句内 UTF-16 offset，范围从 0 开始，左闭右开，结束位置为 offset 加 form.length。外部 Unicode 码点先分别在原文和展示段落验证，再转换。Reader 用正文绝对 UTF-16 范围匹配 DOM Range，正文和阅读进度索引保持不变。
 - 位置级数组存在时以它为准，兼容词表仍可用于练习。引语后的报告从句按候选正文连读。短语需选中完整表面形式，点击其中一词仅查该词。动词 reason 只展示编辑补充义，palace 的词汇表原释单独注明字面义。
