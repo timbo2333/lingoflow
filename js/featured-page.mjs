@@ -2,6 +2,13 @@ import { FEATURED_LEVELS, filterFeaturedArticles, loadFeaturedCatalog } from "./
 import { loadPublicLearningContent } from "./public-content-store.mjs?v=public-retry-v1";
 import { createFeaturedRecommendations } from "./featured-recommendations.mjs";
 
+import { buildContextIndex } from "./context-dictionary.mjs";
+
+const material = new WeakMap();
+export function readerGlosses(article) {
+  return buildContextIndex(article, material.get(article));
+}
+
 const openedCatalogs = new Map();
 const starterId = "lf-b001-five-more-minutes";
 const bundledCatalog = options => loadFeaturedCatalog(options).then(articles => {
@@ -9,10 +16,12 @@ const bundledCatalog = options => loadFeaturedCatalog(options).then(articles => 
   return articles;
 });
 
-function rememberArticles(articles) {
+function rememberArticles(articles, assets = []) {
   for (const article of articles) {
     const versions = openedCatalogs.get(article.id) ?? new Map();
-    versions.set(article.contentVersion, article);
+    const asset = assets.find(item => item.articleId === article.id && item.contentVersion === article.contentVersion);
+    if (asset) material.set(article, asset);
+    if (asset || !versions.has(article.contentVersion)) versions.set(article.contentVersion, article);
     openedCatalogs.set(article.id, versions);
   }
 }
@@ -33,7 +42,7 @@ export async function featuredReaderPresentation(saved) {
       import("./public-content-cache.mjs"), import("./public-content-remote.mjs?v=1")
     ]).then(async ([{ createPublicContentCache }, { publicReleaseUrl }]) => {
       const release = await createPublicContentCache(publicReleaseUrl(config.projectUrl)).read();
-      rememberArticles(release?.payload.articles.map(bundle => bundle.article) ?? []);
+      rememberArticles(release?.payload.articles.map(bundle => bundle.article) ?? [], release?.payload.articles.map(bundle => bundle.assets));
     }) : null;
     // Optional labels must never hold up reopening one's local copy.
     await Promise.race([Promise.allSettled([local, cached]), new Promise(resolve => { timer = setTimeout(resolve, 400); })]);
@@ -94,8 +103,8 @@ export function renderHomeFeatured(root, openArticle) {
     return null;
   });
   start.addEventListener("click", async () => open(start, notice, await starter));
-  const publicCatalog = loadPublicLearningContent().then(({ articles }) => {
-    rememberArticles(articles);
+  const publicCatalog = loadPublicLearningContent().then(({ articles, learningAssets }) => {
+    rememberArticles(articles, learningAssets);
     return articles;
   }).catch(() => []);
   // Keep the home picks stable while the full public catalog loads in the background.
@@ -207,7 +216,7 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       const content = await loadPublicLearningContent({ signal, refreshRemote });
       if (signal.aborted) return;
       const { articles: catalog, sentences, exerciseLoadFailed, publicFallback } = content;
-      rememberArticles(catalog);
+      rememberArticles(catalog, content.learningAssets);
       exercisesByArticle = new Map();
       for (const sentence of sentences) {
         if (!sentence.articleId) continue;

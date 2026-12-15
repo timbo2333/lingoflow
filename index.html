@@ -21,7 +21,7 @@
  <link rel="stylesheet" href="css/learning-reader-settings.css?v=1">
  <link rel="stylesheet" href="css/lingotype.css?v=3">
  <link rel="stylesheet" href="css/featured.css?v=4">
- <link rel="stylesheet" href="css/reading-experience.css?v=2">
+ <link rel="stylesheet" href="css/reading-experience.css?v=3">
 
 
 </head>
@@ -918,7 +918,11 @@
         </div>
 
         <div class="wordCardDetails" role="region" aria-label="词义及相关用法" tabindex="0">
-          <div id="meaning" class="dictionaryDefinition" aria-live="polite"></div>
+          <section id="readerGloss" hidden aria-live="polite"></section>
+          <details id="otherMeanings" open>
+            <summary hidden>通用词典释义</summary>
+            <div id="meaning" class="dictionaryDefinition" aria-live="polite"></div>
+          </details>
 
           <div id="morphologyBox" class="morphologyBox">
             <div class="morphologyTitle">词形关系</div>
@@ -939,6 +943,7 @@
 
   <div id="phraseSelectionToolbar" class="phraseSelectionToolbar"
        role="toolbar" aria-label="词组选区操作" aria-hidden="true">
+    <div id="phraseGloss" hidden></div>
     <button id="phraseFavoriteButton" type="button"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>收藏词组</button>
     <button id="phraseSpeakButton" type="button"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-speaker"/></svg><span class="speechControlLabel">朗读</span></button>
   </div>
@@ -1950,7 +1955,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js?v=public-copy-v1"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=reading-experience-v2"></script>
+<script src="js/main.js?v=context-1"></script>
 
 </body>
 </html>

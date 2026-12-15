@@ -122,20 +122,31 @@ async function serve({ responses }, port) {
 }
 
 (async () => {
-  const [directory, option, portValue] = process.argv.slice(2);
+  const [directory, option, portValue, revisionRoot] = process.argv.slice(2);
   const validateOnly = option === "--check";
   const mockPublicContent = option === "--public-content";
   const port = Number(option === "--port" || mockPublicContent ? portValue ?? 4182 : 4182);
   if (!directory || (option && !["--check", "--port", "--public-content"].includes(option)) ||
       !Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error("Usage: node scripts/preview-content-batch.cjs <batch-directory> [--check | --port <port> | --public-content [<port>]]");
+    throw new Error("Usage: node scripts/preview-content-batch.cjs <batch-directory> [--check | --port <port> | --public-content [<port> [<revision-root>]]]");
   }
   if (mockPublicContent) {
     const { readContentPackage } = await import("./publish-public-content.mjs");
     const { snapshot } = await readContentPackage(directory);
+    const payload = revisionRoot
+      ? await (await import("./context-preview.mjs")).previewSnapshot(revisionRoot, snapshot)
+      : snapshot;
+    // Keep personal services on an unreachable HTTPS origin. Only the local
+    // public release fixture is served over loopback HTTP.
+    const remote = await readFile(path.join(root, "js/public-content-remote.mjs"), "utf8");
+    const localRemote = `export * from "./preview-remote.mjs";
+      import { publicReleaseUrl as endpoint } from "./preview-remote.mjs";
+      export const publicReleaseUrl = () => endpoint(location.origin);`;
     return serve({ responses: new Map([
-      ["/rest/v1/lingoflow_public_content", JSON.stringify([{ revision: 1, payload: snapshot }])],
-      ["/js/supabase-config.js", 'window.LingoFlowSupabaseConfig = Object.freeze({ projectUrl: location.origin, publishableKey: "sb_publishable_content_review", publicContentEnabled: true });']
+      ["/js/preview-remote.mjs", remote],
+      ["/js/public-content-remote.mjs", localRemote],
+      ["/rest/v1/lingoflow_public_content", JSON.stringify([{ revision: 1, payload }])],
+      ["/js/supabase-config.js", 'window.LingoFlowSupabaseConfig = Object.freeze({ projectUrl: "https://content-review.invalid", publishableKey: "sb_publishable_content_review", publicContentEnabled: true });']
     ]) }, port);
   }
   const batch = await loadBatch(directory);

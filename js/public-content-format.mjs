@@ -1,3 +1,4 @@
+import { sentenceParts } from "./context-dictionary.mjs";
 import { parseFeaturedCatalog } from "./featured-content.mjs";
 import { parsePracticeCatalog } from "./lingotype-content.mjs";
 
@@ -68,6 +69,19 @@ function parseAssets(value, article, sourceSentences) {
       expression: text(item?.expression, 160), meaningZh: text(item.meaningZh, 480),
       context: parseContext(item.context, sourceSentences)
     })),
+    ...(value.occurrences === undefined ? {} : {
+      occurrences: list(value.occurrences, 500, item => {
+        const context = parseContext(item.context, sourceSentences);
+        const offset = item.context.offset;
+        requireContent(["word", "phrase"].includes(item.kind) && Number.isSafeInteger(offset) && offset >= 0 &&
+          context.sentence.slice(offset, offset + context.form.length) === context.form, "Invalid occurrence");
+        return {
+          kind: item.kind, expression: text(item.expression, 160), context: { ...context, offset },
+          meaningZh: text(item.meaningZh, 480), partOfSpeech: text(item.partOfSpeech, 40),
+          credit: text(item.credit, 500), definition: item.definition ? text(item.definition, 1000) : ""
+        };
+      })
+    }),
     sourceNote: source.note, references
   };
 }
@@ -77,14 +91,14 @@ export function parsePublicSnapshot(payload) {
     payload.articles.length <= MAX_ARTICLES, "Invalid public content snapshot");
   const articles = parseFeaturedCatalog({ schemaVersion: 1, articles: payload.articles.map(entry => entry?.article) });
   const allSentenceIds = new Set();
-  const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
+
   const bundles = articles.map((article, index) => {
     const { id, content, contentVersion } = article;
     const entry = payload.articles[index];
     requireContent(content && Array.isArray(entry.sentences) && entry.sentences.length > 0 &&
       entry.sentences.length <= MAX_EXERCISES_PER_ARTICLE, `Missing original text or exercises for ${id}`);
     const parts = paragraphs(content);
-    const sourceSentences = parts.map(part => Array.from(segmenter.segment(part), entry => entry.segment.trim()));
+    const sourceSentences = parts.map(part => sentenceParts(part, !!entry.assets?.occurrences).map(line => line.text));
     const sentences = parsePracticeCatalog(entry.sentences).sort(byId);
     for (const sentence of sentences) {
       const ref = sentence.sourceRef;

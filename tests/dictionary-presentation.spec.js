@@ -299,7 +299,7 @@ test("移动端底部释义面板容纳多个词性与长释义，收藏仍可�
   await expect(page.locator("#meaning .dictionaryDefinitionLine")).toHaveCount(22);
 
   const card = page.locator("#wordCard");
-  expect(await card.evaluate(element => (
+  expect(await card.locator(".wordCardDetails").evaluate(element => (
     element.scrollHeight > element.clientHeight && element.scrollWidth <= element.clientWidth
   ))).toBe(true);
   const favorite = card.getByRole("button", { name: "收藏 record" });
