@@ -1,7 +1,7 @@
 import { learningTokens, normalizeLearningText } from "./learning-text.mjs";
 import { normalizeSentence } from "./lingotype-sentence-practice.mjs";
 
-export const READING_LEVELS = ["A2", "B1", "B2"];
+export const READING_LEVELS = ["A1", "A2", "B1", "B2", "C1"];
 const READ_SOURCE = "featured:";
 const RECENT_DAYS = 30 * 24 * 60 * 60 * 1000;
 const COMMON_WORDS = new Set("a an the and or but at by for from in of on to with i you he she it we they is are was were be been have has had do did this that".split(" "));
