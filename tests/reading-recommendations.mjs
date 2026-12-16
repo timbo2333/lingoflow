@@ -89,3 +89,12 @@ test("considers all titles in a growing directory, even beyond the first 15", ()
   assert.deepEqual(rank(initial, profile), []);
   assert.deepEqual(rank([...initial, ...additions], profile).map(item => item.article.id), ["new-14"]);
 });
+
+test("reading preferences preserve every offered level and recommend matching articles", () => {
+  const levels = ["A1", "A2", "B1", "B2", "C1"];
+  const articles = levels.map(level => article(level, "A short story.", { level }));
+  for (const level of levels) {
+    assert.equal(normalizeReadingPreferences({ level }).level, level);
+    assert.deepEqual(rank(articles, {}, { level }).map(item => item.article.level), [level]);
+  }
+});
