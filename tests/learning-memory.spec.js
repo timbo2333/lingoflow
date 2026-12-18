@@ -33,6 +33,8 @@ async function startSample(page) {
 }
 
 test("visitor reading to lookup to recommended practice to relearning survives reload and manual backup", async ({ page }) => {
+  // This fixture asserts the single bundled shop sentence, independent of remote additions.
+  await page.route("**/rest/v1/lingoflow_public_content**", route => route.abort());
   await launch(page);
   await nav(page, "我的学习档案");
   await expect(section(page, "recent")).toContainText("查过的单词会出现在这里");

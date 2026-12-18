@@ -1,6 +1,6 @@
 const RESULTS = ["in-progress", "matched", "revealed", "skipped", "ended", "interrupted"];
 const SOURCES = ["builtin", "article", "sentences", "lookup", "retry"];
-const REVIEW_SOURCES = ["favorite", "query", "public"];
+const REVIEW_SOURCES = ["favorite", "query", "public", "personal"];
 const ACTIVITIES = ["word", "phrase", "cloze"];
 const validText = (text, maximum) => typeof text === "string" && text.trim() && text.length <= maximum;
 const ownerId = /^(guest|account:[a-zA-Z0-9-]{1,120})$/;

@@ -2913,7 +2913,7 @@ async function favoriteHistoryWord(word, button = null) {
       }
     }
     const favorite = requireFavoriteMutation(
-      await getFavoriteAppSync().create({
+      await createReadingFavorite({
         type: "word",
         text,
         displayText: historyItem.word || word,
@@ -3075,6 +3075,29 @@ function getFavoriteRepository() {
   return window.LingoFlowFavoriteRepository;
 }
 
+// Favorite records can be uploaded whole. Keep private excerpts out of that payload,
+// including when a user later enables sync or edits the favorite.
+function localExcerptKey(owner,id) {
+  return "LingoFlowPrivateExcerpt:v1:" + owner + ":" + id;
+}
+function privateExcerpt(id) {
+  try { return localStorage.getItem(localExcerptKey(getLearningOwner(),id)) || ""; }
+  catch { return ""; }
+}
+async function createReadingFavorite(input) {
+  const owner = getLearningOwner();
+  const privateSource = input.origin?.articleId?.startsWith("personal:");
+  const safe = privateSource ? {...input, context:"", origin:{kind:input.origin.kind}} : input;
+  const result = await getFavoriteAppSync().create(safe);
+  if (privateSource && owner && result?.favorite && input.context) {
+    try {
+      const key = localExcerptKey(owner,result.favorite.id);
+      if (!localStorage.getItem(key)) localStorage.setItem(key,input.context);
+    } catch { alert("无法在本机保存这条收藏的原句。"); }
+  }
+  return result;
+}
+
 function getFavoriteAppSync() {
   const coordinator = window.LingoFlowFavoriteAppSync;
   if (!coordinator ||
@@ -3195,7 +3218,7 @@ async function saveCurrentFavorite() {
   if (origin) input.origin = origin;
 
   const favorite = requireFavoriteMutation(
-    await getFavoriteAppSync().create(input),
+    await createReadingFavorite(input),
     "create"
   );
   refreshFavoriteUi();
@@ -3231,7 +3254,7 @@ async function savePhraseFavorite(snapshot) {
   if (origin) input.origin = origin;
 
   requireFavoriteMutation(
-    await getFavoriteAppSync().create(input),
+    await createReadingFavorite(input),
     "create"
   );
   refreshFavoriteUi();
@@ -3344,7 +3367,7 @@ function renderFavorites() {
   }
 
   box.innerHTML = items.map(item => {
-    const sentence = item.context || "";
+    const sentence = item.context || privateExcerpt(item.id);
     const note = item.note || "";
     const favoriteType = item.type;
     const favoriteId = item.id;
@@ -3471,7 +3494,7 @@ function renderFavorites() {
           </div>
 
           <div class="favoriteSectionLabel">上下文句子（可修改）</div>
-          <textarea class="favoriteEditor contextEditor">${escapeHtml(sentence)}</textarea>
+          <textarea class="favoriteEditor contextEditor">${escapeHtml(item.context || "")}</textarea>
 
           <div class="favoriteSectionLabel">我的备注</div>
           <textarea class="favoriteEditor note noteEditor"
@@ -4517,7 +4540,7 @@ function cancelScheduledReadingSave() {
 function initializeReadingProgressSession(article) {
   cancelReadingInput();
   cancelScheduledReadingSave();
-  window.LingoFlowProgressSettings?.showArticle(article?.id || null);
+  window.LingoFlowProgressSettings?.showArticle(article?.personalOwner ? null : article?.id || null);
 
   if (!article?.id) {
     readingProgressSession = null;
@@ -4717,7 +4740,9 @@ function queueReadingProgressWrite(articleId, furthestSnapshot, resumeSnapshot, 
   }
 
   readingProgressWritesPending++;
-  const authorizeMovement = window.LingoFlowProgressSettings?.captureMovement(articleId) || null;
+  const personal = articleId.startsWith("personal:");
+  const owner = personal && currentArticle?.id === articleId ? currentArticle.personalOwner : null;
+  const authorizeMovement = personal ? null : window.LingoFlowProgressSettings?.captureMovement(articleId) || null;
   readingProgressWriteQueue = readingProgressWriteQueue
     .then(async () => {
       const library = window.LingoFlowArticleLibrary;
@@ -4725,7 +4750,11 @@ function queueReadingProgressWrite(articleId, furthestSnapshot, resumeSnapshot, 
 
       let updatedArticle;
       let resultStatus = "local-only";
-      if (resumeSnapshot && window.LingoFlowProgressLocalDesired) {
+      if (personal) {
+        if (!owner) return null;
+        updatedArticle = await (await import("./personal-store.mjs")).savePosition(owner,articleId,reading);
+        if (!updatedArticle) return null;
+      } else if (resumeSnapshot && window.LingoFlowProgressLocalDesired) {
         const result = await window.LingoFlowProgressLocalDesired.writeRealMovement(
           articleId, reading.resume, furthestSnapshot, authorizeMovement
         );
@@ -6859,7 +6888,7 @@ async function showWordCard(word, contextSentence = "", sourceType = "article", 
 
   const outcome = await window.LingoFlowDictionaryLookupService.lookup({
     word,
-    context: contextSentence || ""
+    context: currentArticle?.personalOwner ? "" : contextSentence || ""
   });
 
   const metadata = await learning.metadata;
@@ -7633,7 +7662,15 @@ let learningOwner = getLearningOwner();
 let learningIdentityEpoch = 0;
 window.addEventListener("lingoflow:auth-state", event => {
   const next = getLearningOwner(event.detail);
-  if (learningOwner !== next) learningIdentityEpoch++;
+  if (learningOwner !== next) {
+    learningIdentityEpoch++;
+    showPersonal(!document.getElementById("learningArchive").hidden && !isReaderViewActive());
+    if (currentArticle?.personalOwner) {
+      closeWordCard();
+      document.getElementById("article").replaceChildren();
+      void openLearningView("home");
+    }
+  }
   learningOwner = next;
   if (!document.getElementById("learningHome").hidden) void refreshHomeReview();
 });
@@ -7679,7 +7716,8 @@ function getLearningData(scope) {
   return {
     queryEvents: getQueryEventRepository().list(),
     baselines: scope.includeWorkspace ? getHistoryBaselineRepository().list() : [],
-    favorites: scope.includeWorkspace ? window.LingoFlowFavoriteRepository.list() : [],
+    favorites: scope.includeWorkspace ? window.LingoFlowFavoriteRepository.list().map(item =>
+      item.context ? item : {...item, context:privateExcerpt(item.id)}) : [],
     project: getQueryHistoryProjector().project
   };
 }
@@ -7703,7 +7741,46 @@ async function readReadingRecommendationProfile() {
   };
 }
 
+let privateDraft;
+async function openPrivateReader(id, fromHistory = false) {
+  const epoch = learningIdentityEpoch;
+  const generation = ++readerOpenGeneration;
+  const view = getAppNavigationState()?.view;
+  const scope = await readLearningScope();
+  if (!scope || !id.startsWith("personal:")) return false;
+  const { getPrivate } = await import("./personal-store.mjs");
+  const { parsePersonal } = await import("./personal-content.mjs");
+  await flushReadingProgress();
+  const row = await getPrivate(scope.owner,id);
+  if (!row || generation !== readerOpenGeneration || epoch !== learningIdentityEpoch || scope.owner !== getLearningOwner() ||
+      getAppNavigationState()?.view !== view || (!fromHistory && view !== "memory")) return false;
+  const { article, glossIndex } = parsePersonal(JSON.stringify(row.data));
+  closeWordCard();
+  privateDraft ??= { activeArticleId, currentArticle, articleDraftMode };
+  activeArticleId = id;
+  currentArticle = { id, personalOwner:scope.owner, title:article.title, reading:row.reading };
+  articleDraftMode = "personal";
+  initializeReadingProgressSession(currentArticle);
+  if (!fromHistory) pushReaderHistoryState(id);
+  await renderArticleText(article.content,{ glossIndex, articleTitle:article.title, featured:article, restoreReading:row.reading });
+  return true;
+}
+
+let personalGeneration = 0;
+function showPersonal(visible) {
+  const generation = ++personalGeneration;
+  const root = document.getElementById("personalReading");
+  root.replaceChildren();
+  if (!visible) return;
+  const current = () => generation === personalGeneration;
+  import("./personal-page.mjs").then(page => page.mountPersonal(root,{
+    current, readLearningScope, readReadingRecommendationProfile, openPrivateReader,
+    openLearningView, openLingoTypePractice, getLearningOwner
+  })).catch(() => { if (current()) root.textContent = "暂时无法打开本机短文。"; });
+}
+
 function showLearningArchive(visible) {
+  showPersonal(visible);
   const root = document.getElementById("learningArchive");
   root.hidden = !visible;
   if (!visible) {
@@ -7741,7 +7818,7 @@ function loadPracticePage() {
   return practicePageLoad;
 }
 
-async function openLingoTypePractice(source, { canOpen = () => true, articleTitle, memorySource, articleTitles, reason } = {}) {
+async function openLingoTypePractice(source, { canOpen = () => true, articleTitle, memorySource, articleTitles, reason, ...extra } = {}) {
   const account = getLearningAccount();
   const request = new AbortController();
   window.addEventListener("lingoflow:auth-state", event => {
@@ -7752,7 +7829,7 @@ async function openLingoTypePractice(source, { canOpen = () => true, articleTitl
     if (request.signal.aborted || !canOpen() || !await openLearningView("practice") ||
         request.signal.aborted || getAppNavigationState()?.view !== "practice") return false;
     controller.mount();
-    controller.selectSource(source, { articleTitle, memorySource, articleTitles, reason });
+    controller.selectSource(source, { articleTitle, memorySource, articleTitles, reason, ...extra });
     return true;
   } finally {
     request.abort();
@@ -7955,7 +8032,9 @@ async function restoreViewFromHistory(navigation, options = {}) {
     if (isReaderViewActive() && activeArticleId === navigation.articleId) {
       return true;
     }
-    const opened = await openSavedArticle(navigation.articleId, { fromHistory: true });
+    const opened = navigation.articleId.startsWith("personal:")
+      ? await openPrivateReader(navigation.articleId,true).catch(() => false)
+      : await openSavedArticle(navigation.articleId, { fromHistory: true });
     if (opened) return true;
 
     replaceAppNavigationState(createHomeNavigationState(navigation.depth));
@@ -8676,6 +8755,7 @@ async function openSavedArticle(articleId, options = {}) {
     closeWordCard();
     resetTxtImportUI();
 
+    privateDraft = null;
     activeArticleId = openedArticle.id;
     currentArticle = openedArticle;
     articleDraftMode = "active";
@@ -8758,6 +8838,7 @@ function setReaderShellActive(active) {
     practicePage?.unmount();
     featuredPage?.unmount();
     learningArchivePage?.unmount();
+    showPersonal(false);
   }
   const toolbar = document.getElementById("readingToolbar");
   const layout = document.getElementById("readerLayout");
@@ -8866,7 +8947,9 @@ async function renderArticleText(text, options = {}) {
   const findCount = document.getElementById("articleFindCount");
   if (findCount) findCount.textContent = "";
 
-  const regex = /[A-Za-z]+(?:['’][A-Za-z]+)*/g;
+  const regex = currentArticle?.personalOwner
+    ? /[A-Za-z]+(?:['’-][A-Za-z]+)*/g
+    : /[A-Za-z]+(?:['’][A-Za-z]+)*/g;
 
   let lastIndex = 0;
   let match;
@@ -9016,7 +9099,14 @@ async function editArticle(view = "import") {
   hidePhraseSelectionToolbar(true);
   closeWordCard();
 
-  if (currentArticle && activeArticleId === currentArticle.id) {
+  if (privateDraft) {
+    clearReadingProgressSession();
+    ({activeArticleId,currentArticle,articleDraftMode} = privateDraft);
+    privateDraft = null;
+    readerGlossIndex.clear();
+    currentArticleText = "";
+    document.getElementById("article").replaceChildren();
+  } else if (currentArticle && activeArticleId === currentArticle.id) {
     articleDraftMode = "editing";
     draftSource = getArticleSource(currentArticle);
     document.getElementById("inputText").value = currentArticle.content;
@@ -9042,6 +9132,7 @@ async function startNewArticleDraft(source = { sourceType: "paste" }, options = 
   hidePhraseSelectionToolbar(true);
   closeWordCard();
 
+  privateDraft = null;
   activeArticleId = null;
   currentArticle = null;
   currentArticleText = "";

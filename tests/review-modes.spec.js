@@ -25,7 +25,10 @@ async function boot(page, { publicAssets = false } = {}) {
     } });
     window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
   });
-  if (!publicAssets) await page.route("**/data/featured/batch-001/learning-assets.json", route => route.abort());
+  if (!publicAssets) {
+    await page.route("**/rest/v1/lingoflow_public_content?**", route => route.abort());
+    await page.route("**/data/featured/batch-001/learning-assets.json", route => route.abort());
+  }
   await page.goto("/");
   await expect(page.locator("#learningHome")).toBeVisible();
 }

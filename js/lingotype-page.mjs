@@ -12,7 +12,7 @@ const reviewDescriptions = {
   phrase: "根据中文含义，回忆已收藏或精选文章中的英文短语。",
   cloze: "根据真实原文和中文提示，填入原文使用的词或短语。"
 };
-const reviewSources = { query: "本机查词", favorite: "我的收藏", public: "精选阅读" };
+const reviewSources = { personal:"定制短文", query: "本机查词", favorite: "我的收藏", public: "精选阅读" };
 
 export function createPracticePage(root, { speak, getAccount, readScope, getLearningData }) {
   const ui = Object.fromEntries(Array.from(root.querySelectorAll("[data-practice]"), node => [
@@ -227,6 +227,9 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   async function loadReview(signal) {
     const scope = await readScope();
     if (signal.aborted || !scope || scope.owner !== getAccount()) return { scope: null, sentences: [] };
+    if (sourceOptions.personalOwner) {
+      return { scope, sentences: scope.owner === sourceOptions.personalOwner ? sourceOptions.materials : [] };
+    }
     const catalog = activity && activity !== "word" ? await loadPublicReviewContent({ signal }).catch(() => ({})) : {};
     const latest = await readScope();
     if (signal.aborted || scope.owner !== latest?.owner || scope.includeWorkspace !== latest.includeWorkspace || scope.owner !== getAccount()) {
@@ -247,6 +250,10 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
         : await Promise.all([loadPracticeSentences(source, { signal: controller.signal }), readScope()])
           .then(([sentences, scope]) => ({ sentences, scope }));
       if (controller.signal.aborted) return;
+      if (sourceOptions.personalOwner && scope?.owner !== sourceOptions.personalOwner) {
+        selectSource();
+        return;
+      }
       if (!sentences.length) {
         const message = !activity ? "这组内容暂无可用的练习句子。" : !scope
           ? "暂时无法确认本机档案归属，请稍后再试。"
@@ -484,7 +491,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
       button.setAttribute("aria-pressed", String(button.dataset.reviewMode === (activity || "sentence")));
     }
     ui.setupTitle.textContent = activity ? REVIEW_LABELS[activity] : "英文原句默写";
-    ui.setupDescription.textContent = activity ? reviewDescriptions[activity]
+    ui.setupDescription.textContent = activity && options.personalOwner ? "根据这篇短文中的实际用法，回忆原文表达。" : activity ? reviewDescriptions[activity]
       : "先学习英文原句，再根据中文提示凭记忆写出来。检查结果以你刚学过的原句为准。";
     ui.sentenceOptions.hidden = Boolean(activity);
     ui.recallTitle.textContent = activity ? REVIEW_LABELS[activity] : "凭记忆写出原句";
@@ -499,7 +506,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     const title = source.kind === "article" ? articleTitle : "";
     ui.articleTitle.textContent = title ? `文章来源 · ${title}` : "";
     ui.articleTitle.hidden = !title;
-    ui.source.textContent = { lookup: "根据近期查词练习", retry: "温习困难句子" }[memorySource] ??
+    ui.source.textContent = options.personalOwner ? "定制短文" : { lookup: "根据近期查词练习", retry: "温习困难句子" }[memorySource] ??
       { builtin: "随心练习 · 内置例句", sentences: "指定句集", article: "文章配套练习" }[source.kind];
     showSetup();
   }
