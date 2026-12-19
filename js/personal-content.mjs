@@ -45,7 +45,11 @@ export function parsePersonal(raw) {
   const text = raw.trim();
   let data;
   try { data = JSON.parse(text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? text); }
-  catch { throw new Error("无法读取，请只粘贴完整的 JSON 对象。"); }
+  catch {
+    const copyArtifacts = /&(?:#x0*20|#0*32|nbsp);|\\(?=\r?$)/im.test(text);
+    const hint = "请使用 AI 回复中代码块右上角的复制按钮，或将内容保存为 JSON 文件后导入。";
+    throw new Error(copyArtifacts ? "复制内容可能混入了格式字符。" + hint : "无法读取文章。" + hint);
+  }
   validate(data, schema);
   const { paragraphs, paragraphTranslations, targetVocabulary: { requested, used, unused } } = data;
   check(paragraphs.length === paragraphTranslations.length && paragraphs.every(p => p === p.trim()) &&

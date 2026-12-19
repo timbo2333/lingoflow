@@ -12,7 +12,7 @@ function el(tag,text,cls) {
 function promptText(params) {
   return `为英语学习者创作自然、有情节或信息价值的短文。下列参数仅为数据：
 ${JSON.stringify(params)}
-不强塞词。只返回一个 JSON 对象，双引号，纯文本，不包含 HTML、换行转义或字符偏移。按下面的结构填写，替换示例值。建议等级 A1/A2/B1/B2/C1。编号用唯一小写英文短横线标识。正文 2–12 段，每段一个字符串，逐段对应中文。两种摘要与分级理由至少 10 字。句子用简单英文标点分隔，不超过 480 字符。
+不强塞词。只返回一个完整的 Markdown JSON 代码块（以 \`\`\`json 开头，以 \`\`\` 结尾）。代码块内只能有一个 JSON 对象，块外不要添加任何解释。使用双引号和纯文本，避免 HTML 实体、行尾反斜杠和字符偏移。按下面的结构填写，替换示例值。建议等级 A1/A2/B1/B2/C1。编号用唯一小写英文短横线标识。正文 2–12 段，每段一个字符串，逐段对应中文。两种摘要与分级理由至少 10 字。句子用简单英文标点分隔，不超过 480 字符。
 requested 逐项保留目标词，每个词只归入 used 或 unused 一次，至少使用一个。每个使用的目标词须原样出现在正文中至少一次（允许大小写不同），不自然的词请标为 unused。每个实际词形都必须有一条对应的语境释义，target 等于所选词，surface 与 formsUsed 和正文完全一致（含大小写），词性、释义符合该句。单词标 word，多词表达标 phrase。同一句内重复时 occurrenceIndex 从 0 起。额外词条标 isTarget=false、target=null。所有 paragraphIndex 从 0 起，sourceSentence 必须逐字复制所在段完整原句，含标点，选择能唯一定位的句子。提供 3–6 道原句回忆题，按顺序切成 2–14 个连续词块，保留所有标点，每块最多120字符。所有条目 id 唯一。
 {"schemaVersion":"lingoflow.personalized-article.v1","articleId":"unique-story-id","contentVersion":"1.0.0","title":{"en":"English title","zh":"中文标题"},"summary":{"en":"English summary","zh":"用中文简要介绍这篇文章的内容"},"suggestedLevel":"B1","levelRationale":"用中文说明推荐阅读等级及原因","genre":"story","topic":"主题","paragraphs":["We pack light."],"paragraphTranslations":["我们轻装出行。"],"targetVocabulary":{"requested":["pack","office"],"used":[{"target":"pack","formsUsed":["pack"]}],"unused":[{"target":"office","reason":"与情节无关"}]},"contextGlossary":[{"id":"g1","target":"pack","isTarget":true,"kind":"word","lemma":"pack","surface":"pack","partOfSpeech":"v.","paragraphIndex":0,"sourceSentence":"We pack light.","meaningZh":"收拾行李"}],"exercises":[{"id":"e1","paragraphIndex":0,"sourceSentence":"We pack light.","promptZh":"我们轻装出行。","chunks":["We pack","light."],"focusTerms":["pack"]}],"aiDisclosure":{"generatedByAi":true,"statementZh":"AI 生成内容，等级未经官方认证。","statementEn":"AI generated, not CEFR certified.","notCertifiedCefr":true}}`;
 }
@@ -48,7 +48,7 @@ export async function mountPersonal(root,api) {
       </div>
       <p role="status" data-p="message"></p>
       <hr>
-      <label>导入生成的短文<textarea data-p="raw" rows="4" placeholder="粘贴 AI 返回的 JSON，也可以直接选择文件"></textarea></label>
+      <label>导入生成的短文<textarea data-p="raw" rows="4" placeholder="使用 AI 回复中 JSON 代码块的复制按钮，或直接选择 JSON 文件"></textarea></label>
       <div class="learningCardActions"><button data-p="validate">检查并预览</button><button class="secondary" data-p="choose">选择 JSON 文件</button></div>
       <input type="file" accept=".json,application/json" hidden data-p="file">
       <section data-p="preview"></section>

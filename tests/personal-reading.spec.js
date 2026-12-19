@@ -209,3 +209,25 @@ test("storage failure keeps input and never reports success",async({page:p})=>{
   expect(await ui(p,"raw").inputValue()).toContain("Night Train");
   await expect(ui(p,"library")).not.toContainText("Night Train");
 });
+
+test("copy guidance rejects corrupted JSON without changing valid article text", async ({page}) => {
+  const raw = JSON.stringify(fixture());
+  for (const input of [raw, "```json\r\n" + raw + "\r\n```"]) {
+    await ui(page, "raw").fill(input);
+    await ui(page, "validate").click();
+    await expect(ui(page, "save")).toBeEnabled();
+    await expect(ui(page, "preview")).toContainText("We pack light.");
+  }
+  for (const input of ["{&#x20;\n" + raw.slice(1), "{\\" + "\n" + raw.slice(1), "{"]) {
+    await ui(page, "raw").fill(input);
+    await expect(ui(page, "save")).toBeHidden();
+    await ui(page, "validate").click();
+    await expect(ui(page, "save")).toBeHidden();
+    await expect(ui(page, "preview")).toBeEmpty();
+    await expect(ui(page, "status")).toContainText("代码块右上角的复制按钮");
+    await expect(ui(page, "status")).toContainText(input === "{" ? "无法读取文章" : "可能混入了格式字符");
+  }
+  await ui(page, "terms").fill("pack");
+  await ui(page, "generate").click();
+  await expect(ui(page, "prompt")).toHaveValue(/只返回一个完整的 Markdown JSON 代码块/);
+});
