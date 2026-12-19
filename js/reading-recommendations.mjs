@@ -22,7 +22,7 @@ export function normalizeReadingPreferences(value) {
   };
 }
 
-function studySignals({ queries, favorites, attempts }, now) {
+export function studySignals({ queries, favorites, attempts }, now) {
   const signals = [];
   const cutoff = now - RECENT_DAYS;
   const recent = timestamp => {

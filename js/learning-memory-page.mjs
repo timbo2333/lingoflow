@@ -12,7 +12,7 @@ const results = {
 };
 const sourceLabels = {
   builtin: "随心练习", article: "文章配套练习", sentences: "指定句集",
-  lookup: "根据近期查词练习", retry: "温习困难句子", favorite: "我的收藏", query: "本机查词", public: "精选阅读"
+  lookup: "根据近期查词练习", retry: "温习困难句子", favorite: "我的收藏", query: "本机查词", personal: "定制短文", public: "精选阅读"
 };
 
 function reviewReason(record) {
@@ -136,11 +136,11 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
           row.contentVersion === record.contentVersion && row.english === record.english),
         memorySource: "retry", reason: `再练理由：${reason}`,
         empty: "这个版本的句子暂不可用，历史练习仍保留。"
-      }))
+      }), record.articleId)
     } : undefined);
   }
 
-  async function launchPractice(button, status, select) {
+  async function launchPractice(button, status, select, articleId) {
     const initial = generation;
     const activeScope = scope;
     const signal = lifecycle?.signal;
@@ -150,7 +150,17 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
     button.disabled = true;
     status.textContent = "正在查找原句…";
     try {
-      const catalog = await loadPublicLearningContent({ signal });
+      const personal = articleId?.startsWith("personal:");
+      let catalog;
+      if (personal) {
+        const { getPrivate } = await import("./personal-store.mjs");
+        const { parsePersonal, practiceSet } = await import("./personal-content.mjs");
+        const row = await getPrivate(activeScope.owner, articleId);
+        catalog = row ? {
+          sentences: practiceSet(parsePersonal(JSON.stringify(row.data)), articleId),
+          articles: [{ id: articleId, titleZh: row.data.title.zh }]
+        } : { sentences: [], articles: [] };
+      } else catalog = await loadPublicLearningContent({ signal });
       const liveScope = await readScope();
       if (!current()) return;
       if (liveScope?.owner !== activeScope.owner || liveScope.includeWorkspace !== activeScope.includeWorkspace) {
@@ -163,7 +173,7 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
         return;
       }
       const opened = await openPractice(sentences, {
-        memorySource, reason, articleTitles: new Map(catalog.articles.map(article => [article.id, article.titleZh]))
+        memorySource, reason, personalOwner: personal ? activeScope.owner : undefined, articleTitles: new Map(catalog.articles.map(article => [article.id, article.titleZh]))
       }, current);
       if (!opened && current()) status.textContent = "暂时无法打开练习。";
     } catch {
