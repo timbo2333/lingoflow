@@ -12,7 +12,6 @@ async function expectHintAbove(page, key, field) {
 }
 
 async function nav(page, name) {
-  if (await page.locator("#learningMenuButton").isVisible()) await page.locator("#learningMenuButton").click();
   await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name, exact: true }).click();
 }
 
@@ -76,7 +75,7 @@ test("first and returning homes use personal evidence and keep a single featured
 test("word recall supports checking and progressive context and letter hints, and persists with backup", async ({ page }) => {
   await boot(page);
   await localRecords(page);
-  await nav(page, "学习练习");
+  await nav(page, "练习");
   await select(page, "word");
   await expect(practice(page, "prompt")).toHaveText("商店");
   await expect(practice(page, "recallContext")).toBeHidden();
@@ -106,7 +105,7 @@ test("word recall supports checking and progressive context and letter hints, an
   await expect(practice(page, "reviewEnglish")).toHaveText("shop");
   await practice(page, "next").click();
   expect(await attempts(page)).toMatchObject([{ activity: "word", materialSource: "query", firstCheck: "different", result: "matched", hintCount: 2, usedContext: true, heardOriginal: false }]);
-  await nav(page, "我的学习档案");
+  await nav(page, "学习档案");
   await page.reload();
   await expect(memory(page, "practiceCount")).toHaveText("1");
   await memory(page, "history").locator(":scope > summary").click();
@@ -124,7 +123,7 @@ test("touch cloze preserves the original inflection and audio only follows a del
   await page.evaluate(() => addToVocab("shops", { baseWord: "shop", meaning: "商店" }, "article", {
     learningOwner: "guest", readerContext: { articleId: "private", title: "A Saturday walk", sentence: "The little shops open at nine." }
   }));
-  await nav(page, "学习练习");
+  await nav(page, "练习");
   await select(page, "cloze");
   await expect(practice(page, "recallContext")).toHaveText("The little ____ open at nine.");
   await expect(practice(page, "recallSource")).toContainText("A Saturday walk");
@@ -150,7 +149,7 @@ test("phrase review works with both an explicit favorite and approved public ass
   await page.route("**/rest/v1/lingoflow_public_content?**", route => route.abort());
   await boot(page);
   await localRecords(page);
-  await nav(page, "学习练习");
+  await nav(page, "练习");
   await select(page, "phrase");
   await expect(practice(page, "prompt")).toHaveText("九点开门");
   await practice(page, "hint").click();
@@ -162,7 +161,7 @@ test("phrase review works with both an explicit favorite and approved public ass
   expect(await attempts(page)).toMatchObject([{ activity: "phrase", materialSource: "favorite", result: "revealed" }]);
   await nav(page, "首页");
   await page.unroute("**/data/featured/batch-001/learning-assets.json");
-  await nav(page, "学习练习");
+  await nav(page, "练习");
   await select(page, "phrase");
   await expect(practice(page, "progress")).toHaveText("第 1 题 / 共 5 题");
   await practice(page, "skipRecall").click();
@@ -176,7 +175,7 @@ test("mobile phrase cloze keeps a compact textarea and only checks Enter after I
   await boot(page);
   await page.evaluate(() => LingoFlowFavoriteRepository.create({ type: "phrase", text: "open at nine", meaning: "九点开门",
     context: "The little shops open at nine every day." }));
-  await nav(page, "学习练习");
+  await nav(page, "练习");
   await select(page, "cloze");
   await expect(practice(page, "recallContext")).toHaveText("The little shops ____ every day.");
   const answer = practice(page, "answer");
@@ -195,7 +194,7 @@ test("mobile phrase cloze keeps a compact textarea and only checks Enter after I
 
 test("empty personal word practice gives a useful fallback", async ({ page }) => {
   await boot(page, { publicAssets: true });
-  await nav(page, "学习练习");
+  await nav(page, "练习");
   await select(page, "word");
   await expect(practice(page, "notice")).toContainText("没有适合这项练习的材料");
   await expect(practice(page, "recall")).toBeHidden();

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 510">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#ffb47e"/><stop offset=".5" stop-color="#ffda95"/><stop offset="1" stop-color="#d57349"/>
+    </linearGradient>
+    <g id="drum">
+      <rect width="71" height="91" rx="3" fill="#ffca87"/>
+      <rect x="4" y="4" width="63" height="14" fill="#e18c58"/>
+      <path d="M9 10h22" stroke="#864435" stroke-width="3"/>
+      <circle cx="58" cy="11" r="5" fill="#fee1ae"/>
+      <circle cx="35" cy="52" r="28" fill="#9d513b"/>
+      <circle cx="35" cy="52" r="24" fill="#243140" stroke="#ffe2aa" stroke-width="3"/>
+      <path d="M16 53q12-10 24 0t15-3a20 20 0 0 1-39 3" fill="#708083"/>
+      <path d="M24 40q6-6 13-5" stroke="#ffe1aa" fill="none" stroke-width="2"/>
+    </g>
+    <pattern id="blind" width="32" height="48" patternUnits="userSpaceOnUse">
+      <path fill="#f6c281" d="M0 0h32v48H0z"/><path fill="#a33729" d="M0 0h16v48H0z"/>
+    </pattern>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".6" numOctaves="3" stitchTiles="stitch"/></filter>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h360v510H0z"/>
+  <circle cx="262" cy="183" r="63" fill="#fff2c1"/>
+  <path fill="#e59661" d="M0 154l94 45 28-11 127 38 111-55v135H0"/>
+  <path fill="#ba6445" d="M0 193l107 37 90-16 56 21 107-25v73H0"/>
+  <path d="M0 231l65-25v13l38 16v-12h17v-25h10v25h12v17h114v-12l34-12 28 12v12h42v55H0" fill="#733836"/>
+  <g fill="none" stroke="#703931" stroke-width="1.6">
+    <path d="M0 190q130 56 360-6M0 198q209 53 360-10M320 246v-80m-16 10h31"/>
+    <path d="M45 98q6 1 9 5 4-7 12-8m-33 22q5 1 7 4 2-4 7-6m25-32q5 2 6 4 4-6 9-7"/>
+  </g>
+  <path fill="#352335" d="M0 246h360v264H0z"/>
+  <path fill="#ffc477" d="M0 283h360v139H0z"/>
+  <path fill="#ffdf95" d="M0 294h360v19H0z"/>
+  <path fill="#db8652" d="M0 284h360v10H0zM0 343h360v79H0z"/>
+  <path d="M0 310h360M0 337h360" stroke="#833b2f" stroke-width="4"/>
+  <use href="#drum" x="-7" y="343"/><use href="#drum" x="67" y="343"/><use href="#drum" x="141" y="343"/><use href="#drum" x="215" y="343"/><use href="#drum" x="289" y="343"/>
+  <path d="M0 379l126-96h24L0 396zm176 56l184-140v41L229 435z" fill="#fffde5" opacity=".2"/>
+  <path d="M0 440h360M66 276v165m147-165v165m74-165v165" stroke="#382632" stroke-width="9"/>
+  <path fill="url(#blind)" d="M0 250h360v36H0z"/>
+  <path d="M0 247h360M0 284h360M0 442h360" stroke="#673331" stroke-width="6"/>
+  <path fill="#182635" d="M0 459h360v51H0z"/>
+  <path filter="url(#grain)" opacity=".22" d="M0 0h360v510H0z"/>
+</svg>

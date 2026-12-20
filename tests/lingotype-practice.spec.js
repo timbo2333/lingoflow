@@ -115,12 +115,11 @@ test("articles select only their own immutable content and report missing sets",
   await expect(practice(page, "notice")).toHaveText("这组内容暂无可用的练习句子。");
 });
 
-test("mobile drawer, touch controls and composing Enter work in a dark viewport", async ({ page }) => {
+test("mobile dock, touch controls and composing Enter work in a dark viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("body")).toHaveClass(/darkMode/);
-  await page.locator("#learningMenuButton").click();
-  await page.getByRole("button", { name: "学习练习", exact: true }).click();
+  await page.locator(".edDock").getByRole("button", { name: "练习", exact: true }).click();
   await expect(page.locator("#learningSidebar")).not.toHaveClass(/show/);
   await openProvided(page);
   await practice(page, "beginRecall").click();

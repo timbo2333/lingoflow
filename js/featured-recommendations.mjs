@@ -1,3 +1,4 @@
+import { jacket } from "./edition-covers.mjs";
 import { normalizeReadingPreferences, recommendReading, READING_LEVELS } from "./reading-recommendations.mjs";
 
 export function createFeaturedRecommendations(panel, { getOwner, readScope, readProfile, openArticle }) {
@@ -48,6 +49,7 @@ export function createFeaturedRecommendations(panel, { getOwner, readScope, read
     const owner = profile.owner;
     ui.list.replaceChildren(...results.map(({ article, read, evidence, topicMatch, levelMatch }) => {
       const card = ui.template.content.firstElementChild.cloneNode(true);
+      card.prepend(jacket(article));
       const field = name => card.querySelector(`[data-recommendation-card="${name}"]`);
       field("english").textContent = article.titleEn;
       field("chinese").textContent = article.titleZh;

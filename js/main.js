@@ -4109,6 +4109,9 @@ function applyReadingPreferences() {
   document.documentElement.style.setProperty("--reader-font-size", `${prefs.fontSize}px`);
   document.documentElement.style.setProperty("--reader-line-height", prefs.lineHeight);
   applyAppearance(prefs.appearance);
+  document.querySelectorAll("[data-appearance]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.appearance === prefs.appearance));
+  });
 
   ["readerFontFamily", "readerFontFamilyQuick"].forEach(id => {
     const el = document.getElementById(id);
@@ -7225,8 +7228,7 @@ async function refreshHomeReview() {
   function renderState(hasRecords) {
     const returning = hasReading || hasRecords;
     home.dataset.learningState = returning ? "returning" : "first";
-    intro.textContent = returning ? "接着读手边的文章，也可以读一篇与你查过的词相关的短文。"
-      : "点词看释义，收藏喜欢的表达，随时回来复习。无需注册。";
+    intro.hidden = returning;
   }
   card.hidden = true;
   renderHomeRecentFavorites([]);
@@ -7296,6 +7298,7 @@ async function refreshHomeContinueReading(articles = null) {
       button.removeAttribute("aria-label");
       titleElement.textContent = "";
       metaElement.textContent = "";
+      container.dispatchEvent(new Event("editions:resume"));
       void refreshHomeReview();
       return false;
     }
@@ -7306,6 +7309,8 @@ async function refreshHomeContinueReading(articles = null) {
     start.hidden = true;
     button.disabled = false;
     button.dataset.articleId = article.id;
+    button.dataset.featuredId = article.sourceType === "library" && article.sourceId?.startsWith("featured:")
+      ? article.sourceId.slice(9) : "";
     button.setAttribute("aria-label", `继续阅读文章：${title}，${status.key === "opened" ? "已打开" : `已阅读 ${status.percent}%`}`);
     titleElement.textContent = title;
     metaElement.textContent = status.key === "opened" ? "已打开" : `已阅读 ${status.percent}%`;
@@ -7313,6 +7318,7 @@ async function refreshHomeContinueReading(articles = null) {
     progress.value = status.percent;
     excerptElement.textContent = getHomeArticleExcerpt(article.content, title);
     preview.hidden = !excerptElement.textContent;
+    container.dispatchEvent(new Event("editions:resume"));
     void refreshHomeReview();
     return true;
   } catch (_) {
@@ -7321,6 +7327,7 @@ async function refreshHomeContinueReading(articles = null) {
     container.hidden = true;
     start.hidden = false;
     delete button.dataset.articleId;
+    container.dispatchEvent(new Event("editions:resume"));
     void refreshHomeReview();
     return false;
   }
@@ -7767,13 +7774,14 @@ async function openPrivateReader(id, fromHistory = false) {
 }
 
 let personalGeneration = 0;
+let personalReady;
 function showPersonal(visible) {
   const generation = ++personalGeneration;
   const root = document.getElementById("personalReading");
   root.replaceChildren();
   if (!visible) return;
   const current = () => generation === personalGeneration;
-  import("./personal-page.mjs").then(page => page.mountPersonal(root,{
+  personalReady = import("./personal-page.mjs").then(page => page.mountPersonal(root,{
     current, readLearningScope, readReadingRecommendationProfile, openPrivateReader,
     openLearningView, openLingoTypePractice, getLearningOwner
   })).catch(() => { if (current()) root.textContent = "暂时无法打开本机短文。"; });
@@ -7878,7 +7886,7 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=context-1").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=editions-a").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       getOwner: getLearningOwner,
@@ -7939,7 +7947,7 @@ async function openLearningView(view, { focus = true } = {}) {
     const focusId = {
       home: "learningHome", import: "learningImportTitle", practice: "learningPracticeTitle", featured: "learningFeaturedTitle", memory: "learningArchiveTitle"
     }[view];
-    if (focusId) document.getElementById(focusId).focus();
+    if (focusId) document.getElementById(focusId).focus({ preventScroll: view === "home" });
   }
   return true;
 }
@@ -7951,16 +7959,22 @@ async function openHomeLookup() {
 function initializeLearningSpace() {
   const sidebar = document.getElementById("learningSidebar");
   const menu = document.getElementById("learningMenuButton");
-  const mobile = matchMedia("(max-width: 720px)");
-  function updateDrawerMode() {
-    if (sidebar.classList.contains("show")) closeModal(sidebar.id, { restoreFocus: false });
-    sidebar.classList.toggle("modalOverlay", mobile.matches);
-    if (!mobile.matches) ["aria-hidden", "aria-modal", "role", "tabindex"].forEach(name => sidebar.removeAttribute(name));
+  // Keep the actual auth/settings controls and their listeners across breakpoints.
+  const narrowHeader = matchMedia("(max-width: 760px)");
+  const account = document.getElementById("accountButton");
+  const settings = document.getElementById("homeSettingsButton");
+  function placeHeaderControls() {
+    if (narrowHeader.matches) sidebar.querySelector("nav").prepend(account, settings);
+    else document.querySelector(".edModes").before(account, settings);
   }
-  updateDrawerMode();
-  mobile.addEventListener("change", updateDrawerMode);
+  placeHeaderControls();
+  narrowHeader.addEventListener("change", placeHeaderControls);
+  document.getElementById("edListen").addEventListener("click", () =>
+    speakWord(document.getElementById("edQuote").textContent));
+  document.querySelectorAll("[data-appearance]").forEach(button => {
+    button.addEventListener("click", () => syncQuickReadingSetting("appearance", button.dataset.appearance));
+  });
   menu.addEventListener("click", () => {
-    if (!mobile.matches) return;
     menu.setAttribute("aria-expanded", "true");
     openModal(sidebar.id, { trigger: menu });
   });
@@ -7978,7 +7992,18 @@ function initializeLearningSpace() {
       } else {
         const { learningView, review } = link.dataset;
         const owner = getLearningOwner();
-        if (!await openLearningView(learningView) || !review) return;
+        if (!await openLearningView(learningView)) return;
+        if (link.id === "edCustom") {
+          const ready = personalReady;
+          await ready;
+          const editor = document.querySelector('#personalReading [data-p="editor"]');
+          if (ready === personalReady && editor && owner === getLearningOwner()) {
+            editor.open = true;
+            editor.querySelector("summary").focus();
+            editor.scrollIntoView({ block: "start" });
+          }
+        }
+        if (!review) return;
         const controller = await loadPracticePage();
         if (owner === getLearningOwner() && getAppNavigationState()?.view === "practice") controller.selectActivity(review);
       }
@@ -8723,7 +8748,7 @@ async function openSavedArticle(articleId, options = {}) {
     if (!openCurrent()) return false;
     const presentation = options.featured?.content === article.content ? options.featured :
       article.sourceType === "library" && article.sourceId?.startsWith("featured:")
-        ? import("./featured-page.mjs?v=context-1")
+        ? import("./featured-page.mjs?v=editions-a")
           .then(page => page.featuredReaderPresentation(article)).catch(() => null)
         : null;
     const restore = new AbortController();
@@ -8746,7 +8771,7 @@ async function openSavedArticle(articleId, options = {}) {
     if (!openCurrent()) return false;
     const glossIndex = featured && openedArticle.sourceType === "library" &&
       openedArticle.sourceId === "featured:" + featured.id && featured.content === openedArticle.content
-      ? await import("./featured-page.mjs?v=context-1").then(page => page.readerGlosses(featured)).catch(() => null)
+      ? await import("./featured-page.mjs?v=editions-a").then(page => page.readerGlosses(featured)).catch(() => null)
       : null;
     if (!openCurrent()) return false;
 
@@ -9202,7 +9227,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=context-1").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=editions-a").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();

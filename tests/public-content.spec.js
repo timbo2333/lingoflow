@@ -142,6 +142,10 @@ test("Reader keeps occurrence meanings local to a specific range, including afte
   offline = true;
   await page.reload();
   await read();
+  // The previous page's dictionary fixture is gone. Keep the cached Reader check offline too.
+  await page.evaluate(() => window.LingoFlowDictionaryLookupService.setProviders([{
+    name: "offline", lookup: async () => ({ status: "unavailable", reason: "legacy_dictionary_not_ready" })
+  }]));
   await roses.last().click();
   await expect(gloss).toContainText("升起");
   await expect(page.locator("#favoriteCurrentButton")).toHaveAttribute("aria-pressed", "true");

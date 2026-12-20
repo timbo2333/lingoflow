@@ -25,11 +25,14 @@
  <link rel="stylesheet" href="css/reading-experience.css?v=3">
 
 
+ <link rel="stylesheet" href="css/editions.css">
 </head>
 
 <body>
 <div class="page">
   <svg width="0" height="0" class="learningIconDefinitions" aria-hidden="true" focusable="false">
+    <symbol id="edSeal" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="18" cy="18" r="15.5"/><path d="M3 19C14 25 24 9 33 16M5 25Q14 29 26 20Q30 18 33 19"/><path fill="currentColor" stroke="none" d="M3 19A15.5 15.5 0 0 1 33 16C24 9 14 25 3 19Z"/></symbol>
+    <symbol id="edSpark" viewBox="0 0 24 24"><path d="m10 4 2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4ZM19 2v6m-3-3h6"/></symbol>
     <symbol id="learningIcon-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
     <symbol id="learningIcon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="learningIcon-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
@@ -59,11 +62,7 @@
 
   <header class="learningHeader">
     <div class="learningBrand">
-      <button id="learningMenuButton" class="learningMenuButton" type="button"
-              aria-label="打开导航菜单" aria-expanded="false" aria-controls="learningSidebar">
-        <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-menu"/></svg>
-      </button>
-      <h1>LingoFlow</h1>
+      <h1><a href="#learningHome" onclick="event.preventDefault();openLearningView('home')"><svg aria-hidden="true"><use href="#edSeal"/></svg>LingoFlow</a></h1>
     </div>
 
     <div class="topActions">
@@ -77,8 +76,15 @@
       </button>
       <button id="homeSettingsButton" class="secondary compactButton topSettingsButton"
               type="button" onclick="openSettings()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-settings"/></svg><span>设置</span></button>
-      <span id="favoriteSyncStatusBadge" class="syncStatusBadge" data-state="local"
-            role="status" aria-live="polite">收藏仅保存在当前设备</span>
+      <div class="edModes" role="group" aria-label="页面外观">
+        <button type="button" data-appearance="light" aria-label="日间" title="日间"><svg class="learningIcon" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+        <button type="button" data-appearance="dark" aria-label="夜间" title="夜间"><svg class="learningIcon" aria-hidden="true"><path d="M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z"/></svg></button>
+        <button type="button" data-appearance="system" aria-label="跟随系统" title="跟随系统"><svg class="learningIcon" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg></button>
+      </div>
+      <button id="learningMenuButton" class="learningMenuButton" type="button"
+              aria-label="打开导航菜单" aria-expanded="false" aria-controls="learningSidebar">
+        <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-menu"/></svg>
+      </button>
     </div>
   </header>
 
@@ -300,70 +306,71 @@
 
   <section id="inputPanel" class="learningWorkspace" data-view="home">
     <div class="learningShell">
-      <aside id="learningSidebar" class="learningSidebar" aria-label="学习空间导航"
+      <nav class="learningNav edDock" aria-label="主导航">
+            <button type="button" data-learning-view="home" aria-current="page"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-home"/></svg>首页</button>
+            <button type="button" data-learning-view="featured"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-book"/></svg>精选阅读</button>
+            <button id="myArticlesInputButton" type="button" onclick="openMyArticles()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg>私人藏书</button>
+            <button type="button" data-learning-view="practice"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-keyboard"/></svg>练习</button>
+            <button type="button" data-learning-view="memory"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-history"/></svg>学习档案</button>
+      </nav>
+      <aside id="learningSidebar" class="learningSidebar modalOverlay" role="dialog" aria-modal="true" aria-hidden="true" aria-label="学习空间导航"
              onpointerdown="modalBackdropPointerDown(event, 'learningSidebar')"
              onpointerup="modalBackdropPointerUp(event, 'learningSidebar')"
              onpointercancel="modalBackdropPointerCancel(event, 'learningSidebar')">
         <div class="learningSidebarCard">
           <button class="learningDrawerClose" type="button" aria-label="关闭导航菜单"
                   onclick="closeModal('learningSidebar')"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
-          <nav class="learningNav" aria-label="主导航">
-            <button type="button" data-learning-view="home" aria-current="page"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-home"/></svg>首页</button>
-            <button type="button" data-learning-view="featured"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-book"/></svg>精选阅读</button>
-            <button type="button" data-learning-view="practice"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-keyboard"/></svg>学习练习</button>
-            <button type="button" data-learning-view="memory"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-history"/></svg>我的学习档案</button>
+          <nav class="learningNav" aria-label="更多功能">
+            <button type="button" onclick="openHomeLookup()"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-search"/></svg>快速查词</button>
             <button id="learningImportNav" type="button" data-learning-view="import"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-import"/></svg>导入文章</button>
-            <button id="myArticlesInputButton" type="button" onclick="openMyArticles()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg>我的文章</button>
             <button type="button" onclick="openFavorites()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>我的收藏 <span id="favoriteCountBadge"></span></button>
             <button type="button" onclick="openVocabBook()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-history"/></svg>查询记录 <span id="vocabCountBadge"></span></button>
+            <button type="button" onclick="openHelp()"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-book"/></svg>使用帮助</button>
           </nav>
+      <span id="favoriteSyncStatusBadge" class="syncStatusBadge" data-state="local"
+            role="status" aria-live="polite">收藏仅保存在当前设备</span>
         </div>
       </aside>
 
       <main class="learningMain">
         <section id="learningHome" aria-label="首页" tabindex="-1" data-learning-state="first">
-          <header class="learningIntro">
-            <h2 id="homeLearningTitle"><span class="homeFirstTitle"><span>读你喜欢的英文，</span><span>学你真正用得上的英语。</span></span><span class="homeReturnTitle">继续你的英文阅读</span></h2>
-            <p id="homeLearningIntro">点词看释义，收藏喜欢的表达，随时回来复习。无需注册。</p>
-          </header>
-
-          <div class="learningPrimary">
-            <section id="homeContinueReading" class="learningCard learningContinueCard"
-                     aria-labelledby="homeContinueTitle" hidden>
-              <div class="learningContinueInfo">
-                <div class="learningEyebrow">继续阅读</div>
-                <h3 id="homeContinueTitle" class="learningTitle"></h3>
-                <div class="learningProgress">
-                  <progress id="homeContinueProgress" max="100" value="0" aria-hidden="true"></progress>
+          <section class="edStage" aria-label="首页书架">
+            <h2 id="homeLearningTitle" class="edSr">英文阅读</h2>
+            <p id="homeLearningIntro">读喜欢的英文，点词查释义，收藏后随时温习。</p>
+            <div class="edStack" role="group" aria-label="左右翻阅书封">
+              <button class="edPrev" type="button" aria-label="上一本"><svg class="learningIcon" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+              <button class="edVolume edLeft" type="button" aria-label="向左翻阅"></button>
+              <button class="edVolume edLead" type="button" aria-label="阅读当前文章" disabled></button>
+              <button class="edVolume edRight" type="button" aria-label="向右翻阅"></button>
+              <button class="edNext" type="button" aria-label="下一本"><svg class="learningIcon" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+            </div>
+            <div class="edCaption" aria-live="polite" aria-atomic="true">
+              <span id="homeStarterEnglish" class="edSr"></span>
+              <span id="edPlace"></span>
+              <blockquote><span lang="en" id="edQuote"></span>
+                <button id="edListen" type="button" aria-label="朗读摘句" hidden><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-speaker"/></svg></button>
+              </blockquote>
+            </div>
+            <div class="edActions">
+              <div id="homeContinueReading" hidden>
+                <div class="edSr">
+                  <span id="homeContinueTitle"></span>
+                  <progress id="homeContinueProgress" max="100" value="0"></progress>
                   <span id="homeContinueMeta"></span>
+                  <div id="homeContinuePreview"><span id="homeContinueExcerpt"></span></div>
                 </div>
-                <div class="learningCardActions">
-                  <button id="homeContinueButton" type="button" onclick="continueReadingFromHome()">
-                    继续阅读 <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-arrow"/></svg>
-                  </button>
-                </div>
+                <button id="homeContinueButton" class="edPrimary" type="button" onclick="continueReadingFromHome()">继续阅读 <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg></button>
               </div>
-              <div id="homeContinuePreview" class="learningPreview" lang="en" hidden>
-                <p id="homeContinueExcerpt"></p>
+              <div id="learningStartCard">
+                <button id="startFromFeatured" class="edPrimary" type="button" disabled>开始阅读 <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg></button>
+                <button id="homeExample" class="edPrimary" type="button" data-learning-example hidden>使用示例文本</button>
               </div>
-            </section>
-
-            <section id="learningStartCard" class="learningCard learningStartCard" aria-labelledby="homeStarterEnglish">
-              <div>
-                <div class="learningEyebrow">适合入门的短文</div>
-                <h3 id="homeStarterEnglish" class="learningTitle" lang="en">Just Five More Minutes</h3>
-                <p id="learningStartTitle">再待五分钟</p>
-                <p id="homeStarterMeta" class="homeStarterMeta">A2 · 生活故事 · 约 3 分钟</p>
-                <p id="learningStartDescription">周日的洗衣店里，艾米只想早点回家。收音机里的一首歌，却让爸爸放下了刚叠好的衣服。</p>
-                <div class="learningCardActions">
-                  <button id="startFromFeatured" type="button">开始阅读 <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg></button>
-                  <button id="homeExample" class="homeTextButton" type="button" data-learning-example hidden>使用示例文本</button>
-                </div>
-                <p id="homeStarterNotice" role="status"></p>
-              </div>
-              <blockquote id="homeStarterExcerpt" lang="en">On Sundays, Amy and Dad did their washing at the little shop on North Street. Amy always took a book, but it was hard to read there.</blockquote>
-            </section>
-
+              <button type="button" class="edPrimary" id="edReadPick" hidden>开始阅读 <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-arrow"/></svg></button>
+              <button type="button" id="edCustom" data-learning-view="memory"><svg class="learningIcon" aria-hidden="true"><use href="#edSpark"/></svg>定制短文</button>
+            </div>
+            <p id="homeStarterNotice" role="status"></p>
+          </section>
+          <div class="edBelow">
             <section id="homeReviewCard" class="learningCard learningPracticeCard" aria-labelledby="homePracticeTitle" hidden>
               <h3 id="homePracticeTitle" class="learningTitle">回顾学过的表达</h3>
               <p id="homeReviewDescription"></p>
@@ -371,7 +378,6 @@
                 <button id="homeReviewButton" class="secondary" type="button" data-learning-view="practice">开始练习</button>
               </div>
             </section>
-          </div>
           <div class="homeSecondaryActions" aria-label="其他学习方式">
             <button id="startFromImport" class="homeTextButton" type="button" data-learning-view="import">导入文章</button>
             <button class="homeTextButton" type="button" data-learning-view="practice">开始练习</button>
@@ -449,15 +455,16 @@
               <span class="versionBadge">V0.9.8</span>
             </div>
           </div>
+          </div>
         </section>
 
         <section id="learningFeatured" aria-labelledby="learningFeaturedTitle" hidden>
-          <header class="learningIntro">
+          <header class="edLibraryTitle">
+            <span lang="en">SELECTED READINGS</span>
             <h2 id="learningFeaturedTitle" tabindex="-1">精选阅读</h2>
-            <p>按主题和难度挑选英文文章。开始阅读后，文章会加入「我的文章」。</p>
           </header>
           <section class="learningCard featuredRecommendations" data-featured="recommendations" aria-labelledby="readingRecommendationsTitle" hidden>
-            <h3 id="readingRecommendationsTitle">为你推荐</h3>
+            <h3 id="readingRecommendationsTitle"><button type="button" aria-expanded="false" data-featured="suggest">为你推荐</button></h3>
             <details class="featuredPreferences" data-recommendation="preferences" hidden>
               <summary>学习偏好</summary>
               <form data-recommendation="form">
@@ -488,17 +495,22 @@
           </section>
           <div class="learningCard featuredFilters" data-featured="filters" hidden>
             <div class="featuredField">
-              <label for="featuredSearch">标题搜索</label>
-              <input id="featuredSearch" type="search" data-featured="query" maxlength="160" placeholder="英文或中文标题">
+              <label for="featuredSearch"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-search"/></svg><span class="edSr">标题搜索</span></label>
+              <input id="featuredSearch" type="search" data-featured="query" maxlength="160" placeholder="搜索中英文标题">
             </div>
             <div class="featuredField">
-              <label for="featuredTopic">主题</label>
+              <label class="edSr" for="featuredTopic">主题</label>
               <select id="featuredTopic" data-featured="topic"></select>
             </div>
             <div class="featuredField">
-              <label for="featuredLevel">难度</label>
+              <label class="edSr" for="featuredLevel">难度</label>
               <select id="featuredLevel" data-featured="level"></select>
             </div>
+            <button type="button" class="edTool" data-featured="layout" aria-label="切换至紧凑列表">
+              <svg class="learningIcon" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+              <svg class="learningIcon" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+            </button>
+            <div class="edCount"><span data-featured="count" role="status"></span><button type="button" class="edTool" data-featured="reset">重置筛选</button></div>
           </div>
           <div class="featuredStatus">
             <p data-featured="status" role="status"></p>
@@ -507,11 +519,19 @@
           </div>
           <p class="learningCard featuredEmpty" data-featured="empty" hidden></p>
           <div class="featuredArticles" data-featured="list"></div>
+          <dialog class="edDetail" data-featured="dialog" aria-labelledby="edDetailTitle">
+            <form method="dialog"><h3 id="edDetailTitle">读物详情</h3><button class="edTool" aria-label="关闭详情"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button></form>
+            <div data-featured="detailBody"></div>
+          </dialog>
           <template data-featured="template">
             <article class="learningCard featuredArticle">
-              <h3 class="learningTitle" lang="en" data-card="english"></h3>
+              <button class="edCover" data-card="cover" type="button" aria-haspopup="dialog"></button>
+              <div class="edLabel">
+                <h3 class="learningTitle" lang="en" data-card="english"></h3>
               <p class="featuredArticleTitleZh" data-card="chinese"></p>
-              <p class="featuredArticleMeta" data-card="meta"></p>
+              <p class="featuredArticleMeta"><span data-card="level"></span> <span data-card="meta"></span></p>
+              </div>
+              <div class="edDescription">
               <p class="featuredArticleSummary" data-card="summary"></p>
               <p class="featuredArticleAttribution" data-card="attribution"></p>
               <details class="featuredArticleSources">
@@ -520,6 +540,7 @@
                 <p data-card="sourceNote" hidden></p>
                 <ul data-card="references" hidden></ul>
               </details>
+              </div>
               <div class="learningCardActions">
                 <button type="button" data-card="read">开始阅读</button>
                 <button type="button" class="secondary" data-card="practice">句子练习</button>
@@ -1981,7 +2002,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js?v=public-copy-v1"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=personal-reading-v1"></script>
+<script src="js/main.js?v=editions-a"></script>
 
 </body>
 </html>
