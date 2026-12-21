@@ -7676,7 +7676,7 @@ window.addEventListener("lingoflow:auth-state", event => {
   const next = getLearningOwner(event.detail);
   if (learningOwner !== next) {
     learningIdentityEpoch++;
-    if (!document.getElementById("learningArchive").hidden) void selectJournal("review");
+    if (!document.getElementById("learningArchive").hidden) void selectJournal("review", false);
     if (document.getElementById("myArticlesModal").classList.contains("show")) void renderMyArticles();
     showPersonal(!document.getElementById("learningArchive").hidden && !isReaderViewActive());
     if (currentArticle?.personalOwner) {
@@ -7792,6 +7792,7 @@ function showPersonal(visible) {
   const current = () => generation === personalGeneration;
   personalReady = import("./personal-page.mjs?v=editions-b").then(page => page.mountPersonal(root,{
     current, readLearningScope, readReadingRecommendationProfile, openPrivateReader,
+    onRemove: () => { if (current()) void learningArchivePage?.refresh(); },
     openLearningView, openLingoTypePractice, getLearningOwner
   })).catch(() => { if (current()) root.textContent = "暂时无法打开本机短文。"; });
 }
@@ -8009,23 +8010,30 @@ async function openHomeLookup() {
   if (await openLearningView("home", { focus: false })) document.getElementById("directSearchInput").focus();
 }
 
+async function openPersonalEditor() {
+  const ready = personalReady;
+  const owner = getLearningOwner();
+  await selectJournal("review");
+  await ready;
+  const editor = document.querySelector("#personalReading [data-p=editor]");
+  if (ready !== personalReady || !editor || owner !== getLearningOwner() ||
+      getAppNavigationState()?.view !== "memory") return;
+  editor.open = true;
+  editor.querySelector("summary").focus({ preventScroll:true });
+  editor.scrollIntoView({ block:"start" });
+}
+
 function initializeLearningSpace() {
   document.querySelectorAll(".edTabs button").forEach(button => {
     button.onclick = () => {
       if (button.getAttribute("aria-pressed") !== "true") void selectJournal(button.dataset.journal);
     };
   });
-  document.getElementById("edCompose").onclick = async () => {
-    await selectJournal("review");
-    await personalReady;
-    const editor = document.querySelector("#personalReading [data-p=editor]");
-    if (editor) {
-      editor.open = true;
-      editor.querySelector("summary").focus();
-      editor.scrollIntoView({block:"start"});
-    }
+  document.getElementById("edCompose").onclick = openPersonalEditor;
+  document.getElementById("edShelfCustom").onclick = async () => {
+    const owner = getLearningOwner();
+    if (await openLearningView("memory") && getLearningOwner() === owner) await openPersonalEditor();
   };
-  document.getElementById("edShelfCustom").onclick = () => document.getElementById("edCustom").click();
   document.getElementById("edSource").onchange = () => void renderMyArticles();
   document.getElementById("edShelfMode").onclick = event => {
     const compact = document.getElementById("myArticlesList").classList.toggle("edCompact");
@@ -8072,16 +8080,7 @@ function initializeLearningSpace() {
           await selectJournal("practice");
           return;
         }
-        if (link.id === "edCustom") {
-          const ready = personalReady;
-          await ready;
-          const editor = document.querySelector('#personalReading [data-p="editor"]');
-          if (ready === personalReady && editor && owner === getLearningOwner()) {
-            editor.open = true;
-            editor.querySelector("summary").focus();
-            editor.scrollIntoView({ block: "start" });
-          }
-        }
+        if (link.id === "edCustom" && owner === getLearningOwner()) await openPersonalEditor();
         if (!review) return;
         const controller = await loadPracticePage();
         if (owner === getLearningOwner() && getAppNavigationState()?.view === "practice") controller.selectActivity(review);
@@ -8819,7 +8818,7 @@ async function renderMyArticles() {
         ? (renderFilter === "all"
           ? "没有找到相关文章"
           : "没有符合搜索和筛选条件的文章")
-        : "没有符合当前状态的文章";
+        : source ? "没有符合当前来源和阅读状态的藏书" : "没有符合当前状态的文章";
       setMyArticlesMessage(emptyMessage, "empty");
       return;
     }

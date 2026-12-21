@@ -60,7 +60,7 @@ body:not(.readerActive) .learningLibraryDialog .learningLibraryPanel {
 #myArticlesList .myArticleTitleEditor { flex-direction:column; }
 #myArticlesList .myArticleTitleInput { width:100%; min-width:0; }
 #myArticlesList .myArticleItem.editing .myArticleButtons { display:none; }
-#myArticlesList .myArticleMoreMenu { right:0; top:100%; }
+
 #myArticlesList .edPrivateItem summary { cursor:pointer; font-size:13px; padding:11px 0; }
 #myArticlesList .edPrivateItem details[open] { width:100%; }
 #myArticlesList .edPrivateItem select { display:block; margin-bottom:5px; }
@@ -92,10 +92,6 @@ body:not(.readerActive) .learningLibraryDialog :is(button.secondary,.iconClose) 
 #myArticlesModal #myArticlesSearch .learningIcon { top:50%; }
 #myArticlesModal #myArticlesSearch input:focus-visible { outline-offset:-2px; }
 #myArticlesModal .myArticlesFilterButton:not([aria-pressed=true]) { background:none; }
-@media(max-width:660px){
-  #myArticlesModal .myArticlesFilters { flex-wrap:nowrap; overflow-x:auto; }
-  #myArticlesModal .myArticlesFilterButton { flex:none; }
-}
 
 /* A journal index with the original collection tools docked in place. */
 #learningArchive, #learningPractice { padding:clamp(24px,5vh,64px) 0 24px; }
@@ -216,4 +212,70 @@ body:not(.readerActive) .learningLibraryDialog .learningCollectionModal { width:
   #learningPractice .edPracticePaper { padding:20px; }
   #learningPractice .practiceControls { gap:6px; }
   #learningPractice .practiceControls button { font-size:14px; padding-inline:12px; }
+}
+
+/* Personal editions • prompt and manuscript stay independent. */
+#personalReading { min-width:0; }
+#personalReading .customPanel { padding:0; margin:0; box-shadow:none; background:none; }
+#personalReading [data-p=editor] { scroll-margin-top:24px; }
+#personalReading [data-p=editor] > summary {
+  display:block; background:var(--ed-tint); color:var(--ed-ink); padding:36px 36px 132px;
+  border-radius:6px 26px 26px 6px; position:relative; overflow:hidden;
+}
+#personalReading [data-p=editor] > summary::-webkit-details-marker { display:none; }
+#personalReading [data-p=editor]:not([open]) > summary::after {
+  content:""; position:absolute; inset:auto 0 0; height:112px;
+  background:url('../assets/editions/dawn-sm.jpg') center 76%/cover;
+}
+#personalReading summary strong { font:500 clamp(27px,2.4vw,40px)/1.25 var(--ed-display); }
+#personalReading summary span { margin:0; }
+#personalReading summary .edKicker { color:var(--ed-hot); font-size:11px; margin-bottom:22px; }
+#personalReading .edTeaser { margin:18px 0 22px; font-size:15px; line-height:1.7; }
+#personalReading .edComposeLink { display:inline-block; padding:14px 22px; background:var(--ed-hot); color:var(--ed-on); font-size:15px; border-radius:28px; }
+#personalReading .edFold, #personalReading [open] > summary :is(.edTeaser,.edComposeLink) { display:none; }
+#personalReading [data-p=editor][open] > summary {
+  display:flex; justify-content:space-between; align-items:center; padding:0; border-radius:0; background:none; gap:14px;
+}
+#personalReading [data-p=editor][open] > summary strong { display:none; }
+#personalReading [open] > summary .edKicker { margin:0; }
+#personalReading [open] > summary .edFold { display:block; color:var(--ed-hot); padding:12px 0; }
+#learningArchive:has([data-p=editor][open])[data-journal=review] :is(.memoryOverview,.memoryGrid,.memoryWelcome) { display:none; }
+.edCustomSpread { display:grid; grid-template-columns:minmax(0,1.22fr) minmax(0,1fr); gap:clamp(28px,6vw,90px); align-items:start; margin:22px 0; }
+#personalReading h3 { font:500 clamp(24px,2vw,32px)/1.25 var(--ed-display); margin:12px 0; }
+#personalReading .edManuscript { background:var(--ed-tint); padding:clamp(20px,2.4vw,36px); border-radius:6px 26px 26px 6px; }
+#personalReading .edManuscript :is(textarea,.secondary,[data-p=preview]) { background:var(--ed-paper); color:var(--ed-ink); }
+#personalReading .edCustomSpread p { line-height:1.75; margin:12px 0 18px; }
+#personalReading .edCustomSpread p:empty { margin:0; }
+#personalReading .edCustomSpread :is(input,select,textarea) { border-color:var(--ed-line); background:var(--ed-paper); min-width:0; min-height:46px; }
+#personalReading .customChoices button[aria-pressed=true] { color:var(--ed-on); background:var(--ed-hot); }
+#personalReading .customChoices button[aria-pressed=false] { background:none; border-color:var(--ed-line); }
+#personalReading .edCustomSpread details { border-block:1px solid var(--ed-line); padding:9px 0; }
+#personalReading [data-p=library]:not(:empty) { margin:30px 0 0; }
+#personalReading [data-p=library] strong { color:var(--ed-ink); font:500 23px/1.25 var(--ed-serif); }
+#personalReading [data-p=library] .learningCardActions { gap:6px; }
+#personalReading [data-p=library] :is(select,button) { font-size:14px; padding-inline:11px; min-height:42px; }
+#personalReading [data-p=library] select { color:var(--ed-ink); border-color:var(--ed-line); }
+#personalReading [data-p=preview] p { color:var(--ed-ink); font:18px/1.65 var(--ed-serif); }
+@media(max-width:760px){
+  .edCustomSpread { grid-template-columns:minmax(0,1fr); margin:4px 0; gap:20px; }
+  #personalReading .edCustomSpread label { margin:9px 0; }
+  #personalReading .edCustomSpread p { margin:8px 0 12px; }
+  #personalReading .edCustomSpread .learningCardActions { margin-top:10px; }
+  #learningArchive[data-journal=review]:has([data-p=editor][open]) { padding-top:12px; }
+  #personalReading [data-p=editor]:not([open]) > summary { padding:22px 22px 100px; }
+  #personalReading [data-p=editor]:not([open]) > summary::after { height:78px; }
+  #personalReading .customRow { grid-template-columns: minmax(0,1fr) minmax(0,1.45fr); }
+}
+#personalReading [data-p=editor]:not([open]) + [data-p=library] {
+  max-height:260px; overflow:auto; padding-inline-end:6px;
+}
+#learningArchive[data-journal=review]:has([data-p=editor][open]) .edPageHead { display:none; }
+#learningArchive[data-journal=review]:has([data-p=editor][open]) .edTabs { margin-block:0 16px; }
+#myArticlesList .myArticleItem.editing .myArticleSummary { display:none; }
+#myArticlesList .myArticleMoreMenu { right:0; top:auto; bottom:100%; }
+@media(max-width:660px){
+  #myArticlesModal .myArticlesFilters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; }
+  #myArticlesModal .myArticlesFilters[hidden] { display:none; }
+  #myArticlesModal .myArticlesFilterButton { padding-inline:2px; }
+  #myArticlesList .myArticleMoreMenu { max-width:135px; }
 }

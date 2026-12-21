@@ -316,7 +316,8 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
   }
 
   function mount() {
-    if (lifecycle) return;
+    // Back from the shelf may reuse a mounted journal after a book was deleted.
+    if (lifecycle) return void refresh();
     lifecycle = new AbortController();
     const { signal } = lifecycle;
     browser.addEventListener("lingoflow:auth-state", () => void refresh(), { signal });
