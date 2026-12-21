@@ -551,11 +551,25 @@
         </section>
 
         <section id="learningArchive" aria-labelledby="learningArchiveTitle" hidden>
-          <header class="learningIntro">
-            <h2 id="learningArchiveTitle" tabindex="-1">我的学习档案</h2>
-            <p>回顾查过的词、收藏和练习。练习记录保存在本浏览器。</p>
+          <header class="edPageHead">
+            <div><div class="edKicker">MY JOURNAL</div><h2 id="learningArchiveTitle" tabindex="-1">学习档案</h2></div>
+            <div><button type="button" class="secondary" onclick="openHomeLookup()">查词</button>
+            <button type="button" id="edCompose">定制读物 →</button></div>
           </header>
-          <div id="personalReading"></div>
+          <nav class="edTabs" aria-label="档案分类">
+            <button type="button" data-journal="review" aria-pressed="true">回顾</button>
+            <button type="button" data-journal="favorites" aria-pressed="false">收藏</button>
+            <button type="button" data-journal="vocab" aria-pressed="false">查词</button>
+            <button type="button" data-journal="practice" aria-pressed="false">练习记录</button>
+          </nav>
+          <div id="edCollection" class="learningLibraryPanel" hidden></div>
+          <div id="edReviewLead">
+            <section id="edReadBooks">
+              <header><h3>翻过的书</h3><button type="button" class="homeTextButton" onclick="openMyArticles()">私人藏书 →</button></header>
+              <div data-memory="books"></div>
+            </section>
+            <div id="personalReading"></div>
+          </div>
           <p data-memory="notice" class="memoryNotice" role="status"></p>
           <section class="learningCard memoryWelcome" data-memory="welcome" hidden>
             <h3>让每次练习留下记录</h3>
@@ -580,6 +594,7 @@
               <details data-memory="history">
                 <summary><h3>练习历史</h3></summary>
                 <ul data-memory="practice"></ul>
+                <button type="button" class="secondary" data-memory="older" hidden>更早的练习</button>
               </details>
             </section>
             <section class="learningCard">

@@ -6,10 +6,10 @@ body:not(.readerActive) :is(.learningLibraryDialog,#learningArchive,#learningPra
   color:var(--ed-ink);
 }
 .edKicker { color:var(--ed-hot); font:600 12px/1.4 system-ui,sans-serif; letter-spacing:.23em; }
-body:not(.readerActive) :is(.learningLibraryDialog,#learningArchive,#learningPractice) button:not(.edShelfCover) {
+body:not(.readerActive) :is(.learningLibraryDialog,#learningArchive,#learningPractice) button:not(.edShelfCover,[data-journal],.practiceQuietAction,.practiceSkip,.practiceReveal,[data-review-mode]) {
   border-radius:28px;
 }
-body:not(.readerActive) :is(.learningLibraryDialog,#learningArchive,#learningPractice) button:not(.secondary,.iconClose,.edShelfCover,.homeTextButton,[aria-pressed],.collectionFilter,.favoriteLearningQuickButton,.iconButton) {
+body:not(.readerActive) :is(.learningLibraryDialog,#learningArchive,#learningPractice) button:is(#newDraftFromArticlesButton,.myArticleOpenButton,#edCompose,[data-p=generate],[data-p=save],[data-practice=start],[data-practice=check],[data-practice=beginRecall],[data-practice=next],[data-practice=again]) {
   background:var(--ed-hot); color:var(--ed-on); border-color:transparent;
 }
 body:not(.readerActive) .learningLibraryDialog { background:rgba(14,32,30,.44); }
@@ -95,4 +95,66 @@ body:not(.readerActive) .learningLibraryDialog :is(button.secondary,.iconClose) 
 @media(max-width:660px){
   #myArticlesModal .myArticlesFilters { flex-wrap:nowrap; overflow-x:auto; }
   #myArticlesModal .myArticlesFilterButton { flex:none; }
+}
+
+/* A journal index with the original collection tools docked in place. */
+#learningArchive, #learningPractice { padding:clamp(24px,5vh,64px) 0 24px; }
+.edPageHead, #edReadBooks header { display:flex; align-items:end; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.edPageHead h2 { margin:14px 0 0; font:500 clamp(36px,4.65vw,66px)/1.12 var(--ed-display); letter-spacing:-.045em; }
+.edPageHead button { padding:10px 20px; min-height:44px; }
+body:not(.readerActive) .learningLibraryDialog .learningCollectionModal { width:min(900px,100%); }
+#learningArchive .secondary, #learningPractice .secondary {
+  background:var(--ed-tint); border-color:transparent; color:var(--ed-ink);
+}
+#learningArchive .edTabs { display:flex; gap:26px; margin:32px 0; border-bottom:1px solid var(--ed-line); }
+#learningArchive .edTabs button {
+  padding:12px 0; border:0; border-radius:0; background:none; color:var(--ed-dim); font-size:16px; min-height:46px;
+}
+#learningArchive .edTabs button[aria-pressed=true] { color:var(--ed-hot); box-shadow:0 2px var(--ed-hot); }
+#learningArchive:not([data-journal=review]) :is(#edReviewLead,.memoryWelcome,.memoryOverview),
+#learningArchive[data-journal=practice] .memoryGrid > section:not(:has([data-memory=history],[data-memory=retry],[data-memory=export])),
+#learningArchive:has(#edCollection:not([hidden])) :is(.memoryGrid,.memoryNotice),
+#edCollection[hidden],#learningArchive [hidden] { display:none; }
+#edCollection .modalBody { padding:0; overflow:visible; max-height:none; }
+#edCollection .learningLibraryList { max-height:none; border:none; border-radius:0; background:none; overflow:visible; }
+#edCollection :is(.favoriteItem,.vocabItem) { padding:22px 0; background:none; }
+#edCollection :is(.favoriteWord,.vocabWord) { font:500 26px/1.25 var(--ed-serif); }
+#edCollection :is(.collectionManageMenu,.itemMoreMenu) { background:var(--ed-paper); }
+#edCollection .collectionFilter { border-radius:12px; }
+#edCollection .collectionFilter.isActive { background:var(--ed-paper); color:var(--ed-hot); }
+#edCollection .learningLibraryList > div { border-color:var(--ed-line); }
+#edReadBooks h3, #learningArchive .memoryGrid h3 { font:500 28px/1.35 var(--ed-display); margin:0 0 12px; }
+#edReadBooks header { border-bottom:1px solid var(--ed-line); align-items:baseline; }
+#edReviewLead { display:grid; grid-template-columns:minmax(0,1.22fr) minmax(0,1fr); gap:clamp(28px,7vw,98px); margin:18px 0 26px; }
+#edReviewLead:has([data-p=editor][open]) { display:block; }
+#edReviewLead:has([data-p=editor][open]) #edReadBooks { display:none; }
+#learningArchive .homeTextButton { color:var(--ed-hot); background:none; padding:0; border:none; }
+#edReadBooks [data-memory=books] { padding:15px 0; font-size:15px; color:var(--ed-dim); }
+#edReadBooks [data-memory=books] button {
+  width:100%; display:grid; grid-template-columns:65px minmax(0,1fr); gap:24px; text-align:left;
+  color:var(--ed-ink); margin:8px 0 18px; font:500 clamp(21px,1.8vw,27px)/1.14 var(--ed-serif);
+}
+#edReadBooks [data-memory=books] button:hover { color:var(--ed-hot); }
+#edReadBooks button > span + span { overflow-wrap:anywhere; white-space:normal; }
+#edReadBooks small { display:block; color:var(--ed-dim); font:13px/1.7 system-ui; margin-top:6px; }
+#learningArchive .memoryOverview { background:none; box-shadow:none; padding:12px 0; border-inline:0; border-radius:0; }
+#learningArchive .memoryOverview dd { color:var(--ed-hot); font:26px var(--ed-serif); }
+#learningArchive .memoryGrid { gap:28px 48px; }
+#learningArchive .memoryGrid > section {
+  background:none; border:0; border-radius:0; border-top:1px solid var(--ed-line); padding:20px 0 0; box-shadow:none;
+}
+#learningArchive .memoryGrid li { padding:14px 0; }
+#learningArchive .memoryGrid summary span { font:21px/1.35 var(--ed-serif); }
+#learningArchive .memoryGrid small { font-size:13px; line-height:1.6; }
+#learningArchive .memoryGrid summary::marker { color:var(--ed-hot); font-size:12px; }
+#learningArchive :is(.memoryWelcome,.customPanel) { background:var(--ed-paper); border:0; box-shadow:var(--ed-shadow); }
+#learningArchive .memoryWelcome { padding:16px 20px; margin:0 0 16px; }
+#learningArchive[data-journal=practice] .memoryGrid > section:has([data-memory=history]) { grid-row:1 / span 2; }
+@media(max-width:760px){
+  #edReviewLead,#learningArchive .memoryGrid { grid-template-columns:minmax(0,1fr); gap:18px; }
+  #learningArchive .edTabs { justify-content:space-between; margin:18px 0 24px; gap:4px; }
+  #learningArchive .edTabs button { font-size:15px; }
+  .edPageHead button { font-size:14px; padding:8px 13px; }
+  #edReadBooks h3,#learningArchive .memoryGrid h3 { font-size:23px; }
+  #edReadBooks [data-memory=books] button { grid-template-columns:46px minmax(0,1fr); gap:18px; font-size:20px; }
 }

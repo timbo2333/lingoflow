@@ -195,3 +195,40 @@ test("authenticated account namespaces stay separate and stale practice backups 
   expect(await attempts(page, "account:second-learner")).toHaveLength(0);
   expect(await attempts(page, "guest")).toHaveLength(1);
 });
+
+test("journal tabs reuse collection controls, preserve notes, export CSV and release on Back",async({page})=>{
+  await launch(page);
+  await page.evaluate(()=>{
+    LingoFlowFavoriteRepository.create({type:"word",text:"harbor",meaning:"港口",note:"test",tags:["sea"],context:"A safe harbor."});
+    addToVocab("harbor",null,"search");
+  });
+  await nav(page,"学习档案");
+  const tab = key => page.locator("button[data-journal="+key+"]").click();
+  await tab("favorites");
+  const host=page.locator("#edCollection");
+  await expect(host).toContainText("A safe harbor.");
+  await expect(host).toContainText("#sea");
+  await host.locator(".favoriteMore summary").click();
+  await host.locator(".editFavoriteButton").click();
+  await host.locator(".noteEditor").fill("a note");
+  await host.locator(".favoriteEditPanel").getByText("保存修改",{exact:true}).first().click();
+  await expect.poll(()=>page.evaluate(()=>LingoFlowFavoriteRepository.list()[0].note)).toBe("a note");
+  await page.setViewportSize({width:390,height:844});
+  await tab("vocab");
+  await host.locator("[data-history-view=high]").click();
+  await expect(host).toContainText("harbor");
+  await host.locator(".collectionManage summary").click();
+  const file=page.waitForEvent("download");
+  await host.getByText("导出 CSV").click();
+  expect((await file).suggestedFilename()).toMatch(/\.csv$/);
+  await tab("practice");
+  await expect(section(page,"practice")).toBeVisible();
+  await tab("favorites");
+  await expect(host).toContainText("a note");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.goBack();
+  await expect(page.locator("#favoritesModal #favoritesList")).toHaveCount(1);
+  await page.evaluate(()=>openFavorites());
+  await expect(page.locator("#favoritesModal")).toContainText("a note");
+  await expect(page.locator("#favoritesList")).toHaveCount(1);
+});

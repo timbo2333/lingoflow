@@ -2744,6 +2744,7 @@ function updateVocabBadges() {
 }
 
 function openVocabBook() {
+  if (!document.getElementById("learningArchive").hidden) void selectJournal("review");
   renderVocabBook();
   openModal("vocabModal", { initialFocus: "#vocabFilterInput" });
 }
@@ -3287,6 +3288,7 @@ async function toggleCurrentFavorite() {
 }
 
 function openFavorites() {
+  if (!document.getElementById("learningArchive").hidden) void selectJournal("review");
   renderFavorites();
   openModal("favoritesModal", { initialFocus: "#favoriteFilterInput" });
 }
@@ -7674,6 +7676,7 @@ window.addEventListener("lingoflow:auth-state", event => {
   const next = getLearningOwner(event.detail);
   if (learningOwner !== next) {
     learningIdentityEpoch++;
+    if (!document.getElementById("learningArchive").hidden) void selectJournal("review");
     if (document.getElementById("myArticlesModal").classList.contains("show")) void renderMyArticles();
     showPersonal(!document.getElementById("learningArchive").hidden && !isReaderViewActive());
     if (currentArticle?.personalOwner) {
@@ -7793,18 +7796,62 @@ function showPersonal(visible) {
   })).catch(() => { if (current()) root.textContent = "暂时无法打开本机短文。"; });
 }
 
+// Move the existing management controls, including their handlers, without
+// duplicating IDs or creating a second edit / CSV / deletion implementation.
+let journalHost;
+let journalRequest = 0;
+function releaseJournalControls() {
+  journalRequest++;
+  if (!journalHost) return;
+  closeContextualPopovers();
+  journalHost.append(document.querySelector("#edCollection > .modalBody"));
+  journalHost = null;
+}
+
+async function selectJournal(tab, refresh = true) {
+  const root = document.getElementById("learningArchive");
+  releaseJournalControls();
+  const token = journalRequest;
+  const host = document.getElementById("edCollection");
+  const collection = tab === "favorites" || tab === "vocab";
+  root.dataset.journal = tab;
+  root.querySelectorAll(".edTabs button").forEach(b => b.setAttribute("aria-pressed",String(b.dataset.journal === tab)));
+  host.hidden = !collection;
+  root.querySelector("[data-memory=history]").open = tab === "practice";
+  if (!collection) {
+    if (refresh && learningArchivePage && !root.hidden) void learningArchivePage.refresh();
+    return;
+  }
+  host.textContent = "正在读取本机资料…";
+  const scope = await readLearningScope();
+  if (token !== journalRequest || root.hidden) return;
+  if (!scope?.includeWorkspace || scope.owner !== getLearningOwner()) {
+    host.textContent = "请先在设置中确认当前账号与本机资料的关联。";
+    return;
+  }
+  const modal = document.getElementById(tab + "Modal");
+  if (modal.classList.contains("show")) return;
+  journalHost = prepareModalCard(modal);
+  host.replaceChildren(journalHost.querySelector(":scope > .modalBody"));
+  if (tab === "favorites") renderFavorites();
+  else renderVocabBook();
+}
+
 function showLearningArchive(visible) {
   showPersonal(visible);
   const root = document.getElementById("learningArchive");
   root.hidden = !visible;
+  releaseJournalControls();
   if (!visible) {
     learningArchivePage?.unmount();
     return;
   }
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=reading-experience-v1").then(({ createLearningArchive }) => {
+  void selectJournal("review", false);
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=editions-b").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
+      openBook: openSavedArticle, openPrivateReader, getArticleReadingLabel,
       openPractice: (sentences, options, canOpen) => openLingoTypePractice(
         { kind: "sentences", sentences }, { ...options, canOpen }),
       dictionaryLines: getDictionaryPresentationLines,
@@ -7963,6 +8010,21 @@ async function openHomeLookup() {
 }
 
 function initializeLearningSpace() {
+  document.querySelectorAll(".edTabs button").forEach(button => {
+    button.onclick = () => {
+      if (button.getAttribute("aria-pressed") !== "true") void selectJournal(button.dataset.journal);
+    };
+  });
+  document.getElementById("edCompose").onclick = async () => {
+    await selectJournal("review");
+    await personalReady;
+    const editor = document.querySelector("#personalReading [data-p=editor]");
+    if (editor) {
+      editor.open = true;
+      editor.querySelector("summary").focus();
+      editor.scrollIntoView({block:"start"});
+    }
+  };
   document.getElementById("edShelfCustom").onclick = () => document.getElementById("edCustom").click();
   document.getElementById("edSource").onchange = () => void renderMyArticles();
   document.getElementById("edShelfMode").onclick = event => {
@@ -9290,7 +9352,7 @@ function initializeFavoriteSync() {
   window.addEventListener("lingoflow:favorite-sync-applied", () => {
     refreshFavoriteUi();
     const modal = document.getElementById("favoritesModal");
-    if (modal?.classList.contains("show")) renderFavorites();
+    if (modal?.classList.contains("show") || journalHost?.parentNode === modal) renderFavorites();
   });
 
   void coordinator.bootstrap().then(result => {

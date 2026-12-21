@@ -31,7 +31,7 @@ function practiceOutcome(record) {
   return results[record.result];
 }
 
-export function createLearningArchive(root, { readScope, getData, openPractice, dictionaryLines, download }) {
+export function createLearningArchive(root, { readScope, getData, openPractice, dictionaryLines, download, openBook, openPrivateReader, getArticleReadingLabel }) {
   const ui = Object.fromEntries([...root.querySelectorAll("[data-memory]")].map(element => [element.dataset.memory, element]));
   const browser = root.ownerDocument.defaultView;
   const lists = [ui.recent, ui.frequent, ui.favorites, ui.practice, ui.retry];
@@ -184,13 +184,55 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
     }
   }
 
+  async function showBooks(active, current) {
+    const [{ jacket }, { listPrivate }] = await Promise.all([import("./edition-covers.mjs"), import("./personal-store.mjs")]);
+    const [ordinary, personal] = await Promise.all([
+      active.includeWorkspace ? browser.LingoFlowArticleLibrary.listArticles() : [],
+      listPrivate(active.owner)
+    ]);
+    const books = ordinary.filter(a => a.lastReadAt > a.createdAt || a.reading?.resume || a.reading?.updatedAt)
+      .map(article => ({ article, at: article.lastReadAt, label: getArticleReadingLabel(article) }));
+    for (const { id, reading, data } of personal) {
+      if (!reading?.resume) continue;
+      books.push({ article:{ id, title:data.title.en, titleZh:data.title.zh, level:data.suggestedLevel },
+        at:reading.resume.updatedAt || reading.updatedAt, label:"定制短文 · 可续读", private:true });
+    }
+    const latest = await readScope();
+    if (current !== generation || latest?.owner !== active.owner || latest.includeWorkspace !== active.includeWorkspace) return;
+    if (!books.length) ui.books.textContent = "打开一本精选读物，下一次从这里接着读。";
+    for (const book of books.sort((a,b) => (Date.parse(b.at)||0)-(Date.parse(a.at)||0)).slice(0,3)) {
+      const link = document.createElement("button");
+      link.className = "homeTextButton";
+      const name = document.createElement("span");
+      name.textContent = book.article.title;
+      const label = document.createElement("small");
+      label.textContent = book.label;
+      name.append(label);
+      link.append(jacket(book.article),name);
+      link.onclick = async () => {
+        link.disabled = true;
+        try {
+          const check = await readScope();
+          if (generation !== current || check?.owner !== active.owner || check.includeWorkspace !== active.includeWorkspace) return;
+          if (book.private) await openPrivateReader(book.article.id);
+          else await openBook(book.article.id, { isCurrent: () => generation === current });
+        } catch { ui.notice.textContent = "暂时无法打开，请到私人藏书查看。"; }
+        finally { link.disabled = false; }
+      };
+      ui.books.append(link);
+    }
+  }
+
   async function refresh(message = "") {
     const current = ++generation;
     scope = null;
     lists.forEach(list => list.replaceChildren());
     ui.overview.hidden = true;
     ui.welcome.hidden = true;
-    ui.history.open = false;
+    ui.books.replaceChildren();
+    ui.older.hidden = true;
+    ui.older.onclick = null;
+    ui.history.open = root.dataset.journal === "practice";
     ui.export.disabled = ui.import.disabled = true;
     ui.notice.textContent = "正在读取本机档案…";
     try {
@@ -210,6 +252,9 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
         return;
       }
       scope = next;
+      if (root.dataset.journal === "review") void showBooks(next, current).catch(() => {
+        if (generation === current) ui.books.textContent = "暂时无法读取藏书。";
+      });
       const recentCutoff = Date.now() - RECENT_QUERY_WINDOW;
       const frequent = rows.filter(row => Date.parse(row.lastSeen) >= recentCutoff).sort((a, b) => b.count - a.count);
       ui.queryCount.textContent = rows.reduce((total, row) => total + row.count, 0);
@@ -223,6 +268,14 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
       display(ui.recent, rows, queryRow, "查过的单词会出现在这里。");
       display(ui.favorites, data.favorites, favoriteRow, "收藏的单词或短语会出现在这里。");
       display(ui.practice, attempts, record => practiceRow(record), "完成一次练习后，可以在这里回顾。");
+      let count = MAX_ROWS;
+      ui.older.hidden = attempts.length <= count;
+      ui.older.onclick = () => {
+        const more = attempts.slice(count, count + 12);
+        ui.practice.append(...more.map(record => practiceRow(record)));
+        count += more.length;
+        ui.older.hidden = attempts.length <= count;
+      };
       ui.notice.textContent = message;
       ui.export.disabled = ui.import.disabled = false;
     } catch {
@@ -283,9 +336,11 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
     lifecycle?.abort();
     lifecycle = scope = fileScope = undefined;
     generation++;
+    ui.books.replaceChildren();
+    ui.older.onclick = null;
     lists.forEach(list => list.replaceChildren());
     ui.overview.hidden = true;
   }
 
-  return { mount, unmount };
+  return { mount, unmount, refresh };
 }
