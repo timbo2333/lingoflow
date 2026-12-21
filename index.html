@@ -28,6 +28,7 @@
  <link rel="stylesheet" href="css/editions.css">
  <link rel="stylesheet" href="css/editions-library.css">
  <link rel="stylesheet" href="css/editions-reader.css">
+ <link rel="stylesheet" href="css/editions-dictionary.css">
 </head>
 
 <body>
@@ -938,9 +939,17 @@
 
       <div id="wordCard" role="region" aria-label="单词释义" aria-busy="false">
         <div class="cardHeader">
+          <div class="wordCardActions">
+            <span class="edDictLabel">随文词典</span>
+            <button id="favoriteCurrentButton" class="cardButton dictionaryFavoriteButton"
+                    type="button" onclick="toggleCurrentFavorite()"
+                    aria-pressed="false" aria-label="收藏当前单词"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>收藏</button>
+            <button id="closeCard" type="button" onclick="closeWordCard()"
+                    title="关闭释义" aria-label="关闭单词释义"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
+          </div>
           <div class="dictionaryIdentity">
             <div class="wordLine">
-              <span id="currentWord" class="dictionaryHeadword">word</span>
+              <span id="currentWord" lang="en" class="dictionaryHeadword">word</span>
             </div>
             <div class="dictionaryPronunciationLine">
               <span id="phonetic" class="dictionaryPhonetic"></span>
@@ -949,14 +958,6 @@
                       title="朗读当前单词" aria-label="朗读当前单词"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-speaker"/></svg></button>
               <span id="partOfSpeech" class="dictionaryPos" hidden></span>
             </div>
-          </div>
-
-          <div class="wordCardActions">
-            <button id="favoriteCurrentButton" class="cardButton dictionaryFavoriteButton"
-                    type="button" onclick="toggleCurrentFavorite()"
-                    aria-pressed="false" aria-label="收藏当前单词"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>收藏</button>
-            <button id="closeCard" type="button" onclick="closeWordCard()"
-                    title="关闭释义" aria-label="关闭单词释义"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
           </div>
         </div>
 
@@ -967,6 +968,7 @@
             <div id="meaning" class="dictionaryDefinition" aria-live="polite"></div>
           </details>
 
+          <blockquote id="lookupSentence" lang="en" hidden></blockquote>
           <div id="morphologyBox" class="morphologyBox">
             <div class="morphologyTitle">词形关系</div>
             <div id="morphologyRelation" class="morphologyRelation"></div>
@@ -986,6 +988,10 @@
 
   <div id="phraseSelectionToolbar" class="phraseSelectionToolbar"
        role="toolbar" aria-label="词组选区操作" aria-hidden="true">
+    <div class="edPhraseHeading" hidden>
+      <span id="phraseSurface" lang="en"></span>
+      <button type="button" aria-label="关闭短语释义" onclick="hidePhraseSelectionToolbar(true)"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
+    </div>
     <div id="phraseGloss" hidden></div>
     <button id="phraseFavoriteButton" type="button"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>收藏词组</button>
     <button id="phraseSpeakButton" type="button"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-speaker"/></svg><span class="speechControlLabel">朗读</span></button>

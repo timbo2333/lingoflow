@@ -3901,6 +3901,15 @@ function positionPhraseSelectionToolbar() {
   const toolbar = document.getElementById("phraseSelectionToolbar");
   if (!toolbar?.classList.contains("show") || !phraseSelectionSnapshot?.range) return;
 
+  // Only the compact toolbar and mid-size overlay follow the text selection.
+  if (phraseSelectionSnapshot.gloss) {
+    const rail = matchMedia("(min-width: 1360px)").matches;
+    if (rail || matchMedia("(max-width: 820px)").matches) {
+      toolbar.style.left = rail ? document.querySelector("#readerLayout > aside").getBoundingClientRect().left + "px" : "";
+      toolbar.style.top = "";
+      return;
+    }
+  }
   const selectionRect = phraseSelectionSnapshot.range.getBoundingClientRect();
   if (!selectionRect.width && !selectionRect.height) return;
 
@@ -3940,8 +3949,14 @@ function showPhraseSelectionToolbar(snapshot) {
   if (!toolbar) return;
 
   const phraseGloss = document.getElementById("phraseGloss");
-  if (snapshot.gloss && document.getElementById("wordCard").classList.contains("show")) closeWordCard();
-  renderGloss(phraseGloss, snapshot.gloss);
+  if (document.getElementById("wordCard").classList.contains("show")) closeWordCard();
+  document.getElementById("phraseSurface").textContent = snapshot.gloss ? snapshot.text : "";
+  toolbar.querySelector(".edPhraseHeading").hidden = !snapshot.gloss;
+  // Touchend rechecks the selection even when the reader tapped the source
+  // disclosure. Preserve its open state and scroll for this exact occurrence.
+  if (!phraseSelectionSnapshot || snapshot.gloss !== phraseSelectionSnapshot.gloss) {
+    renderGloss(phraseGloss, snapshot.gloss);
+  }
   toolbar.classList.toggle("withGloss", Boolean(snapshot.gloss));
   phraseSelectionSnapshot = snapshot;
   suppressArticleWordClickUntil = Date.now() + 600;
@@ -6805,11 +6820,14 @@ function renderGloss(box, hit) {
   box.replaceChildren();
   box.hidden = !hit;
   if (!hit) return;
+  const label = document.createElement("span");
+  label.className = "edDictLabel";
+  label.textContent = "本文中";
   const lead = document.createElement("strong");
-  lead.textContent = [hit.phrase ? "" : "本文 ·", hit.partOfSpeech, hit.meaningZh].filter(Boolean).join("  ");
+  lead.textContent = [hit.partOfSpeech, hit.meaningZh].filter(Boolean).join("  ");
   const detail = document.createElement("details");
   const summary = document.createElement("summary");
-  summary.textContent = hit.definition ? "英文原释与来源" : "释义来源";
+  summary.textContent = hit.definition ? "英文释义与来源" : "释义来源";
   detail.append(summary);
   const lines = [
     hit.phrase && hit.expression && hit.expression !== hit.surface ? hit.expression : "",
@@ -6822,11 +6840,15 @@ function renderGloss(box, hit) {
     line.textContent = value;
     detail.append(line);
   }
-  box.append(lead, detail);
+  box.append(label, lead, detail);
+  box.scrollTop = 0;
 }
 
 async function showWordCard(word, contextSentence = "", sourceType = "article", gloss = null) {
   renderGloss(document.getElementById("readerGloss"), gloss);
+  const quote = document.getElementById("lookupSentence");
+  quote.textContent = gloss?.sentence || "";
+  quote.hidden = !quote.textContent;
   const general = document.getElementById("otherMeanings");
   general.open = true;
   general.querySelector("summary").hidden = !gloss;
@@ -6887,6 +6909,7 @@ async function showWordCard(word, contextSentence = "", sourceType = "article", 
   emptySide.style.display = "none";
   card.classList.add("show");
   card.scrollTop = 0;
+  card.querySelector(".cardHeader").scrollTop = 0;
   card.querySelector(".wordCardDetails").scrollTop = 0;
   document.body.classList.add("readerWordCardOpen");
   resetReaderHeaderScrollIntent();
