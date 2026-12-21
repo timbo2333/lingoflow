@@ -8068,6 +8068,10 @@ function initializeLearningSpace() {
         const { learningView, review } = link.dataset;
         const owner = getLearningOwner();
         if (!await openLearningView(learningView)) return;
+        if (link.hasAttribute("data-open-history")) {
+          await selectJournal("practice");
+          return;
+        }
         if (link.id === "edCustom") {
           const ready = personalReady;
           await ready;

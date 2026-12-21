@@ -239,3 +239,20 @@ test("practice preserves local articles, reading data, favorites and an unsaved 
   }), baseline.article.id);
   expect(after).toEqual(baseline);
 });
+
+test("Editions exercise index and journal link work on a narrow screen", async({page})=>{
+  await page.setViewportSize({width:320,height:680});
+  await page.locator(".edDock [data-learning-view=practice]").click();
+  for (const name of ["word","phrase","cloze","sentence"]) {
+    const button=page.locator('[data-review-mode="'+name+'"]');
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed","true");
+    await expect(practice(page,"start")).toBeEnabled();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await page.locator("[data-open-history]").click();
+  await expect(page.locator("button[data-journal=practice]")).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator("[data-memory=practice]")).toBeVisible();
+  await page.goBack();
+  await expect(practice(page,"setup")).toBeVisible();
+});

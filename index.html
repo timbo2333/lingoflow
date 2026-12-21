@@ -610,10 +610,11 @@
         </section>
 
         <section id="learningPractice" aria-labelledby="learningPracticeTitle" hidden>
-          <header class="learningIntro">
-            <h2 id="learningPracticeTitle" tabindex="-1">学习练习</h2>
-            <p data-practice="articleTitle" hidden></p>
+          <header class="edPageHead">
+            <div><div class="edKicker">LINGOTYPE</div><h2 id="learningPracticeTitle" tabindex="-1">学习练习</h2></div>
+            <button type="button" class="homeTextButton" data-learning-view="memory" data-open-history>练习记录 →</button>
           </header>
+          <p data-practice="articleTitle" hidden></p>
           <div class="learningCard practiceWorkspace">
             <div class="practiceRoundHeader">
               <span data-practice="progress" hidden></span>
@@ -627,6 +628,8 @@
                 <button type="button" class="secondary" data-review-mode="phrase" aria-pressed="false">短语回忆</button>
                 <button type="button" class="secondary" data-review-mode="cloze" aria-pressed="false">语境填空</button>
               </div>
+              <div class="edPracticePaper">
+              <div class="edKicker" aria-hidden="true"></div>
               <h3 class="learningTitle" tabindex="-1" data-practice="setupTitle">英文原句默写</h3>
               <p data-practice="setupDescription">先学习英文原句，再根据中文提示凭记忆写出来。检查结果以你刚学过的原句为准。</p>
               <div data-practice="sentenceOptions">
@@ -648,6 +651,7 @@
                 <button type="button" data-practice="start" disabled>开始本轮</button>
               </div>
               <p data-practice="notice" role="status"></p>
+              </div>
             </section>
             <section data-practice="study" hidden>
               <h3 class="learningTitle" tabindex="-1">先记住这句英文</h3>
