@@ -26,6 +26,7 @@
 
 
  <link rel="stylesheet" href="css/editions.css">
+ <link rel="stylesheet" href="css/editions-library.css">
 </head>
 
 <body>
@@ -996,6 +997,7 @@
     <div class="modalCard myArticlesModalCard learningLibraryPanel">
       <div class="modalHeader">
         <div>
+          <div class="edKicker">MY EDITIONS</div>
           <h2 id="myArticlesTitle" class="modalTitle"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg><span id="myArticlesViewTitle">我的文章</span></h2>
           <div id="myArticlesSubtitle" class="modalSub">按最近阅读排序</div>
         </div>
@@ -1008,8 +1010,9 @@
         <div class="myArticlesActions">
           <button id="myArticlesViewButton" class="secondary" type="button"
                   onclick="toggleMyArticlesView()">最近删除</button>
-          <button id="newDraftFromArticlesButton" type="button"
-                  onclick="startNewDraftFromMyArticles()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-plus"/></svg>新草稿</button>
+          <button id="edShelfCustom" type="button" class="secondary">定制短文</button>
+          <button id="newDraftFromArticlesButton" aria-label="导入文章 · 新草稿" type="button"
+                  onclick="startNewDraftFromMyArticles()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-plus"/></svg>导入文章</button>
         </div>
       </div>
 
@@ -1022,6 +1025,14 @@
         </button>
       </div>
 
+      <div id="edShelfTools">
+        <select id="edSource" aria-label="藏书来源">
+          <option value="">全部来源</option><option value="featured">精选阅读</option>
+          <option value="import">手动和 TXT</option><option value="personal">AI 定制</option>
+        </select>
+        <button type="button" class="secondary" id="edShelfMode" aria-pressed="false">紧凑列表</button>
+      </div>
+      <div id="edShelfWarning" role="status"></div>
       <div id="myArticlesSearch" class="myArticlesSearch collectionSearch">
         <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-search"/></svg>
         <input id="myArticlesSearchInput" class="smallInput" type="search"
@@ -2002,7 +2013,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js?v=public-copy-v1"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=editions-a"></script>
+<script src="js/main.js?v=editions-b"></script>
 
 </body>
 </html>

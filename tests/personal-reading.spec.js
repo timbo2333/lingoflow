@@ -231,3 +231,31 @@ test("copy guidance rejects corrupted JSON without changing valid article text",
   await ui(page, "generate").click();
   await expect(ui(page, "prompt")).toHaveValue(/只返回一个完整的 Markdown JSON 代码块/);
 });
+
+test("Editions shelf separates actions even when titles match", async({page:p})=>{
+  await load(p,fixture());
+  await expect(ui(p,"status")).toContainText("已保存");
+  await p.evaluate(async()=> {
+    await LingoFlowArticleLibrary.createArticle({title:"The Night Train",content:"Another train.",sourceType:"txt",sourceTitle:"train.txt"});
+  });
+  await p.locator("#myArticlesInputButton").click();
+  const books=p.locator("#myArticlesList .edBook");
+  await expect(books).toHaveCount(2);
+  await p.locator("#edSource").selectOption("personal");
+  await expect(books).toHaveCount(1);
+  await expect(books).toHaveAttribute("data-cover",/^personal:/);
+  await expect(p.locator("#myArticlesList .myArticleDeleteButton")).toHaveCount(0);
+  await p.locator("#edShelfMode").click();
+  await books.click();
+  await expect(p.locator("#article")).toContainText("We pack light.");
+  await p.goBack();
+  const personal=p.locator("#myArticlesList .edPrivateItem");
+  await personal.locator("summary").click();
+  p.once("dialog",d=>d.accept());
+  await personal.getByText("删除").click();
+  await expect(books).toHaveCount(1);
+  await expect(books).toHaveAttribute("data-cover",/^article:/);
+  await p.locator("#myArticlesViewButton").click();
+  await expect(p.locator("#myArticlesList")).toContainText("没有文章");
+  expect(await p.evaluate(async()=> (await LingoFlowArticleLibrary.listArticles()).map(a=>a.content))).toEqual(["Another train."]);
+});

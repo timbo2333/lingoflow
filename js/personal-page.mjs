@@ -165,49 +165,57 @@ export async function mountPersonal(root,api) {
     ui.library.replaceChildren();
     if (rows.length) ui.library.append(el("h3","我的定制短文"));
     for (const row of rows) {
-      const {id,data} = row;
-      const card = el("article","");
-      const actions = el("div","","learningCardActions");
-      const status = el("p","");
-      status.setAttribute("role","status");
-      function action(label,fn,primary=false) {
-        const b = el("button",label,primary?"":"secondary");
-        b.onclick = async () => {
-          if (!valid()) return;
-          b.disabled = true;
-          try { await fn(); }
-          catch { status.textContent="操作失败，请检查本机存储或重新打开学习档案。"; }
-          finally { b.disabled=false; }
-        };
-        actions.append(b);
-      }
-      const resume = row.reading?.resume;
-      card.append(el("strong",data.title.en),el("p",data.title.zh+" · "+data.suggestedLevel+" · "+data.topic),actions,status);
-      action(resume?"继续阅读":"阅读",async()=>{if(!await api.openPrivateReader(id)) throw Error();},true);
-      const select = el("select","");
-      select.setAttribute("aria-label","选择练习方式");
-      for (const [mode,name] of [["","原句默写"],["word","单词回忆"],["phrase","短语回忆"],["cloze","语境填空"]]) select.add(new Option(name,mode));
-      actions.append(select);
-      action("练习",async()=>{
-        const activity = select.value;
-        const materials = practiceSet(parsePersonal(JSON.stringify(data)),id,activity);
-        if (!materials.length) {status.textContent="本文暂无适合这种练习的材料。";return;}
-        await api.openLingoTypePractice({kind:"article",articleId:id,sentences:activity?[]:materials},
-          {articleTitle:data.title.zh,activity,materials,personalOwner:owner,canOpen:valid});
-      });
-      action("导出",()=>{
-        const url = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
-        const link = el("a","");
-        link.href=url; link.download=data.articleId+".json"; link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),1000);
-      });
-      action("删除",async()=>{
-        if (!confirm("删除本机短文和续读位置？收藏和练习记录仍会保留。")) return;
-        await removePrivate(owner,id);
-        await refresh();
-      });
-      ui.library.append(card);
+      ui.library.append(personalCard(row, {owner,valid,api,refresh}));
     }
   }
   await refresh().catch(()=>ui.library.textContent="本机存储暂不可用，请保留你的 JSON 文件。");
+}
+
+// Only this renderer owns private actions. Never delegate them to the article library.
+export function personalCard(row, {owner,valid,api,refresh}) {
+  const {id,data} = row;
+  const card = el("article","");
+  const actions = el("div","","learningCardActions");
+  const status = el("p","");
+  status.setAttribute("role","status");
+  function action(label,fn,primary=false) {
+    const b = el("button",label,primary?"":"secondary");
+    b.onclick = async () => {
+      if (!valid() || b.disabled) return;
+      b.disabled = true;
+      try {
+        if ((await api.readLearningScope())?.owner !== owner || !valid()) return;
+        await fn();
+      }
+      catch { status.textContent="操作失败，请检查本机存储或重新打开学习档案。"; }
+      finally { b.disabled=false; }
+    };
+    actions.append(b);
+  }
+  const resume = row.reading?.resume;
+  card.append(el("strong",data.title.en),el("p",data.title.zh+" · "+data.suggestedLevel+" · "+data.topic),actions,status);
+  action(resume?"继续阅读":"阅读",async()=>{if(!await api.openPrivateReader(id)) throw Error();},true);
+  const select = el("select","");
+  select.setAttribute("aria-label","选择练习方式");
+  for (const [mode,name] of [["","原句默写"],["word","单词回忆"],["phrase","短语回忆"],["cloze","语境填空"]]) select.add(new Option(name,mode));
+  actions.append(select);
+  action("练习",async()=>{
+    const activity = select.value;
+    const materials = practiceSet(parsePersonal(JSON.stringify(data)),id,activity);
+    if (!materials.length) {status.textContent="本文暂无适合这种练习的材料。";return;}
+    await api.openLingoTypePractice({kind:"article",articleId:id,sentences:activity?[]:materials},
+      {articleTitle:data.title.zh,activity,materials,personalOwner:owner,canOpen:valid});
+  });
+  action("导出",()=>{
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+    const link = el("a","");
+    link.href=url; link.download=data.articleId+".json"; link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  action("删除",async()=>{
+    if (!confirm("永久删除本机短文和续读位置？不会进入最近删除，建议先导出 JSON。收藏和练习记录仍会保留。")) return;
+    await removePrivate(owner,id);
+    if (valid()) await refresh();
+  });
+  return card;
 }

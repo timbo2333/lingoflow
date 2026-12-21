@@ -329,6 +329,6 @@ test("文章库空状态、390px 与 Dark Mode 保持清晰", async ({ page }) =
   expect(mobileLayout.controlsWidth).toBeGreaterThan(250);
 
   await page.evaluate(() => document.body.classList.add("darkMode"));
-  await expect(page.locator("#articleInputSurface")).toHaveCSS("background-color", "rgb(29, 29, 32)");
-  await expect(page.locator("#inputText")).toHaveCSS("color", "rgb(244, 244, 245)");
+  await expect(page.locator("#articleInputSurface")).toHaveCSS("background-color", "rgb(28, 35, 30)");
+  await expect(page.locator("#inputText")).toHaveCSS("color", "rgb(239, 244, 239)");
 });

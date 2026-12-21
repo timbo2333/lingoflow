@@ -7558,6 +7558,9 @@ function pushMyArticlesHistoryState(view) {
 }
 
 function hideMyArticlesModalUI() {
+  myArticlesRenderVersion++;
+  document.getElementById("myArticlesList").replaceChildren();
+  document.getElementById("edSource").value = "";
   finishModalClose("myArticlesModal");
   resetMyArticlesSearchState();
   myArticlesFilter = "all";
@@ -7580,7 +7583,7 @@ async function applyMyArticlesHistoryState(marker, options = {}) {
   }
 
   myArticlesView = marker.view;
-  openModal("myArticlesModal", { initialFocus: "#myArticlesSearchInput" });
+  openModal("myArticlesModal", { initialFocus: matchMedia("(max-width: 660px)").matches ? ".iconClose" : "#myArticlesSearchInput" });
   updateMyArticlesViewUI();
   setMyArticlesMessage("正在读取文章…", "loading");
 
@@ -7671,6 +7674,7 @@ window.addEventListener("lingoflow:auth-state", event => {
   const next = getLearningOwner(event.detail);
   if (learningOwner !== next) {
     learningIdentityEpoch++;
+    if (document.getElementById("myArticlesModal").classList.contains("show")) void renderMyArticles();
     showPersonal(!document.getElementById("learningArchive").hidden && !isReaderViewActive());
     if (currentArticle?.personalOwner) {
       closeWordCard();
@@ -7760,8 +7764,10 @@ async function openPrivateReader(id, fromHistory = false) {
   await flushReadingProgress();
   const row = await getPrivate(scope.owner,id);
   if (!row || generation !== readerOpenGeneration || epoch !== learningIdentityEpoch || scope.owner !== getLearningOwner() ||
-      getAppNavigationState()?.view !== view || (!fromHistory && view !== "memory")) return false;
+      getAppNavigationState()?.view !== view || (!fromHistory && view !== "memory" &&
+        !(view === "article-library" && document.getElementById("myArticlesModal").classList.contains("show")))) return false;
   const { article, glossIndex } = parsePersonal(JSON.stringify(row.data));
+  if (view === "article-library") hideMyArticlesModalUI();
   closeWordCard();
   privateDraft ??= { activeArticleId, currentArticle, articleDraftMode };
   activeArticleId = id;
@@ -7781,7 +7787,7 @@ function showPersonal(visible) {
   root.replaceChildren();
   if (!visible) return;
   const current = () => generation === personalGeneration;
-  personalReady = import("./personal-page.mjs").then(page => page.mountPersonal(root,{
+  personalReady = import("./personal-page.mjs?v=editions-b").then(page => page.mountPersonal(root,{
     current, readLearningScope, readReadingRecommendationProfile, openPrivateReader,
     openLearningView, openLingoTypePractice, getLearningOwner
   })).catch(() => { if (current()) root.textContent = "暂时无法打开本机短文。"; });
@@ -7957,6 +7963,13 @@ async function openHomeLookup() {
 }
 
 function initializeLearningSpace() {
+  document.getElementById("edShelfCustom").onclick = () => document.getElementById("edCustom").click();
+  document.getElementById("edSource").onchange = () => void renderMyArticles();
+  document.getElementById("edShelfMode").onclick = event => {
+    const compact = document.getElementById("myArticlesList").classList.toggle("edCompact");
+    event.currentTarget.setAttribute("aria-pressed", String(compact));
+    event.currentTarget.textContent = compact ? "书架模式" : "紧凑列表";
+  };
   const sidebar = document.getElementById("learningSidebar");
   const menu = document.getElementById("learningMenuButton");
   // Keep the actual auth/settings controls and their listeners across breakpoints.
@@ -8303,11 +8316,13 @@ function updateMyArticlesViewUI() {
   const viewButton = document.getElementById("myArticlesViewButton");
   const newDraftButton = document.getElementById("newDraftFromArticlesButton");
 
-  if (title) title.textContent = deletedView ? "最近删除" : "我的文章";
+  if (title) title.textContent = deletedView ? "最近删除" : "私人藏书";
+  document.getElementById("edShelfCustom").hidden = deletedView;
+  document.getElementById("edShelfTools").hidden = deletedView;
   if (subtitle) {
     subtitle.textContent = deletedView
-      ? "这里保留已删除的文章，可以随时恢复。"
-      : "按最近阅读排序";
+      ? "可恢复已删除的普通文章。定制短文仅可从已导出的 JSON 重新导入。"
+      : "按最近阅读或收录时间排序";
   }
   if (viewButton) viewButton.textContent = deletedView ? "← 我的文章" : "最近删除";
   if (newDraftButton) newDraftButton.hidden = deletedView;
@@ -8507,7 +8522,7 @@ function createMyArticleListItem(article, options = {}) {
   meta.append(readingMeta);
   if (!deletedView) {
     const lastRead = document.createElement("span");
-    lastRead.textContent = `最近阅读：${formatLearningDate(article.lastReadAt)}`;
+    lastRead.textContent = (hasOpenedArticle(article) ? "最近阅读：" : "收录于：") + formatLearningDate(article.lastReadAt);
     meta.append(lastRead);
   }
   meta.append(sourceMeta);
@@ -8629,11 +8644,25 @@ function createMyArticleListItem(article, options = {}) {
   return item;
 }
 
+function shelfCover(cover, read) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "edShelfCover";
+  button.setAttribute("aria-label", "阅读 " + cover.querySelector(".edName").textContent);
+  button.append(cover);
+  button.onclick = () => read.click();
+  return button;
+}
+
 async function renderMyArticles() {
   const box = document.getElementById("myArticlesList");
   if (!box) return;
 
   const renderVersion = ++myArticlesRenderVersion;
+  const identity = learningIdentityEpoch;
+  const source = document.getElementById("edSource").value;
+  const warning = document.getElementById("edShelfWarning");
+  warning.textContent = "";
   const renderView = myArticlesView;
   const renderFilter = myArticlesFilter;
   const renderSearchQuery = myArticlesSearchQuery;
@@ -8656,19 +8685,49 @@ async function renderMyArticles() {
     const library = window.LingoFlowArticleLibrary;
     if (!library) throw new Error("文章数据层未加载，请刷新页面后重试。");
 
-    const articles = await library.listArticles(deletedView ? { deletedOnly: true } : {});
+    // Only presentation models are combined. Keep the original workspace rows for
+    // home / continue and never pass personal IDs to the ordinary action builders.
+    const [articles, { jacket }] = await Promise.all([
+      library.listArticles(deletedView ? { deletedOnly: true } : {}), import("./edition-covers.mjs")
+    ]);
+    let privateShelf;
+    if (!deletedView) {
+      try {
+        const scope = await readLearningScope();
+        if (scope) {
+          const { listPrivate } = await import("./personal-store.mjs");
+          const { personalCard } = await import("./personal-page.mjs?v=editions-b");
+          const rows = await listPrivate(scope.owner);
+          if ((await readLearningScope())?.owner === scope.owner) privateShelf = { rows, personalCard, owner: scope.owner };
+        }
+      } catch { /* Keep the ordinary library available if the separate store fails. */ }
+    }
     if (renderVersion !== myArticlesRenderVersion ||
         renderView !== myArticlesView || renderFilter !== myArticlesFilter ||
         renderSearchQuery !== myArticlesSearchQuery) return;
 
-    updateMyArticlesSummary(articles, deletedView);
+    if (identity !== learningIdentityEpoch) return;
+    if (!deletedView && !privateShelf) warning.textContent = "暂时无法读取本机定制短文，请检查账号或浏览器存储。";
+    const personal = new Map();
+    const shelf = articles.slice();
+    for (const row of privateShelf?.rows || []) {
+      const book = {
+        id: row.id, title: row.data.title.en, titleZh: row.data.title.zh,
+        level: row.data.suggestedLevel, reading: row.reading,
+        lastReadAt: row.reading?.resume?.updatedAt || row.reading?.updatedAt || new Date(row.created).toISOString()
+      };
+      personal.set(book, row);
+      shelf.push(book);
+    }
+    if (personal.size) shelf.sort((a,b) => Date.parse(b.lastReadAt) - Date.parse(a.lastReadAt));
+    updateMyArticlesSummary(shelf, deletedView);
     updateMyArticlesContinueReading(
       deletedView ? null : getContinueReadingArticle(articles),
       deletedView
     );
     if (!deletedView) void refreshHomeContinueReading(articles);
 
-    if (!articles.length) {
+    if (!shelf.length) {
       setMyArticlesMessage(
         deletedView
           ? "最近删除中没有文章。"
@@ -8680,10 +8739,15 @@ async function renderMyArticles() {
 
     const statusFilteredArticles = deletedView
       ? articles
-      : filterMyArticlesByStatus(articles, renderFilter);
+      : filterMyArticlesByStatus(shelf, renderFilter).filter(book => {
+          const kind = personal.has(book) ? "personal" :
+            book.sourceType === "library" && book.sourceId?.startsWith("featured:") ? "featured" : "import";
+          return !source || source === kind;
+        });
     const visibleArticles = deletedView
       ? statusFilteredArticles
-      : filterMyArticlesBySearch(statusFilteredArticles, renderSearchQuery);
+      : statusFilteredArticles.filter(book => articleMatchesSearch(book, renderSearchQuery) ||
+          (personal.has(book) && normalizeArticleSearchText(book.titleZh).includes(renderSearchQuery)));
     if (!visibleArticles.length) {
       const emptyMessage = renderSearchQuery
         ? (renderFilter === "all"
@@ -8695,9 +8759,35 @@ async function renderMyArticles() {
     }
 
     const fragment = document.createDocumentFragment();
-    visibleArticles.forEach(article => fragment.appendChild(
-      createMyArticleListItem(article, { deletedView })
-    ));
+    for (const article of visibleArticles) {
+      const row = personal.get(article);
+      if (!row) {
+        const item = createMyArticleListItem(article, { deletedView });
+        const cover = jacket(article);
+        if (deletedView) item.querySelector(".learningArticleIcon").replaceWith(cover);
+        else item.querySelector(".learningArticleIcon").replaceWith(shelfCover(cover, item.querySelector(".myArticleOpenButton")));
+        fragment.append(item);
+        continue;
+      }
+      const valid = () => identity === learningIdentityEpoch && renderVersion === myArticlesRenderVersion &&
+        privateShelf.owner === getLearningOwner() && document.getElementById("myArticlesModal").classList.contains("show");
+      const item = privateShelf.personalCard(row, {
+        owner: privateShelf.owner, valid, refresh: renderMyArticles,
+        api: { readLearningScope, openPrivateReader, openLingoTypePractice }
+      });
+      item.className = "edPrivateItem";
+      const actions = item.querySelector(".learningCardActions");
+      const read = actions.firstElementChild;
+      const more = document.createElement("details");
+      more.innerHTML = "<summary>练习与管理</summary>";
+      more.append(...Array.from(actions.children).slice(1));
+      actions.append(more);
+      const label = document.createElement("small");
+      label.textContent = "AI 定制 · 仅本机" + (row.reading?.resume ? " · 可续读" : "");
+      actions.before(label);
+      item.prepend(shelfCover(jacket(article),read));
+      fragment.append(item);
+    }
     box.dataset.state = "ready";
     box.replaceChildren(fragment);
   } catch (error) {
