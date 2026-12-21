@@ -407,3 +407,37 @@ test("the server can reject a second conflict during keep-local without losing e
   }), id);
   expect(result).toMatchObject({ latest: { revision: "revision:3", progress: 0.72 }, local: 0.42, conflicts: 1, pushes: 2 });
 });
+
+for (const width of [1440, 390]) {
+  test("Editions passive Reader overlays and return with sync enabled " + width, async ({ page }) => {
+    const [id] = await boot(page);
+    await enable(page);
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(id => openSavedArticle(id), id);
+    const state = () => page.evaluate(async id => {
+      const local = await h.lib.getProgressContext(id, h.owner, { initialize: false });
+      return {
+        reading: local.article.reading, fence: local.fence,
+        desired: (await h.repo.getProgressDesired(...h.argsFor(id))).record,
+        attempts: await h.attemptsFor(id), pushes: h.pushes.length, movements: h.movements.length
+      };
+    }, id);
+    const before = await state();
+    expect(before).toMatchObject({ desired:null, attempts:[], pushes:0, movements:0 });
+    await page.locator("#article .word").first().click();
+    await expect(page.locator("#wordCard")).toBeVisible();
+    await page.locator("#closeCard").click();
+    await page.locator(".readerPrimaryActions > button").click();
+    await page.locator("#readerFontSizeQuick").selectOption("25");
+    await page.locator("#readerLineHeightQuick").selectOption("2.4");
+    await page.keyboard.press("Escape");
+    await page.locator("#readerMoreMenu summary").click();
+    await page.locator("#readerMoreMenu").getByRole("button",{ name:"设置", exact:true }).click();
+    await expect(page.locator("#progressSyncEnabled")).toBeChecked();
+    await page.keyboard.press("Escape");
+    await page.locator(".readerBackButton").click();
+    await expect(page.locator("#learningHome")).toBeVisible();
+    await page.waitForTimeout(850);
+    expect(await state()).toEqual(before);
+  });
+}

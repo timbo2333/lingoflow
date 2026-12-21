@@ -251,9 +251,12 @@ test("Editions shelf separates actions even when titles match", async({page:p})=
   await expect(p.locator("#article")).toContainText("We pack light.");
   await p.goBack();
   const personal=p.locator("#myArticlesList .edPrivateItem");
+  await expect(p.locator("#edSource")).toHaveValue("personal");
   await personal.locator("summary").click();
   p.once("dialog",d=>d.accept());
   await personal.getByText("删除").click();
+  await expect(books).toHaveCount(0);
+  await p.locator("#edSource").selectOption("");
   await expect(books).toHaveCount(1);
   await expect(books).toHaveAttribute("data-cover",/^article:/);
   await p.locator("#myArticlesViewButton").click();

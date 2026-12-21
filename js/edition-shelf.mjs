@@ -1,24 +1,6 @@
-import { jacket, firstBook } from "./edition-covers.mjs";
+import { jacket, firstBook, fadeCover } from "./edition-covers.mjs";
 
 const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-// The animation is a transient visual copy. Navigation and account checks run synchronously
-// with the original click, never on an animation timer.
-export function turnBook(element) {
-  if (!element?.animate || reduce()) return;
-  const { left, top, width, height } = element.getBoundingClientRect();
-  if (!width || !height) return;
-  const sheet = element.cloneNode(true);
-  sheet.classList.add("edTurning");
-  Object.assign(sheet.style, { left:left+"px", top:top+"px", width:width+"px", height:height+"px" });
-  document.body.append(sheet);
-  const turn = sheet.animate([
-    { transform:"perspective(1000px) rotateY(0deg)" },
-    { transform:"perspective(1000px) rotateY(-75deg) scale(1.08)", opacity:.85, offset:.68 },
-    { transform:"perspective(1000px) rotateY(-110deg)", opacity:0 }
-  ], { duration:360, easing:"ease-in-out" });
-  turn.onfinish = turn.oncancel = () => sheet.remove();
-}
 
 function sentence(text) {
   const first = text.trim().split(/(?<=[.!?])\s|\n/)[0];
@@ -117,7 +99,7 @@ export function homeShelf(root, read) {
     }
     touch = null;
   }, { passive:false });
-  const turn = () => turnBook(buttons[1].firstChild);
+  const turn = () => fadeCover(buttons[1].firstChild);
   resumeButton.addEventListener("click", turn, true);
   for (const button of [pick, start]) {
     button.onclick = () => {

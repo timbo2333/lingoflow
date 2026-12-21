@@ -27,6 +27,7 @@
 
  <link rel="stylesheet" href="css/editions.css">
  <link rel="stylesheet" href="css/editions-library.css">
+ <link rel="stylesheet" href="css/editions-reader.css">
 </head>
 
 <body>
@@ -874,7 +875,7 @@
 
         <details id="readerMoreMenu" class="readerPopover readerMorePopover">
           <summary class="readerControl" aria-label="更多阅读操作">
-            <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-more"/></svg>
+            <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-menu"/></svg>
           </summary>
           <div class="readerPopoverPanel readerMorePanel">
             <div class="readerMoreActions">
@@ -921,19 +922,18 @@
   <main id="readerLayout">
     <div class="readerReadingColumn">
       <header class="readerIntroduction">
+        <p id="readerArticleMeta" hidden></p>
         <h1 id="readerHeading" lang="en" hidden></h1>
         <p id="readerSubtitle" hidden></p>
-        <p id="readerArticleMeta" hidden></p>
-        <p class="readerTapHint"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-search"/></svg>点一下英文单词，即可查词</p>
+        <p class="readerTapHint"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-search"/></svg>轻点单词或划选短语</p>
       </header>
       <article id="article" aria-labelledby="readerArticleTitle"></article>
     </div>
 
     <aside aria-label="单词释义">
       <div id="emptySide">
-        <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-search"/></svg>
-        <h2>随读随查</h2>
-        <p>点一下英文单词，在这里看释义、听发音，或收藏想记住的词。</p>
+        <h2>随文词典</h2>
+        <p>读到想了解的词，点一下。<br>也可以选中一个短语。</p>
       </div>
 
       <div id="wordCard" role="region" aria-label="单词释义" aria-busy="false">

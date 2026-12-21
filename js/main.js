@@ -7559,6 +7559,22 @@ function pushMyArticlesHistoryState(view) {
   return getMyArticlesHistoryMarker();
 }
 
+// View state only. Keep private search text out of browser history and disk.
+let libraryReturn;
+function leaveLibraryForReader() {
+  const modal = document.getElementById("myArticlesModal");
+  if (modal.classList.contains("show") && myArticlesView === "active") {
+    libraryReturn = {
+      sessionId: myArticlesHistorySessionId,
+      source: document.getElementById("edSource").value,
+      search: document.getElementById("myArticlesSearchInput").value,
+      filter: myArticlesFilter,
+      top: modal.querySelector(".myArticlesModalCard").scrollTop
+    };
+  }
+  hideMyArticlesModalUI();
+}
+
 function hideMyArticlesModalUI() {
   myArticlesRenderVersion++;
   document.getElementById("myArticlesList").replaceChildren();
@@ -7579,9 +7595,16 @@ async function applyMyArticlesHistoryState(marker, options = {}) {
   myArticlesHistoryNavigationPending = false;
   cancelMyArticlesSearchDebounce();
 
+  const returning = !wasOpen && marker.view === "active" &&
+    libraryReturn?.sessionId === marker.sessionId ? libraryReturn : null;
   if (!wasOpen || options.resetSessionState) {
     resetMyArticlesSearchState();
-    myArticlesFilter = "all";
+    myArticlesFilter = returning?.filter ?? "all";
+    if (returning) {
+      document.getElementById("edSource").value = returning.source;
+      document.getElementById("myArticlesSearchInput").value = returning.search;
+      myArticlesSearchQuery = normalizeArticleSearchText(returning.search);
+    }
   }
 
   myArticlesView = marker.view;
@@ -7590,7 +7613,14 @@ async function applyMyArticlesHistoryState(marker, options = {}) {
   setMyArticlesMessage("正在读取文章…", "loading");
 
   if (!wasOpen) await flushReadingProgress();
-  return renderMyArticles();
+  const rendering = renderMyArticles();
+  const version = myArticlesRenderVersion;
+  await rendering;
+  if (returning && returning === libraryReturn && version === myArticlesRenderVersion &&
+      modal.classList.contains("show")) {
+    modal.querySelector(".myArticlesModalCard").scrollTop = returning.top;
+    libraryReturn = null;
+  }
 }
 
 function closeMyArticlesModal() {
@@ -7676,6 +7706,7 @@ window.addEventListener("lingoflow:auth-state", event => {
   const next = getLearningOwner(event.detail);
   if (learningOwner !== next) {
     learningIdentityEpoch++;
+    libraryReturn = null;
     if (!document.getElementById("learningArchive").hidden) void selectJournal("review", false);
     if (document.getElementById("myArticlesModal").classList.contains("show")) void renderMyArticles();
     showPersonal(!document.getElementById("learningArchive").hidden && !isReaderViewActive());
@@ -7770,7 +7801,7 @@ async function openPrivateReader(id, fromHistory = false) {
       getAppNavigationState()?.view !== view || (!fromHistory && view !== "memory" &&
         !(view === "article-library" && document.getElementById("myArticlesModal").classList.contains("show")))) return false;
   const { article, glossIndex } = parsePersonal(JSON.stringify(row.data));
-  if (view === "article-library") hideMyArticlesModalUI();
+  if (view === "article-library") leaveLibraryForReader();
   closeWordCard();
   privateDraft ??= { activeArticleId, currentArticle, articleDraftMode };
   activeArticleId = id;
@@ -7930,6 +7961,7 @@ async function openFeaturedArticle(article, signal, view = "featured") {
   }
   if (!isCurrent()) return false;
   if (saved.deletedAt) throw new Error("这篇文章在「我的文章 → 最近删除」中。恢复后可以继续阅读。");
+  if (view === "featured") featuredPage?.rememberPosition();
   return openSavedArticle(saved.id, { draftConfirmed: true, isCurrent, featured: article });
 }
 
@@ -8184,6 +8216,8 @@ function handleAppNavigationPopState(event) {
     navigation = createHomeNavigationState();
     replaceAppNavigationState(navigation);
   }
+  // Forward can reset window.scrollY before the asynchronous article open.
+  if (navigation.view === "reader" && !isReaderViewActive()) featuredPage?.rememberPosition();
   if (isReaderViewActive() && navigation.view !== "reader") {
     // Browser history may restore the destination scroll position before the
     // asynchronous Reader teardown finishes. That scroll is not reading.
@@ -8709,12 +8743,13 @@ function createMyArticleListItem(article, options = {}) {
   return item;
 }
 
-function shelfCover(cover, read) {
+function shelfCover(cover, read, fadeCover) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "edShelfCover";
   button.setAttribute("aria-label", "阅读 " + cover.querySelector(".edName").textContent);
   button.append(cover);
+  read.addEventListener("click", () => fadeCover(cover), { capture: true });
   button.onclick = () => read.click();
   return button;
 }
@@ -8752,7 +8787,7 @@ async function renderMyArticles() {
 
     // Only presentation models are combined. Keep the original workspace rows for
     // home / continue and never pass personal IDs to the ordinary action builders.
-    const [articles, { jacket }] = await Promise.all([
+    const [articles, { jacket, fadeCover }] = await Promise.all([
       library.listArticles(deletedView ? { deletedOnly: true } : {}), import("./edition-covers.mjs")
     ]);
     let privateShelf;
@@ -8830,7 +8865,7 @@ async function renderMyArticles() {
         const item = createMyArticleListItem(article, { deletedView });
         const cover = jacket(article);
         if (deletedView) item.querySelector(".learningArticleIcon").replaceWith(cover);
-        else item.querySelector(".learningArticleIcon").replaceWith(shelfCover(cover, item.querySelector(".myArticleOpenButton")));
+        else item.querySelector(".learningArticleIcon").replaceWith(shelfCover(cover, item.querySelector(".myArticleOpenButton"), fadeCover));
         fragment.append(item);
         continue;
       }
@@ -8850,7 +8885,7 @@ async function renderMyArticles() {
       const label = document.createElement("small");
       label.textContent = "AI 定制 · 仅本机" + (row.reading?.resume ? " · 可续读" : "");
       actions.before(label);
-      item.prepend(shelfCover(jacket(article),read));
+      item.prepend(shelfCover(jacket(article), read, fadeCover));
       fragment.append(item);
     }
     box.dataset.state = "ready";
@@ -8942,7 +8977,7 @@ async function openSavedArticle(articleId, options = {}) {
     draftSource = getArticleSource(openedArticle);
     initializeReadingProgressSession(openedArticle);
 
-    hideMyArticlesModalUI();
+    leaveLibraryForReader();
     await renderArticleText(openedArticle.content, {
       glossIndex,
       articleTitle: openedArticle.title,
@@ -9008,7 +9043,12 @@ function renderReaderIntroduction(text, featured) {
   heading.hidden = text.trimStart().split(/\r?\n/, 1)[0]?.trim() === readerArticleTitleState;
   subtitle.textContent = featured?.titleZh ?? "";
   subtitle.hidden = !subtitle.textContent;
-  meta.textContent = featured ? `${featured.level} · ${featured.topic} · 约 ${featured.minutes} 分钟` : "";
+  meta.replaceChildren();
+  if (featured) {
+    const level = document.createElement("span");
+    level.textContent = featured.level;
+    meta.append(level, ` · ${featured.topic} · 约 ${featured.minutes} 分钟`);
+  }
   meta.hidden = !meta.textContent;
   document.getElementById("article").setAttribute("aria-labelledby", heading.hidden ? "readerArticleTitle" : heading.id);
 }
@@ -9298,7 +9338,7 @@ async function editArticle(view = "import") {
   setReaderShellActive(false);
   void refreshHomeContinueReading();
 
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (view !== "featured") window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 async function startNewArticleDraft(source = { sourceType: "paste" }, options = {}) {

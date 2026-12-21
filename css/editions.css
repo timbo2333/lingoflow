@@ -1,5 +1,5 @@
-/* Editions • shell tokens stay outside the Reader and the existing modal system. */
-body:not(.readerActive) {
+/* Shared paper and ink. Shelf geometry stays outside the Reader. */
+body {
   --ed-bg:#f3f6f1; --ed-paper:#fffefa; --ed-ink:#1c352b; --ed-dim:#54685e;
   --ed-hot:#2c624b; --ed-on:#fffef7; --ed-tint:#e2ede4; --ed-line:#27483621;
   --ed-glass:#fafdf8cb; --ed-rim:#ffffffc9; --ed-shadow:0 9px 35px #1c423421,0 1px 3px #0e251317;
@@ -8,7 +8,7 @@ body:not(.readerActive) {
   --ed-bar:clamp(76px,10svh,107px); --ed-foot:calc(112px + env(safe-area-inset-bottom));
   background:var(--ed-bg);
 }
-body.darkMode:not(.readerActive) {
+body.darkMode {
   --ed-bg:#0d1c27; --ed-paper:#142635; --ed-tint:#203747; --ed-ink:#fff8e4;
   --ed-dim:#b0c0cb; --ed-line:#ffffff29; --ed-hot:#f6d090; --ed-on:#112033;
   --ed-glass:#112435d4; --ed-rim:#ffffff30; --ed-shadow:0 8px 36px #0003;
@@ -124,7 +124,7 @@ body:not(.readerActive) .learningHeader {
 .edSubtitle { font:4.4cqw/1.35 var(--ed-serif,Georgia,serif); letter-spacing:.12em; margin-top:4%; -webkit-line-clamp:2; }
 .edMark { position:absolute; bottom:5%; color:#fffdea; line-height:1; filter:drop-shadow(0 1px 2px #0004); }
 .edMark svg { width:8cqw; height:8cqw; }
-.edTurning { position:fixed; pointer-events:none; transform-origin:left; z-index:9999; }
+.edTurning { position:fixed; pointer-events:none; z-index:9999; }
 .edSr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .edStage {
   position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center;

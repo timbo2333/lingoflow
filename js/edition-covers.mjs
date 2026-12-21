@@ -86,3 +86,23 @@ export function jacket(article, size = "small") {
   part("edMark").innerHTML = '<svg viewBox="0 0 36 36"><use href="#edSeal"/></svg>';
   return cover;
 }
+
+// The animation is a transient visual copy. Navigation and account checks run synchronously
+// with the original click, never on an animation timer.
+export function fadeCover(element) {
+  if (!element?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const { left, top, width, height } = element.getBoundingClientRect();
+  if (!width || !height) return;
+  const sheet = element.cloneNode(true);
+  sheet.classList.add("edTurning");
+  Object.assign(sheet.style, { left:left+"px", top:top+"px", width:width+"px", height:height+"px" });
+  document.body.append(sheet);
+  try {
+    const fade = sheet.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 200, easing: "ease-out"
+    });
+    fade.onfinish = fade.oncancel = () => sheet.remove();
+  } catch {
+    sheet.remove(); // An optional transition must never block opening the article.
+  }
+}
