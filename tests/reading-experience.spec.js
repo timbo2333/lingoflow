@@ -1,8 +1,12 @@
 const { test, expect } = require("./progress-strict-test");
 const { contentBundle } = require("./public-content-fixture");
 
-const selectView = (page, name) => page.getByRole("navigation", { name: "主导航" })
-  .getByRole("button", { name, exact: true }).click();
+async function selectView(page, name) {
+  const main = page.locator(".edDock").getByRole("button", { name, exact: true });
+  if (await main.isVisible()) return main.click();
+  await page.locator("#learningMenuButton").click();
+  await page.locator("#learningSidebar").getByRole("button", { name, exact: true }).click();
+}
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1"));
@@ -25,7 +29,7 @@ test("the starter title, action and geometry are stable while the public catalog
   await page.goto("/");
   const starter = page.locator("#learningStartCard");
   const picks = page.locator("#homeFeaturedList");
-  await expect(starter.locator("h3")).toHaveText("Just Five More Minutes");
+  await expect(page.locator(".edLead .edName")).toHaveText("Just Five More Minutes");
   await expect(starter.getByRole("button", { name: "开始阅读" })).toBeVisible();
   await expect(picks.locator("li:visible")).toHaveCount(2);
   await expect(picks).not.toContainText("Just Five More Minutes");
@@ -34,7 +38,7 @@ test("the starter title, action and geometry are stable while the public catalog
   release();
   await responseArrived;
   await page.evaluate(async () => (await import("/js/public-content-store.mjs?v=public-retry-v1")).loadPublicLearningContent());
-  await expect(starter.locator("h3")).toHaveText("Just Five More Minutes");
+  await expect(page.locator(".edLead .edName")).toHaveText("Just Five More Minutes");
   const after = await starter.boundingBox();
   expect(after).toEqual(before);
   expect({ text: await picks.textContent(), bounds: await picks.boundingBox() }).toEqual(picksBefore);
@@ -47,9 +51,9 @@ test("the starter title, action and geometry are stable while the public catalog
 test("mobile article picks are compact and dictionary actions stay reachable above scrolling definitions", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 });
   await page.goto("/");
-  const firstTitle = page.locator(".homeFirstTitle");
-  await expect(firstTitle.locator("span").first()).toBeVisible();
-  expect(await firstTitle.locator("span").evaluateAll(lines => lines.every(line => {
+  const firstTitle = page.locator("#homeLearningIntro");
+  await expect(firstTitle).toBeVisible();
+  expect(await firstTitle.evaluateAll(lines => lines.every(line => {
     const range = document.createRange();
     range.selectNodeContents(line);
     return range.getClientRects().length === 1;
@@ -110,7 +114,7 @@ test("featured headings are presentation only, and opening an article records no
   await page.goBack();
   await expect(home.locator("#homeRecentList")).toContainText("已打开");
   await expect(home.locator("#homeContinueMeta")).toHaveText("已打开");
-  await page.getByRole("button", { name: "我的文章", exact: true }).click();
+  await page.getByRole("button", { name: "私人藏书", exact: true }).click();
   const articles = page.locator("#myArticlesModal");
   await articles.getByRole("button", { name: "已打开", exact: true }).click();
   await expect(articles.locator(".myArticleItem")).toHaveCount(1);
@@ -137,7 +141,7 @@ test("empty collections lead to actions and the verified test announcement stays
   await selectView(page, "我的收藏");
   await page.getByRole("button", { name: "找一篇文章" }).click();
   await expect(page.locator("#learningFeatured")).toBeVisible();
-  await selectView(page, "我的学习档案");
+  await selectView(page, "学习档案");
   await page.getByRole("button", { name: "试一次原句练习" }).click();
   await expect(page.locator("#learningPractice")).toBeVisible();
 });

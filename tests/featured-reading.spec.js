@@ -53,15 +53,16 @@ test("home previews real readable articles and reuses the same Reader copy as th
   expect((await articles(page)).map(article => article.id)).toEqual([personalId]);
 });
 
-test("mobile drawer shows only real actions and combines search, topic and level", async ({ page }) => {
+test("mobile dock shows only real actions and combines search, topic and level", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await prepare(page);
-  await page.locator("#learningMenuButton").click();
+  await expect(page.locator(".edDock")).toBeVisible();
   await page.getByRole("button", { name: "精选阅读", exact: true }).click();
   await expect(page.locator("body")).toHaveClass(/darkMode/);
   await expect(page.locator(".featuredArticle")).toHaveCount(3);
-  await expect(card(page, editorial.titleEn).getByRole("button")).toHaveCount(2);
+  await expect(card(page, editorial.titleEn).getByRole("button")).toHaveCount(3);
+  await expect(card(page, editorial.titleEn).getByRole("button", { name: /查看详情/ })).toBeVisible();
   await expect(card(page, readOnly.titleEn).getByRole("button", { name: "句子练习" })).toHaveCount(0);
   await expect(card(page, practiceOnly.titleEn).getByRole("button", { name: "开始阅读" })).toHaveCount(0);
   await page.getByLabel("主题", { exact: true }).selectOption("日常生活");

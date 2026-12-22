@@ -1,6 +1,8 @@
+import { homeShelf } from "./edition-shelf.mjs";
+import { firstBook as starterId, jacket, fadeCover } from "./edition-covers.mjs";
 import { FEATURED_LEVELS, filterFeaturedArticles, loadFeaturedCatalog } from "./featured-content.mjs";
 import { loadPublicLearningContent } from "./public-content-store.mjs?v=public-retry-v1";
-import { createFeaturedRecommendations } from "./featured-recommendations.mjs";
+import { createFeaturedRecommendations } from "./featured-recommendations.mjs?v=editions-a";
 
 import { buildContextIndex } from "./context-dictionary.mjs";
 
@@ -10,7 +12,6 @@ export function readerGlosses(article) {
 }
 
 const openedCatalogs = new Map();
-const starterId = "lf-b001-five-more-minutes";
 const bundledCatalog = options => loadFeaturedCatalog(options).then(articles => {
   rememberArticles(articles);
   return articles;
@@ -64,8 +65,7 @@ export function renderHomeFeatured(root, openArticle) {
   const status = root.querySelector("#homeFeaturedStatus");
   const start = root.querySelector("#startFromFeatured");
   const template = root.querySelector("#homeFeaturedItem");
-  const headline = root.querySelector("#homeStarterEnglish");
-  const meta = root.querySelector("#homeStarterMeta");
+  const shelf = homeShelf(root, open);
   const notice = root.querySelector("#homeStarterNotice");
   let opening = false;
   async function open(button, label, article) {
@@ -86,27 +86,19 @@ export function renderHomeFeatured(root, openArticle) {
     const selected = usable.find(article => article.id === starterId) ?? usable.sort((a, b) =>
       FEATURED_LEVELS.indexOf(a.level) - FEATURED_LEVELS.indexOf(b.level) || a.minutes - b.minutes)[0];
     if (!selected) throw Error("Bundled article unavailable");
-    root.querySelector("#learningStartTitle").textContent = selected.titleZh;
-    root.querySelector("#learningStartDescription").textContent = selected.summary;
-    headline.textContent = selected.titleEn;
-    meta.textContent = `${selected.level} · ${selected.topic} · 约 ${selected.minutes} 分钟`;
-    const preview = selected.content.trimStart().slice(0, 150);
-    const lastSentence = preview.lastIndexOf(". ");
-    const excerpt = lastSentence > 65 ? preview.slice(0, lastSentence + 1) : preview.trimEnd() + "…";
-    root.querySelector("#homeStarterExcerpt").textContent = excerpt;
+    shelf(usable, selected);
     return selected;
   }).catch(() => {
     start.hidden = true;
-    root.querySelector("#homeStarterExcerpt").hidden = true;
     root.querySelector("#homeExample").hidden = false;
     notice.textContent = "入门短文暂不可用，也可以使用示例文本。";
     return null;
   });
-  start.addEventListener("click", async () => open(start, notice, await starter));
   const publicCatalog = loadPublicLearningContent().then(({ articles, learningAssets }) => {
     rememberArticles(articles, learningAssets);
     return articles;
   }).catch(() => []);
+  void Promise.all([publicCatalog, starter]).then(([all, entry]) => { if (all.length) shelf(all, entry); });
   // Keep the home picks stable while the full public catalog loads in the background.
   void Promise.all([bundled.catch(() => publicCatalog), starter]).then(([articles, selected]) => {
     const readable = articles.filter(article => article.content && article.id !== (selected?.id ?? starterId));
@@ -134,6 +126,10 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
   let articles = [];
   let exercisesByArticle = new Map();
   let recommendationCatalog;
+  let readerReturn;
+  function rememberPosition(coverId) {
+    if (lifecycle) readerReturn = { owner: getOwner(), top: window.scrollY, coverId };
+  }
   const recommendations = createFeaturedRecommendations(ui.recommendations, {
     getOwner, readScope, readProfile, openArticle: (button, article) => act(button, article, openArticle)
   });
@@ -149,6 +145,10 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     if (pending) return;
     const current = new AbortController();
     pending = current;
+    if (action === openArticle) {
+      const cover = button.closest(".featuredArticle, .featuredRecommendation, .edDetail")?.querySelector(".edBook");
+      fadeCover(cover);
+    }
     button.disabled = true;
     ui.actionStatus.textContent = "";
     try {
@@ -161,17 +161,47 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     }
   }
 
-  function render() {
+  function showDetail(card, article, sentences) {
+    const body = ui.detailBody;
+    const art = jacket(article, "neighbor");
+    const label = card.querySelector(".edLabel").cloneNode(true);
+    const description = card.querySelector(".edDescription").cloneNode(true);
+    const actions = card.querySelector(".learningCardActions").cloneNode(true);
+    const note = document.createElement("p");
+    note.className = "edNote";
+    note.textContent = [article.content && "开始阅读后加入私人藏书", sentences && `原句练习 · ${sentences.length} 句`]
+      .filter(Boolean).join("　/　");
+    for (const button of actions.querySelectorAll("button")) {
+      button.onclick = () => {
+        if (button.dataset.card === "read") {
+          void act(button, article, openArticle);
+          ui.dialog.close();
+          return;
+        }
+        ui.dialog.close();
+        card.querySelector(`[data-card="${button.dataset.card}"]`).click();
+      };
+    }
+    body.replaceChildren(art, label, description, actions, note);
+    ui.dialog.showModal();
+    ui.dialog.scrollTop = 0;
+  }
+
+  function render(restoreCover) {
+    ui.dialog.close();
+    ui.detailBody.replaceChildren();
     const results = filterFeaturedArticles(articles, {
       query: ui.query.value, topic: ui.topic.value, level: ui.level.value
     });
+    ui.count.textContent = results.length + " 本";
     ui.list.replaceChildren(...results.map(article => {
       const card = ui.template.content.firstElementChild.cloneNode(true);
       const set = (part, value) => { card.querySelector(`[data-card="${part}"]`).textContent = value; };
       set("english", article.titleEn);
       set("chinese", article.titleZh);
       set("summary", article.summary);
-      set("meta", `${article.topic} · ${article.level} · 约 ${article.minutes} 分钟`);
+      set("level", article.level);
+      set("meta", `${article.topic} · 约 ${article.minutes} 分钟`);
       set("attribution", publicAttribution(article.source.attribution));
       set("rights", article.source.rights);
       set("sourceNote", article.source.note);
@@ -193,6 +223,11 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       read.hidden = !article.content;
       const sentences = exercisesByArticle.get(article.id);
       practice.hidden = !sentences;
+      const cover = card.querySelector('[data-card="cover"]');
+      cover.append(jacket(article));
+      if (article.id === restoreCover) cover.classList.add("edReturned");
+      cover.setAttribute("aria-label", "查看详情：" + article.titleEn);
+      cover.onclick = () => showDetail(card, article, sentences);
       read.addEventListener("click", () => act(read, article, openArticle));
       practice.addEventListener("click", () => act(practice, article, (selected, signal) => openPractice(selected, signal, sentences)));
       return card;
@@ -201,7 +236,7 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     ui.empty.textContent = articles.length ? "没有符合条件的文章。" : "首批精选文章正在准备中。";
   }
 
-  async function load(signal, refreshRemote = false) {
+  async function load(signal, refreshRemote = false, position) {
     if (signal.aborted || loading === signal) return;
     loading = signal;
     ui.status.textContent = refreshRemote ? "正在重新加载精选目录…" : "正在加载精选文章…";
@@ -223,7 +258,12 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
         if (!exercisesByArticle.has(sentence.articleId)) exercisesByArticle.set(sentence.articleId, []);
         exercisesByArticle.get(sentence.articleId).push(sentence);
       }
-      articles = catalog.filter(article => article.content || exercisesByArticle.has(article.id));
+      // Editorial display order only. Leave the recommendation catalog untouched.
+      const front = ["lf-b002-last-train-home", "lf-b002-coffee-with-a-stranger", "lf-r2-a1-quiet-morning",
+        "lf-b003-weekend-without-plans", "lf-r2-b2-products-feel-simple"];
+      const rank = article => front.indexOf(article.id) < 0 ? front.length : front.indexOf(article.id);
+      articles = catalog.filter(article => article.content || exercisesByArticle.has(article.id))
+        .sort((a, b) => rank(a) - rank(b));
       options(ui.topic, "全部主题", [...new Set(articles.map(article => article.topic))]);
       options(ui.level, "全部难度", FEATURED_LEVELS.filter(level => articles.some(article => article.level === level)));
       ui.filters.hidden = !articles.length;
@@ -236,9 +276,21 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       if (refreshRemote && !status.length) status.push("精选目录已重新加载。");
       ui.status.textContent = status.join(" ");
       ui.retry.hidden = !publicFallback && !exerciseLoadFailed;
-      render();
+      const restoring = position && position.owner === getOwner();
+      render(restoring ? position.coverId : undefined);
       recommendationCatalog = content;
-      void recommendations.refresh(content, signal);
+      const ready = recommendations.refresh(content, signal);
+      if (position && position.owner === getOwner()) {
+        // The catalog is cleared on remount. Its scroll range only exists after render.
+        window.scrollTo({ top: position.top, behavior: "instant" });
+        const restored = window.scrollY;
+        if (ui.suggest.getAttribute("aria-expanded") !== "true") return;
+        await ready;
+        if (!signal.aborted && position.owner === getOwner() && window.scrollY === restored &&
+            ui.suggest.getAttribute("aria-expanded") === "true") {
+          window.scrollTo({ top: position.top, behavior: "instant" });
+        }
+      }
     } catch {
       if (signal.aborted) return;
       ui.status.textContent = "精选文章暂时无法加载。";
@@ -255,14 +307,39 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     if (lifecycle) return;
     lifecycle = new AbortController();
     const { signal } = lifecycle;
+    const browser = root.ownerDocument.defaultView;
     let account = getAccount();
     let owner = getOwner();
     recommendations.mount(signal);
-    ui.query.addEventListener("input", render, { signal });
-    ui.topic.addEventListener("change", render, { signal });
-    ui.level.addEventListener("change", render, { signal });
+    // Keep the search field and results live. Only the count acknowledges
+    // typing; don't animate dozens of covers on every keystroke.
+    function filter() {
+      const previous = ui.count.textContent;
+      render();
+      if (ui.count.textContent !== previous) settle(ui.count);
+    }
+    function settle(node) {
+      if (!node.animate || !node.getAnimations || browser.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+          node.getAnimations().length) return;
+      node.animate([{opacity:.68},{opacity:1}], {duration:150,easing:"ease-out"});
+    }
+    ui.layout.addEventListener("click", () => {
+      const compact = root.classList.toggle("edCompact");
+      ui.layout.setAttribute("aria-label", compact ? "切换至书架" : "切换至紧凑列表");
+      settle(ui.list);
+    }, { signal });
+    ui.suggest.addEventListener("click", () => {
+      ui.suggest.setAttribute("aria-expanded", String(ui.suggest.getAttribute("aria-expanded") !== "true"));
+    }, { signal });
+    ui.recommendations.addEventListener("submit", () => ui.suggest.setAttribute("aria-expanded", "true"), { signal });
+    ui.reset.addEventListener("click", () => {
+      ui.query.value = ui.topic.value = ui.level.value = "";
+      filter();
+    }, { signal });
+    ui.query.addEventListener("input", filter, { signal });
+    ui.topic.addEventListener("change", filter, { signal });
+    ui.level.addEventListener("change", filter, { signal });
     ui.retry.addEventListener("click", () => load(signal, true), { signal });
-    const browser = root.ownerDocument.defaultView;
     browser.addEventListener("lingoflow:auth-state", event => {
       const next = getAccount(event.detail);
       if (account !== next) pending?.abort();
@@ -278,10 +355,13 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       }
     }, { signal });
     browser.addEventListener("pagehide", unmount, { signal });
-    void load(signal);
+    void load(signal, false, readerReturn);
+    readerReturn = undefined;
   }
 
   function unmount() {
+    ui.dialog.close();
+    ui.detailBody.replaceChildren();
     lifecycle?.abort();
     lifecycle = undefined;
     pending?.abort();
@@ -291,5 +371,5 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     ui.actionStatus.textContent = "";
   }
 
-  return { mount, unmount };
+  return { mount, unmount, rememberPosition };
 }

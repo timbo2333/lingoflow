@@ -145,8 +145,6 @@
     input.type = showing ? "password" : "text";
     button.setAttribute("aria-pressed", String(!showing));
     button.setAttribute("aria-label", `${showing ? "显示" : "隐藏"}${passwordFieldName(inputId)}`);
-    const icon = button.querySelector("[aria-hidden='true']");
-    if (icon) icon.textContent = showing ? "👁" : "🙈";
   }
 
   function clearPasswordInput(inputId, buttonId) {
@@ -159,8 +157,6 @@
     if (button) {
       button.setAttribute("aria-pressed", "false");
       button.setAttribute("aria-label", `显示${passwordFieldName(inputId)}`);
-      const icon = button.querySelector("[aria-hidden='true']");
-      if (icon) icon.textContent = "👁";
     }
   }
 

@@ -2,6 +2,12 @@ const { test, expect } = require("@playwright/test");
 
 const projectErrors = new WeakMap();
 
+async function openSettingsFromHeader(page) {
+  const entry = page.locator("#homeSettingsButton");
+  if (!await entry.isVisible()) await page.locator("#learningMenuButton").click();
+  await entry.click();
+}
+
 test.beforeEach(async ({ page }) => {
   const errors = [];
   projectErrors.set(page, errors);
@@ -70,7 +76,7 @@ test("Settings stays viewport-bound from 320px to 1440px and keeps advanced cont
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     if (!(await page.locator("#settingsModal").evaluate(node => node.classList.contains("show")))) {
-      await page.click("#homeSettingsButton");
+      await openSettingsFromHeader(page);
     }
     const metrics = await page.locator("#settingsModal").evaluate(modal => {
       const card = modal.querySelector(".modalCard");
@@ -138,18 +144,18 @@ test("Settings stays viewport-bound from 320px to 1440px and keeps advanced cont
 });
 
 test("Settings appearance updates its own modal surface in Light and Dark modes", async ({ page }) => {
-  await page.click("#homeSettingsButton");
+  await openSettingsFromHeader(page);
   await page.selectOption("#appearanceMode", "dark");
   await expect(page.locator("body")).toHaveClass(/darkMode/);
   const darkSurface = await page.locator("#settingsModal .settingsPrimarySection")
     .evaluate(card => getComputedStyle(card).backgroundColor);
-  expect(darkSurface).not.toBe("rgb(255, 255, 255)");
+  expect(darkSurface).toBe("rgb(20, 38, 53)");
 
   await page.selectOption("#appearanceMode", "light");
   await expect(page.locator("body")).not.toHaveClass(/darkMode/);
   const lightSurface = await page.locator("#settingsModal .settingsPrimarySection")
     .evaluate(card => getComputedStyle(card).backgroundColor);
-  expect(lightSurface).toBe("rgb(255, 255, 255)");
+  expect(lightSurface).toBe("rgb(255, 254, 250)");
 });
 
 test("Settings keeps reading, speech and sync separate and follows system appearance live", async ({ page }) => {
@@ -176,7 +182,7 @@ test("Settings disclosure controls stay clear of the scrollbar when collapsed or
   ]) {
     await page.setViewportSize(viewport);
     if (!(await page.locator("#settingsModal").evaluate(node => node.classList.contains("show")))) {
-      await page.click("#homeSettingsButton");
+      await openSettingsFromHeader(page);
     }
 
     for (const appearance of ["light", "dark"]) {
@@ -216,7 +222,7 @@ test("Settings disclosure controls stay clear of the scrollbar when collapsed or
 });
 
 test("Backup v2 is the primary export and safe-merge import path", async ({ page }) => {
-  await page.click("#homeSettingsButton");
+  await openSettingsFromHeader(page);
   await page.evaluate(() => {
     Object.defineProperty(window, "LingoFlowBackupV2Export", {
       configurable: true,
@@ -287,7 +293,7 @@ test("Backup v2 is the primary export and safe-merge import path", async ({ page
 
 test("Legacy overwrite is visually separated and keeps its confirmation semantics", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.click("#homeSettingsButton");
+  await openSettingsFromHeader(page);
   await page.locator("#settingsCompatibilityDisclosure > summary").click();
   await page.selectOption("#learningImportMode", "overwrite");
   await expect(page.locator("#learningImportModeHint")).toHaveAttribute("data-mode", "overwrite");
@@ -314,7 +320,7 @@ test("Offline dictionary stays advanced, renders failures, and cancel preserves 
     await setECDICTMeta("lemma_ready", true);
     await setECDICTMeta("lemma_count", 45);
   });
-  await page.click("#homeSettingsButton");
+  await openSettingsFromHeader(page);
   await page.locator("#settingsAdvancedDisclosure > summary").click();
   await expect(page.locator("#settingsOfflineSummary")).toContainText("已安装完整离线词典");
   await expect(page.locator("#offlineTechnicalDisclosure")).not.toHaveAttribute("open", "");
@@ -341,8 +347,121 @@ test("Offline dictionary stays advanced, renders failures, and cancel preserves 
     openDictionaryGuide();
   });
   await expect(page.locator("#dictionarySetupStatus")).toHaveAttribute("data-state", "error");
+  await expect(page.locator("#dictionaryRetryButton")).toHaveText("重试");
   await expect(page.locator("#dictionaryGuideModal")).toHaveClass(/show/);
   await page.keyboard.press("Escape");
   await expect(page.locator("#dictionaryGuideModal")).not.toHaveClass(/show/);
   await expect(page.locator("#settingsModal")).toHaveClass(/show/);
+});
+
+test("Editions · 移动端阅读、朗读偏好刷新后保留，关于与帮助复用原弹窗", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSettingsFromHeader(page);
+  const selected = { readerFontFamily: "sans", readerFontSize: "23",
+    readerLineHeight: "2", appearanceMode: "dark", settingsSpeechRate: "0.85" };
+  for (const [id, value] of Object.entries(selected)) await page.selectOption("#" + id, value);
+  await page.reload();
+  await openSettingsFromHeader(page);
+  await expect(page.locator("body")).toHaveClass(/darkMode/);
+  for (const [id, value] of Object.entries(selected)) {
+    await expect(page.locator("#" + id)).toHaveValue(value);
+    if (id !== "settingsSpeechRate") await expect(page.locator("#" + id + "Quick")).toHaveValue(value);
+  }
+  const about = page.locator("#settingsAboutDisclosure");
+  await about.locator("summary").click();
+  await expect(about.locator("a")).toHaveAttribute("href", "mailto:timbo219917@gmail.com");
+  for (const [name, id] of [["一分钟上手", "helpModal"], ["更新日志", "changelogModal"]]) {
+    const trigger = about.getByRole("button", { name });
+    await trigger.click();
+    const panel = page.locator("#" + id);
+    await expect(panel).toBeVisible();
+    await panel.locator(".iconClose").click();
+    await expect(trigger).toBeFocused();
+  }
+});
+
+test("Editions · 本机文件导出后用正式备份入口合并，旧版学习文件可恢复偏好", async ({ page }) => {
+  await openSettingsFromHeader(page);
+  await page.selectOption("#readerFontSize", "23");
+  const [current] = await Promise.all([
+    page.waitForEvent("download"), page.click("#currentBackupExportButton")
+  ]);
+  await expect(page.locator("#currentBackupStatus")).toHaveAttribute("data-state", "success");
+  page.once("dialog", dialog => dialog.accept());
+  await page.setInputFiles("#currentBackupFileInput", await current.path());
+  await expect(page.locator("#currentBackupStatus")).toContainText("备份已安全合并");
+  await page.click("#settingsCompatibilityDisclosure summary");
+  const [legacy] = await Promise.all([
+    page.waitForEvent("download"), page.click('[onclick="exportLearningBackup()"]')
+  ]);
+  await page.selectOption("#readerFontSize", "18");
+  // Playwright's temporary download path loses the .json extension checked by the importer.
+  await page.setInputFiles("#learningBackupFileInput", {
+    name: legacy.suggestedFilename(), mimeType: "application/json",
+    buffer: await require("node:fs/promises").readFile(await legacy.path())
+  });
+  await expect(page.locator("#backupStatus")).toContainText("智能合并完成");
+  await expect(page.locator("#readerFontSize")).toHaveValue("23");
+});
+
+test("Editions · 离线管理使用实际 CSV 和词形文件导入，重开后仍能识别", async ({ page }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  await openSettingsFromHeader(page);
+  await page.click("#settingsAdvancedDisclosure summary");
+  await page.click("#offlineTechnicalDisclosure summary");
+  for (const [file, action, key] of [
+    ["ecdict-001.csv", "重新导入 ECDICT", "ready"], ["lemma.en.txt", "重新导入 Lemma", "lemma_ready"]
+  ]) {
+    // Only import a few complete lines, using the shipped dictionary formats.
+    const fd = fs.openSync(path.join(__dirname, "../data/dictionary", file), "r");
+    const bytes = Buffer.alloc(32768);
+    let count;
+    try { count = fs.readSync(fd, bytes); } finally { fs.closeSync(fd); }
+    const sample = bytes.toString("utf8", 0, count).split("\n").slice(0, 32).join("\n") + "\n";
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"), page.getByRole("button", { name: action }).click()
+    ]);
+    await chooser.setFiles({ name: file, mimeType: file.endsWith(".csv") ? "text/csv" : "text/plain",
+      buffer: Buffer.from(sample) });
+    await page.waitForFunction(async key => (await getECDICTMeta(key))?.value === true &&
+      dictionaryTaskState === "idle", key);
+    await page.reload();
+    await openSettingsFromHeader(page);
+    const advanced = page.locator("#settingsAdvancedDisclosure");
+    if (!await advanced.evaluate(el => el.open)) await advanced.locator(":scope > summary").click();
+    if (key === "ready") await page.click("#offlineTechnicalDisclosure summary");
+  }
+  await expect(page.locator("#settingsOfflineSummary")).toContainText("已安装完整离线词典");
+  for (const id of ["settingsDictStatus", "settingsLemmaStatus"]) {
+    await expect(page.locator("#" + id)).toContainText(/已导入 · [1-9]/);
+  }
+});
+
+test("Editions · 窄屏账户入口的本地表单校验、密码遮挡和找回错误反馈", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 630 });
+  await openSettingsFromHeader(page);
+  await page.click("#settingsAccountButton");
+  await expect(page.locator("#settingsModal")).toBeHidden();
+  await page.click("#authSignUpMode");
+  await page.click("#authSubmitButton");
+  await expect(page.locator("#authFeedback")).toHaveText("请输入邮箱。");
+  await page.fill("#authPassword", "example-only");
+  const eye = page.locator("#authPasswordVisibility");
+  await eye.click();
+  await expect(eye.locator(".edEyeSlash")).toBeVisible();
+  await expect(page.locator("#authPassword")).toHaveAttribute("type", "text");
+  await eye.click();
+  await expect(eye.locator(".edEyeSlash")).toBeHidden();
+  await expect(page.locator("#authPassword")).toHaveAttribute("type", "password");
+  await page.click("#authSignInMode");
+  await page.click("#authForgotPasswordButton");
+  await page.fill("#authResetEmail", "invalid");
+  await page.click("#authResetRequestButton");
+  await expect(page.locator("#authFeedback")).toHaveAttribute("data-kind", "error");
+  await expect(page.locator("#authFeedback")).toHaveText("请输入有效的邮箱地址");
+  await expect(page.locator("#authResetRequestPanel")).toBeVisible();
+  await expect(page.locator("#authOtpPanel")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#authModal")).toBeHidden();
 });

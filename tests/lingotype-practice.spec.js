@@ -115,12 +115,11 @@ test("articles select only their own immutable content and report missing sets",
   await expect(practice(page, "notice")).toHaveText("这组内容暂无可用的练习句子。");
 });
 
-test("mobile drawer, touch controls and composing Enter work in a dark viewport", async ({ page }) => {
+test("mobile dock, touch controls and composing Enter work in a dark viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("body")).toHaveClass(/darkMode/);
-  await page.locator("#learningMenuButton").click();
-  await page.getByRole("button", { name: "学习练习", exact: true }).click();
+  await page.locator(".edDock").getByRole("button", { name: "练习", exact: true }).click();
   await expect(page.locator("#learningSidebar")).not.toHaveClass(/show/);
   await openProvided(page);
   await practice(page, "beginRecall").click();
@@ -239,4 +238,21 @@ test("practice preserves local articles, reading data, favorites and an unsaved 
     favorites: window.LingoFlowFavoriteRepository.list()
   }), baseline.article.id);
   expect(after).toEqual(baseline);
+});
+
+test("Editions exercise index and journal link work on a narrow screen", async({page})=>{
+  await page.setViewportSize({width:320,height:680});
+  await page.locator(".edDock [data-learning-view=practice]").click();
+  for (const name of ["word","phrase","cloze","sentence"]) {
+    const button=page.locator('[data-review-mode="'+name+'"]');
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed","true");
+    await expect(practice(page,"start")).toBeEnabled();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await page.locator("[data-open-history]").click();
+  await expect(page.locator("button[data-journal=practice]")).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator("[data-memory=practice]")).toBeVisible();
+  await page.goBack();
+  await expect(practice(page,"setup")).toBeVisible();
 });

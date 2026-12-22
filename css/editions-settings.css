@@ -1,0 +1,239 @@
+/* Editions · Settings and account sheets. Keep the shared modal/focus/scroll shell. */
+.edDialog.modalOverlay, #progressSyncArticleNotice {
+  --color-page:var(--ed-bg);
+  --color-surface:var(--ed-paper);
+  --color-surface-subtle:color-mix(in srgb,var(--ed-tint) 52%,var(--ed-paper));
+  --color-text:var(--ed-ink);
+  --color-text-secondary:var(--ed-dim);
+  --color-accent:var(--ed-hot);
+  --color-border:var(--ed-line);
+  --color-danger:#a1362b;
+  --ed-field:color-mix(in srgb,var(--ed-dim) 30%,transparent);
+  --ed-rule:1px solid var(--ed-line);
+  color:var(--ed-ink);
+  accent-color:var(--ed-hot);
+}
+body.darkMode :is(.edDialog.modalOverlay,#progressSyncArticleNotice) {
+  --color-danger:#ffaaa0;
+  color-scheme:dark;
+}
+.edDialog.modalOverlay {
+  --inset:clamp(18px,4vw,30px);
+  --edge:max(12px,env(safe-area-inset-top),env(safe-area-inset-bottom));
+  padding:var(--edge) max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
+  align-items:center;
+  background:rgba(7,22,24,.42);
+  backdrop-filter:blur(5px);
+}
+.edDialog.modalOverlay .modalCard,
+#settingsModal.edDialog .learningSettingsPanel {
+  padding:0;
+  width:min(576px,100%);
+  height:auto;
+  max-height:min(88dvh,860px);
+  border:1px solid var(--ed-line);
+  border-radius:22px;
+  background:var(--ed-paper);
+  box-shadow:var(--ed-shadow);
+  color:var(--ed-ink);
+  overflow-wrap:anywhere;
+}
+.edDialog.modalOverlay :is(.authModalCard,.smallModalCard) { width:min(462px,100%); }
+.edDialog.modalOverlay .articleSyncConflictModalCard { width:min(690px,100%); }
+.edDialog .modalCard > .modalHeader {
+  position:sticky; top:0; align-items:center; gap:8px;
+  background:var(--ed-paper); margin:0 var(--inset);
+  padding:18px 0; border-bottom:var(--ed-rule);
+}
+.edDialog .modalCard .modalTitle {
+  color:var(--ed-ink); font:600 27px/1.3 var(--ed-display);
+  letter-spacing:.02em; margin:0;
+}
+.edDialog .modalCard .modalSub {
+  font-size:13px; line-height:1.55; margin:4px 0 0; color:var(--ed-dim);
+}
+.edDialog .modalCard .modalBody {
+  padding:20px var(--inset) 24px;
+  scroll-padding-block:20px;
+  scrollbar-color:var(--ed-field) transparent;
+  scrollbar-width:thin;
+}
+.edDialog .modalCard a { color:var(--ed-hot); text-underline-offset:3px; }
+.edDialog .modalCard button, #progressSyncArticleNotice button {
+  border-radius:11px; min-height:44px; font-weight:550; box-shadow:none;
+  transition:background-color .15s,color .15s,border-color .15s;
+}
+.edDialog .modalCard button:not([class]), .edDialog .modalCard #currentBackupExportButton {
+  color:var(--ed-on); background:var(--ed-hot); border:1px solid var(--ed-hot);
+}
+.edDialog .modalCard button.secondary,#progressSyncArticleNotice button.secondary {
+  background:var(--ed-paper); color:var(--ed-hot); border:1px solid var(--ed-field);
+}
+.edDialog .modalCard :is(.authTextButton,.quietTextButton) { color:var(--ed-hot); background:transparent; }
+.edDialog .modalCard :is(.iconClose,.authPasswordVisibility) {
+  width:44px; height:44px; padding:0; display:grid; place-items:center;
+  color:var(--ed-dim); background:transparent; border:0; border-radius:50%;
+}
+.edDialog .modalHeader .iconClose { margin-right:-8px; }
+.edDialog .modalCard :is(.iconClose,.authPasswordVisibility) svg { width:21px; height:21px; }
+.edDialog .modalCard :is(button.secondary:not(.active),.iconClose,.authPasswordVisibility,.authTextButton):hover:not(:disabled) {
+  background:var(--ed-tint); color:var(--ed-ink);
+}
+.edDialog .modalCard :is(button,summary,a,input,select):focus-visible {
+  outline:2px solid var(--ed-hot); outline-offset:2px; box-shadow:none;
+}
+.edDialog .modalCard button:disabled { opacity:.56; }
+.edDialog .modalCard :is(select,input:not([type=checkbox],[type=file])) {
+  min-height:44px; width:100%; min-width:0; max-width:100%;
+  background:var(--ed-paper); color:var(--ed-ink);
+  border:1px solid var(--ed-field); border-radius:10px;
+  font-size:15px; text-overflow:ellipsis;
+}
+.edDialog .modalCard .settingLabel { color:var(--ed-dim); font-size:13px; font-weight:500; }
+.edDialog .modalCard .settingValue { color:var(--ed-ink); }
+.edDialog .modalCard :is(.settingSubValue,.backupGroupHint,.articleSyncBackupHint,.dictHint,.authFieldHint) {
+  color:var(--ed-dim); line-height:1.65;
+}
+
+/* One sheet, with rules for sections and an inset for the current account. */
+.edDialog .learningSettingsPanel :is(.settingsSection,.settingsTopDisclosure),
+#readingSettingsModal.edDialog .settingsGrid {
+  padding:0; margin:0; border:none; border-radius:0; background:var(--ed-paper);
+}
+.edDialog .learningSettingsPanel .settingsSection { padding-bottom:22px; }
+.edDialog .learningSettingsPanel :is(.settingsSection + .settingsSection,.settingsTopDisclosure) {
+  border-top:var(--ed-rule);
+}
+.edDialog .settingsSection + .settingsSection .settingsSectionHeading { padding-top:21px; }
+.edDialog .settingsSectionHeading { margin-bottom:14px; gap:10px; }
+.edDialog .learningSettingsPanel :is(h3,.settingsDisclosure > summary > span:first-child) {
+  font-size:16px; font-weight:600; line-height:1.45; color:var(--ed-ink);
+}
+.edDialog .learningSettingsPanel :is(.settingsSectionHeading,summary) .learningIcon { color:var(--ed-hot); }
+.edDialog .settingsDisclosure > summary { padding:13px 0; }
+.edDialog .settingsTopDisclosure > summary > span:nth-child(2) { padding-left:25px; }
+.edDialog .learningSettingsPanel .settingsControlGrid,
+#readingSettingsModal.edDialog .settingsGrid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px 16px;
+}
+.edDialog .learningSettingsPanel .settingsControlGrid .settingItem { background:none; }
+.edDialog .settingsControlGrid .settingLabel, #readingSettingsModal.edDialog .settingLabel {
+  display:block; margin:0 0 6px;
+}
+.edDialog .settingsControlGrid .settingsSelect, #readingSettingsModal.edDialog select { margin:0; }
+.edDialog .learningSettingsPanel .settingsSpeechGrid { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto; }
+.edDialog .settingsSpeechGrid .settingsPreviewItem { gap:0; }
+.edDialog .settingsSpeechGrid .settingsPreviewItem button { width:100%; justify-content:center; }
+.edDialog .modalCard :is(.settingsAccountCard,.authAccountSummary,.articleSyncConflictItem,.workspaceActivationPanel,
+  .authPasswordUpdatedNotice,.dictionarySetupStatus,.settingsDiagnosticGrid .settingItem,.shortcutBox) {
+  background:var(--color-surface-subtle); border:var(--ed-rule); border-radius:14px; color:var(--ed-ink);
+}
+.edDialog .settingsAccountCard .articleSyncStatusRow { border-top:var(--ed-rule); }
+.edDialog .modalCard .articleSyncStatus { background:var(--ed-paper); color:var(--ed-dim); }
+.edDialog .progressSyncOption input { accent-color:var(--ed-hot); }
+.edDialog .modalCard :is(.articleConflictVersion,.backupGroup,.settingsAboutVersion,.authOtpPanel,.authResetPanel) {
+  border:var(--ed-rule); background:var(--ed-paper); color:var(--ed-ink); border-radius:13px;
+}
+.edDialog .modalCard .backupPrimaryGroup { padding:0; border:0; }
+.edDialog .modalCard .backupGroupTitle { color:var(--ed-ink); }
+.edDialog .settingsAboutVersion .edContact { display:inline-block; margin:8px 0; font:16px var(--ed-serif); }
+.edDialog .modalCard .backupStatus { margin-top:8px; overflow-wrap:anywhere; }
+.edDialog .modalCard .backupStatus:not([data-state]) { color:var(--ed-dim); }
+.edDialog .modalCard :is(.articleSyncStatus[data-state=synced],.backupStatus[data-state=success],
+  .authFeedback[data-kind=success],.articleSyncConflictFeedback[data-state=success],.settingsInlineStatus[data-state=ready]) {
+  color:var(--ed-hot);
+}
+.edDialog .modalCard :is(.articleSyncStatus[data-state=attention],.authFeedback[data-kind=error],
+  .backupStatus[data-state=error],.workspaceSwitchWarning,.articleSyncConflictFeedback[data-state=error],
+  .dictionarySetupStatus[data-state=error] .dictionarySetupTitle) { color:var(--color-danger); }
+.edDialog .modalCard :is(.settingsDangerZone,.legacyDangerGroup,.workspaceBlockedPanel,
+  .dictionarySetupStatus[data-state=error],[data-mode=overwrite]) {
+  background:color-mix(in srgb,var(--color-danger) 6%,var(--ed-paper));
+  border:1px solid color-mix(in srgb,var(--color-danger) 28%,transparent);
+  color:var(--ed-ink);
+}
+.edDialog .modalCard button.dangerButton { background:var(--color-danger); color:var(--ed-paper); border:1px solid var(--color-danger); }
+.edDialog .modalCard button.dangerButtonSecondary { color:var(--color-danger); background:var(--ed-paper); }
+
+/* Sign-in, email verification and device decisions share the same form controls. */
+.edDialog .authModalCard .authModeTabs {
+  padding:4px; border-radius:14px; background:var(--color-surface-subtle); gap:4px;
+}
+.edDialog .authModalCard button.authModeButton { flex:1; color:var(--ed-dim); border:none; background:transparent; }
+.edDialog .authModalCard button.authModeButton.active { color:var(--ed-hot); background:var(--ed-paper); box-shadow:0 1px 5px #0a1c2314; }
+.edDialog .authModalCard .authPasswordField input { padding-right:50px; }
+.edDialog .authPasswordVisibility:not([aria-pressed=true]) .edEyeSlash { display:none; }
+.edDialog .authModalCard :is(.authResetMessage,.authOtpMessage,.workspaceConflictHelp,.settingsNote,.workspaceAccountList dt) {
+  color:var(--ed-dim); line-height:1.65; overflow-wrap:anywhere;
+}
+.edDialog .authModalCard :is(.authOtpTitle,.authResetTitle,.workspaceAccountList dd,.workspaceBlockedPanel p,.workspaceConflictTitle) {
+  color:var(--ed-ink);
+}
+.edDialog .authModalCard #authPrivacyNote { font-size:13px; margin-top:18px; padding:15px 0 0; background:none; border:0; border-top:var(--ed-rule); border-radius:0; }
+.edDialog .authModalCard .authFeedback:not(:empty) {
+  border-left:3px solid currentColor; padding:6px 12px; margin-top:12px;
+}
+.edDialog .authModalCard .authFeedback:empty { min-height:0; margin:0; }
+
+/* Optional dictionary files and reference sheets. */
+.edDialog .dictionaryGuideOptions { grid-template-columns:1fr; gap:10px; }
+.edDialog .modalCard .dictionaryGuideOption {
+  min-height:0; padding:16px; gap:5px; text-align:left;
+  background:var(--ed-paper); border:1px solid var(--ed-field); color:var(--ed-ink);
+}
+.edDialog .modalCard .dictionaryGuideOption:first-child,
+.edDialog .modalCard .dictionaryGuideOption:hover { background:var(--color-surface-subtle); border-color:var(--ed-hot); }
+.edDialog .dictionaryGuideOption .dictionaryGuideBadge { color:var(--ed-on); background:var(--ed-hot); }
+.edDialog .modalCard :is(.dictionaryGuideOption span:not(.dictionaryGuideBadge),.dictionaryGuideManualHint,
+  .dictionarySetupDetail,.dictStatusGrid,.changeDate,.announcementDate,.helpStep span) { color:var(--ed-dim); }
+.edDialog .modalCard .dictProgressBar { background:var(--ed-hot); }
+.edDialog .modalCard :is(.changeVersion,.announcementItem,.helpStep) {
+  margin:0; padding:16px 0; border:none; border-radius:0; background:none; color:var(--ed-ink);
+  line-height:1.75;
+}
+.edDialog .modalCard :is(.changeVersion,.announcementItem,.helpStep):first-child { padding-top:0; }
+.edDialog .modalCard :is(.changeVersion,.announcementItem,.helpStep) + :is(.changeVersion,.announcementItem,.helpStep) { border-top:var(--ed-rule); }
+.edDialog .modalCard .helpSteps { gap:0; }
+.edDialog .modalCard .helpStep { gap:6px; }
+.edDialog .dictStatusGrid :is(#dictImportStatus,#lemmaImportStatus) { color:var(--ed-dim); }
+.edDialog .modalCard .settingsDiagnosticGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.edDialog .modalCard .settingsDisclosure > summary { scroll-margin-top:6px; }
+.edDialog .modalCard .settingsDisclosureBody { padding-bottom:16px; }
+.edDialog .modalCard .settingsDisclosure > summary:focus-visible { outline-offset:-2px; }
+.edDialog .modalCard :is(.helpStep b,.announcementTitle,.changeVersionTitle) { color:var(--ed-hot); }
+.edDialog .modalCard .announcementImportant { background:var(--ed-tint); color:var(--ed-hot); }
+.edDialog .changeVersionTitle { font:600 20px var(--ed-serif); }
+@media (max-width:680px), (max-height:540px) {
+  .edDialog.modalOverlay { backdrop-filter:none; }
+  .edDialog.modalOverlay .modalCard, #settingsModal.edDialog .learningSettingsPanel {
+    max-height:calc(100dvh - 2 * var(--edge)); border-radius:18px;
+  }
+  .edDialog .modalCard > .modalHeader { padding:10px 0; }
+  .edDialog .modalCard .modalTitle { font-size:23px; }
+  .edDialog .modalCard .helpStep { grid-template-columns:1fr; }
+  .edDialog .modalCard .settingsSection { padding-bottom:16px; }
+  .edDialog .settingsSection + .settingsSection .settingsSectionHeading { padding-top:16px; }
+  .edDialog .modalCard :is(select,input:not([type=checkbox],[type=file])) { font-size:16px; }
+  .edDialog .learningSettingsPanel .settingsSpeechGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .edDialog .learningSettingsPanel .settingsVoiceItem { grid-column:1/-1; }
+  .edDialog .modalCard .settingsAccountCard { grid-template-columns:1fr; gap:10px; padding:12px; }
+}
+@media (max-width:359px) {
+  .edDialog.modalOverlay { --inset:14px; }
+  .edDialog .learningSettingsPanel .settingsControlGrid,#readingSettingsModal.edDialog .settingsGrid { column-gap:8px; }
+}
+
+#backupReminder {
+  width:min(92%,1080px); margin:20px auto 0; padding:14px 18px; border:1px solid var(--ed-line);
+  background:var(--ed-paper); color:var(--ed-ink); border-radius:14px;
+}
+#backupReminder span { margin-right:auto; }
+#backupReminder button.secondary {
+  min-height:44px; background:var(--ed-tint); border:0; color:var(--ed-ink);
+}
+
+/* matchMedia moves the same two controls into the drawer after a resize. */
+@media (max-width:760px) {
+  .learningHeader .topActions > :is(#accountButton,#homeSettingsButton) { display:none; }
+}
+.learningHeader .topActions #announcementsButton { width:44px; height:44px; }

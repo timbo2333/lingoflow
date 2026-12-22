@@ -17,8 +17,11 @@ async function launch(page) {
 }
 
 async function nav(page, name) {
-  if (await page.locator("#learningMenuButton").isVisible()) await page.locator("#learningMenuButton").click();
   await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name, exact: true }).click();
+  if (name === "精选阅读") {
+    const toggle = page.locator('[data-featured="suggest"]');
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+  }
 }
 
 async function lookup(page, word) {
@@ -52,7 +55,7 @@ test("visitor recommendations use actual lookup, assisted recall and a saved phr
   await nav(page, "首页");
   await lookup(page, "shop");
   await page.evaluate(() => LingoFlowFavoriteRepository.create({ type: "phrase", text: "five more minutes", meaning: "再给五分钟" }));
-  await nav(page, "学习练习");
+  await nav(page, "练习");
   const practice = name => page.locator(`[data-practice="${name}"]`);
   await page.locator('[data-review-mode="word"]').click();
   await practice("start").click();
@@ -97,6 +100,7 @@ test("mobile preferences affect recommendations independently of directory filte
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.reload();
+  await page.locator('[data-featured="suggest"]').click();
   await expect(cards(page).first()).toBeVisible();
   await section.getByText("学习偏好", { exact: true }).click();
   await expect(section.getByLabel("偏好难度")).toHaveValue("B1");

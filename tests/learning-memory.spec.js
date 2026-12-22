@@ -20,7 +20,6 @@ async function launch(page) {
 }
 
 async function nav(page, name) {
-  if (await page.locator("#learningMenuButton").isVisible()) await page.locator("#learningMenuButton").click();
   await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name, exact: true }).click();
 }
 
@@ -36,7 +35,7 @@ test("visitor reading to lookup to recommended practice to relearning survives r
   // This fixture asserts the single bundled shop sentence, independent of remote additions.
   await page.route("**/rest/v1/lingoflow_public_content**", route => route.abort());
   await launch(page);
-  await nav(page, "我的学习档案");
+  await nav(page, "学习档案");
   await expect(section(page, "recent")).toContainText("查过的单词会出现在这里");
   await nav(page, "精选阅读");
   await page.locator(".featuredArticle").filter({ hasText: "Five More Minutes" })
@@ -58,7 +57,7 @@ test("visitor reading to lookup to recommended practice to relearning survives r
   });
   await page.locator("#closeCard").click();
   await page.goBack();
-  await nav(page, "我的学习档案");
+  await nav(page, "学习档案");
   await expect(section(page, "recent")).toContainText("查询 2 次");
   await section(page, "recent").getByText("shop", { exact: true }).click();
   await expect(section(page, "recent")).toContainText(/出自.*Five More Minutes/);
@@ -88,7 +87,7 @@ test("visitor reading to lookup to recommended practice to relearning survives r
   await expect(part(page, "reviewEnglish")).toHaveText("There was nobody else in the shop.");
   await part(page, "next").click();
 
-  await nav(page, "我的学习档案");
+  await nav(page, "学习档案");
   await expect(section(page, "retry")).toContainText("There was nobody else in the shop.");
   await expect(section(page, "retry")).toContainText("首次作答与原句有差异、用过字母提示");
   await page.reload();
@@ -122,7 +121,7 @@ test("mobile shows legacy history with unknown context, and no word-substring su
   await page.setViewportSize({ width: 390, height: 844 });
   await launch(page);
   await page.evaluate(() => addToVocab("hop", null, "search"));
-  await nav(page, "我的学习档案");
+  await nav(page, "学习档案");
   await expect(section(page, "recent")).toContainText("查询 1 次");
   await section(page, "recent").getByText("hop", { exact: true }).click();
   await expect(section(page, "recent")).toContainText("原文出处未知");
@@ -131,7 +130,7 @@ test("mobile shows legacy history with unknown context, and no word-substring su
   await section(page, "frequent").getByRole("button", { name: "练习 hop 的相关原句" }).click();
   await expect(section(page, "frequent").getByRole("status")).toHaveText("当前题库没有与 hop 匹配的原句（0 句）。");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await nav(page, "学习练习");
+  await nav(page, "练习");
   await part(page, "lookupRecommendations").click();
   await expect(part(page, "notice")).toContainText("没有与近期查词匹配");
   await expect(part(page, "source")).toHaveText("随心练习 · 内置例句");
@@ -153,7 +152,7 @@ test("revealed, skipped, and ended without an answer are distinct local records"
   await part(page, "end").click();
   expect((await attempts(page)).map(row => [row.result, row.answered, row.firstCheck]))
     .toEqual([["ended", false, null], ["revealed", false, null], ["skipped", false, null]]);
-  await nav(page, "我的学习档案");
+  await nav(page, "学习档案");
   await section(page, "history").locator(":scope > summary").click();
   for (const label of ["主动结束", "查看了原句", "已跳过"]) {
     await expect(section(page, "practice").getByText(new RegExp(`${label} ·`))).toBeVisible();
@@ -181,11 +180,11 @@ test("authenticated account namespaces stay separate and stale practice backups 
   await part(page, "answer").fill("The sky is blue.");
   await part(page, "next").click();
   expect(await attempts(page, "account:first-learner")).toHaveLength(1);
-  await nav(page, "我的学习档案");
+  await nav(page, "学习档案");
   await section(page, "history").locator(":scope > summary").click();
   await expect(section(page, "practice").getByText(/独立回忆成功/)).toBeVisible();
   await authenticate("second-learner");
-  await nav(page, "我的学习档案");
+  await nav(page, "学习档案");
   await expect(section(page, "practice")).toContainText("完成一次练习后");
   await expect(section(page, "practice")).not.toContainText("The sky is blue.");
   expect(await page.evaluate(async () => {
@@ -195,4 +194,41 @@ test("authenticated account namespaces stay separate and stale practice backups 
   })).toBe(true);
   expect(await attempts(page, "account:second-learner")).toHaveLength(0);
   expect(await attempts(page, "guest")).toHaveLength(1);
+});
+
+test("journal tabs reuse collection controls, preserve notes, export CSV and release on Back",async({page})=>{
+  await launch(page);
+  await page.evaluate(()=>{
+    LingoFlowFavoriteRepository.create({type:"word",text:"harbor",meaning:"港口",note:"test",tags:["sea"],context:"A safe harbor."});
+    addToVocab("harbor",null,"search");
+  });
+  await nav(page,"学习档案");
+  const tab = key => page.locator("button[data-journal="+key+"]").click();
+  await tab("favorites");
+  const host=page.locator("#edCollection");
+  await expect(host).toContainText("A safe harbor.");
+  await expect(host).toContainText("#sea");
+  await host.locator(".favoriteMore summary").click();
+  await host.locator(".editFavoriteButton").click();
+  await host.locator(".noteEditor").fill("a note");
+  await host.locator(".favoriteEditPanel").getByText("保存修改",{exact:true}).first().click();
+  await expect.poll(()=>page.evaluate(()=>LingoFlowFavoriteRepository.list()[0].note)).toBe("a note");
+  await page.setViewportSize({width:390,height:844});
+  await tab("vocab");
+  await host.locator("[data-history-view=high]").click();
+  await expect(host).toContainText("harbor");
+  await host.locator(".collectionManage summary").click();
+  const file=page.waitForEvent("download");
+  await host.getByText("导出 CSV").click();
+  expect((await file).suggestedFilename()).toMatch(/\.csv$/);
+  await tab("practice");
+  await expect(section(page,"practice")).toBeVisible();
+  await tab("favorites");
+  await expect(host).toContainText("a note");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.goBack();
+  await expect(page.locator("#favoritesModal #favoritesList")).toHaveCount(1);
+  await page.evaluate(()=>openFavorites());
+  await expect(page.locator("#favoritesModal")).toContainText("a note");
+  await expect(page.locator("#favoritesList")).toHaveCount(1);
 });

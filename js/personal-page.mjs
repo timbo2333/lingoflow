@@ -19,7 +19,11 @@ requested 逐项保留目标词，每个词只归入 used 或 unused 一次，�
 
 export async function mountPersonal(root,api) {
   const scope = await api.readLearningScope();
-  if (!scope || !api.current()) return;
+  if (!api.current()) return;
+  if (!scope) {
+    root.textContent = "暂时无法确认本机读物的归属，请检查账号状态。";
+    return;
+  }
   const {owner} = scope;
   const valid = () => api.current() && owner === api.getLearningOwner();
   const profile = await api.readReadingRecommendationProfile().catch(()=>null);
@@ -29,8 +33,17 @@ export async function mountPersonal(root,api) {
   root.innerHTML = `
   <section class="learningCard customPanel">
     <details data-p="editor">
-      <summary><strong>为你定制一篇短文</strong><span>选词 · 生成提示词 · 导入阅读</span></summary>
-      <p>用熟悉的词读一个新故事。短文只存在当前浏览器，请单独导出备份。</p>
+      <summary>
+        <span class="edKicker">PERSONAL EDITIONS</span>
+        <strong>让熟悉的词，<br>换个故事再见。</strong>
+        <span class="edTeaser">用查过和收藏的表达，定制一本私人读物。</span>
+        <span class="edComposeLink">从选词开始　→</span>
+        <span class="edFold">← 收起定制</span>
+      </summary>
+      <div class="edCustomSpread">
+      <section>
+      <h3>想再次遇见哪些词？</h3>
+      <p>从学习记录中选择，或自己输入。用逗号分隔。</p>
       <div class="customChoices" data-p="choices"></div>
       <label>关注的词或短语<input data-p="terms" maxlength="500" placeholder="如 borrow, pick up（用逗号分隔）"></label>
       <div class="customRow">
@@ -41,19 +54,26 @@ export async function mountPersonal(root,api) {
         <label>英文词数<input data-p="length" type="number" min="60" max="1500" value="200"></label>
         <label>体裁<select data-p="genre"><option value="story">故事</option><option value="dialogue">对话</option><option value="knowledge">知识</option><option value="workplace">职场</option><option value="opinion">观点</option></select></label>
       </div></details>
+      <p>提示词只包含选词和写作要求。确认后，手动发给你常用的 AI。</p>
       <div class="learningCardActions"><button data-p="generate">预览提示词</button><button class="secondary" data-learning-view="featured">浏览精选阅读</button></div>
       <div data-p="output" hidden>
         <label>确认内容后，复制给 ChatGPT、Grok 或 Gemini<textarea data-p="prompt" rows="5" readonly></textarea></label>
         <button class="secondary" data-p="copy">复制提示词</button>
       </div>
       <p role="status" data-p="message"></p>
-      <hr>
-      <label>导入生成的短文<textarea data-p="raw" rows="4" placeholder="使用 AI 回复中 JSON 代码块的复制按钮，或直接选择 JSON 文件"></textarea></label>
+      </section>
+      <section class="edManuscript">
+      <div class="edKicker">带回你的故事</div>
+      <h3>导入 AI 的回复</h3>
+      <p>这里不连接 AI。短文只存在当前浏览器，请单独导出备份。</p>
+      <label>导入生成的短文<textarea data-p="raw" rows="6" placeholder="使用 AI 回复中 JSON 代码块的复制按钮，或直接选择 JSON 文件"></textarea></label>
       <div class="learningCardActions"><button data-p="validate">检查并预览</button><button class="secondary" data-p="choose">选择 JSON 文件</button></div>
       <input type="file" accept=".json,application/json" hidden data-p="file">
       <section data-p="preview"></section>
       <button data-p="save" hidden disabled>保存到本机</button>
       <p data-p="status" role="status"></p>
+      </section>
+      </div>
     </details>
     <div data-p="library"></div>
   </section>`;
@@ -142,18 +162,27 @@ export async function mountPersonal(root,api) {
     } catch(e) { ui.status.textContent = "未能导入。"+e.message; }
   };
   ui.save.onclick = async () => {
+    if (ui.save.disabled) return;
     if (!checked || checked.raw!==ui.raw.value || !valid()) return invalidate();
     const token = revision;
     ui.save.disabled = true;
     try {
-      if ((await api.readLearningScope())?.owner!==owner || !valid() || token!==revision || checked?.raw!==ui.raw.value) return;
+      const scopeNow = await api.readLearningScope();
+      if (!valid() || token!==revision || checked?.raw!==ui.raw.value) return;
+      if (scopeNow?.owner!==owner) {
+        ui.status.textContent = "暂时无法确认账号，未保存。请重新检查短文。";
+        return;
+      }
       const message = await savePrivate(owner,checked.data);
+      if (!valid()) return;
       if (token===revision) {
         invalidate();
         ui.status.textContent = message;
         if (message.startsWith("已保存")) ui.raw.value = "";
       }
-      await refresh();
+      await refresh().catch(() => {
+        if (valid()) ui.library.textContent = "列表暂时无法刷新，可重新打开私人藏书查看。";
+      });
     } catch {
       if (token===revision) { ui.status.textContent="保存失败，请检查浏览器存储空间。输入已保留。"; ui.save.disabled=false; }
     }
@@ -165,49 +194,61 @@ export async function mountPersonal(root,api) {
     ui.library.replaceChildren();
     if (rows.length) ui.library.append(el("h3","我的定制短文"));
     for (const row of rows) {
-      const {id,data} = row;
-      const card = el("article","");
-      const actions = el("div","","learningCardActions");
-      const status = el("p","");
-      status.setAttribute("role","status");
-      function action(label,fn,primary=false) {
-        const b = el("button",label,primary?"":"secondary");
-        b.onclick = async () => {
-          if (!valid()) return;
-          b.disabled = true;
-          try { await fn(); }
-          catch { status.textContent="操作失败，请检查本机存储或重新打开学习档案。"; }
-          finally { b.disabled=false; }
-        };
-        actions.append(b);
-      }
-      const resume = row.reading?.resume;
-      card.append(el("strong",data.title.en),el("p",data.title.zh+" · "+data.suggestedLevel+" · "+data.topic),actions,status);
-      action(resume?"继续阅读":"阅读",async()=>{if(!await api.openPrivateReader(id)) throw Error();},true);
-      const select = el("select","");
-      select.setAttribute("aria-label","选择练习方式");
-      for (const [mode,name] of [["","原句默写"],["word","单词回忆"],["phrase","短语回忆"],["cloze","语境填空"]]) select.add(new Option(name,mode));
-      actions.append(select);
-      action("练习",async()=>{
-        const activity = select.value;
-        const materials = practiceSet(parsePersonal(JSON.stringify(data)),id,activity);
-        if (!materials.length) {status.textContent="本文暂无适合这种练习的材料。";return;}
-        await api.openLingoTypePractice({kind:"article",articleId:id,sentences:activity?[]:materials},
-          {articleTitle:data.title.zh,activity,materials,personalOwner:owner,canOpen:valid});
-      });
-      action("导出",()=>{
-        const url = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
-        const link = el("a","");
-        link.href=url; link.download=data.articleId+".json"; link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),1000);
-      });
-      action("删除",async()=>{
-        if (!confirm("删除本机短文和续读位置？收藏和练习记录仍会保留。")) return;
-        await removePrivate(owner,id);
-        await refresh();
-      });
-      ui.library.append(card);
+      ui.library.append(personalCard(row, {owner,valid,api,refresh}));
     }
   }
   await refresh().catch(()=>ui.library.textContent="本机存储暂不可用，请保留你的 JSON 文件。");
+}
+
+// Only this renderer owns private actions. Never delegate them to the article library.
+export function personalCard(row, {owner,valid,api,refresh}) {
+  const {id,data} = row;
+  const card = el("article","");
+  const actions = el("div","","learningCardActions");
+  const status = el("p","");
+  status.setAttribute("role","status");
+  let busy = false;
+  function action(label,fn,primary=false) {
+    const b = el("button",label,primary?"":"secondary");
+    b.onclick = async () => {
+      if (!valid() || busy) return;
+      busy = b.disabled = true;
+      try {
+        if ((await api.readLearningScope())?.owner !== owner || !valid()) return;
+        await fn();
+      }
+      catch { status.textContent="操作失败，请检查本机存储或重新打开学习档案。"; }
+      finally { busy = b.disabled = false; }
+    };
+    actions.append(b);
+  }
+  const resume = row.reading?.resume;
+  card.append(el("strong",data.title.en),el("p",data.title.zh+" · "+data.suggestedLevel+" · "+data.topic),actions,status);
+  action(resume?"继续阅读":"阅读",async()=>{if(!await api.openPrivateReader(id)) throw Error();},true);
+  const select = el("select","");
+  select.setAttribute("aria-label","选择练习方式");
+  for (const [mode,name] of [["","原句默写"],["word","单词回忆"],["phrase","短语回忆"],["cloze","语境填空"]]) select.add(new Option(name,mode));
+  actions.append(select);
+  action("练习",async()=>{
+    const activity = select.value;
+    const materials = practiceSet(parsePersonal(JSON.stringify(data)),id,activity);
+    if (!materials.length) {status.textContent="本文暂无适合这种练习的材料。";return;}
+    await api.openLingoTypePractice({kind:"article",articleId:id,sentences:activity?[]:materials},
+      {articleTitle:data.title.zh,activity,materials,personalOwner:owner,canOpen:valid});
+  });
+  action("导出",()=>{
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+    const link = el("a","");
+    link.href=url; link.download=data.articleId+".json"; link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  action("删除",async()=>{
+    if (!confirm("永久删除本机短文和续读位置？不会进入最近删除，建议先导出 JSON。收藏和练习记录仍会保留。")) return;
+    await removePrivate(owner,id);
+    if (valid()) {
+      api.onRemove?.();
+      await refresh();
+    }
+  });
+  return card;
 }

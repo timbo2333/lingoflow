@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
 
 test("首页提供新用户导入入口和快速查词，原有功能从导航到达", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "LingoFlow", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "我的英语学习空间" })).toBeVisible();
+  await expect(page.locator("#homeLearningIntro")).toContainText("点词查释义");
   await expect(page.locator("#learningStartCard")).toBeVisible();
   await expect(page.locator("#homeRecentReading")).toBeHidden();
   await expect(page.locator("#homeRecentFavorites")).toBeHidden();
@@ -27,6 +27,7 @@ test("首页提供新用户导入入口和快速查词，原有功能从导航�
   const favoritesButton = page.getByRole("button", { name: /我的收藏/ });
   const historyButton = page.getByRole("button", { name: /查询记录/ });
   const settingsButton = page.locator("#homeSettingsButton");
+  await page.locator("#learningMenuButton").click();
   await expect(favoritesButton).toBeVisible();
   await expect(historyButton).toBeVisible();
   await expect(page.locator("#accountButton")).toBeVisible();
@@ -38,6 +39,7 @@ test("首页提供新用户导入入口和快速查词，原有功能从导航�
   await expect(page.locator("#favoritesModal")).toHaveClass(/show/);
   await page.locator("#favoritesModal .iconClose").click();
 
+  await page.locator("#learningMenuButton").click();
   await historyButton.click();
   await expect(page.locator("#vocabModal")).toHaveClass(/show/);
   await page.locator("#vocabModal .iconClose").click();
@@ -60,6 +62,7 @@ test("首页提供新用户导入入口和快速查词，原有功能从导航�
 test("Mobile Account 与 Settings 保持 44px 点击区域且不挤压 Desktop header", async ({ page }) => {
   for (const width of [320, 375, 390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
+    if (width <= 390) await page.locator("#learningMenuButton").click();
     const layout = await page.evaluate(() => {
       const measure = id => {
         const rect = document.getElementById(id).getBoundingClientRect();
@@ -73,6 +76,7 @@ test("Mobile Account 与 Settings 保持 44px 点击区域且不挤压 Desktop h
     });
 
     if (width <= 390) {
+      await page.keyboard.press("Escape");
       expect(layout.account.height).toBeGreaterThanOrEqual(44);
       expect(layout.settings.height).toBeGreaterThanOrEqual(44);
       expect(layout.account.width).toBeGreaterThanOrEqual(44);
@@ -98,7 +102,8 @@ test("新用户可试读真实示例，首页与导入页之间保留未保存�
   await expect(start).toBeDisabled();
 
   await page.getByRole("button", { name: "首页", exact: true }).click();
-  await page.getByRole("button", { name: "试读示例" }).click();
+  await page.locator("#startFromImport").click();
+  await page.locator("#insertArticleExampleButton").click();
   await expect(input).toHaveValue(/I felt nervous/);
   await expect.poll(() => page.evaluate(() => window.LingoFlowArticleLibrary.listArticles()))
     .toHaveLength(0);
@@ -121,7 +126,7 @@ test("移动端使用可键盘关闭的抽屉，进入导入页后返回首页",
   await expect(menu).toHaveAttribute("aria-expanded", "true");
   await expect(sidebar.getByRole("button", { name: "关闭导航菜单" })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(sidebar.getByRole("button", { name: /查询记录/ })).toBeFocused();
+  await expect(sidebar.getByRole("button", { name: /使用帮助/ })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(sidebar).toBeHidden();
   await expect(menu).toBeFocused();
@@ -132,7 +137,7 @@ test("移动端使用可键盘关闭的抽屉，进入导入页后返回首页",
   await page.goBack();
   await expect(page.locator("#learningHome")).toBeVisible();
   await expect(page.locator("#learningImport")).toBeHidden();
-  await expect(sidebar.getByRole("button", { name: "首页", exact: true, includeHidden: true }))
+  await expect(page.locator(".edDock").getByRole("button", { name: "首页", exact: true }))
     .toHaveAttribute("aria-current", "page");
 });
 
@@ -232,7 +237,7 @@ test("Home 继续阅读复用文章库的候选与真实打开链路", async ({ 
   await expect(page.locator("#homeContinueExcerpt")).toHaveText("A saved article <stays> available for reading.");
   await expect(page.locator("#homeContinueProgress")).toHaveAttribute("value", "42");
   await expect(page.locator("#homeContinueButton")).toHaveAttribute("data-article-id", id);
-  await expect(card.getByRole("button", { name: "导入文章" })).toBeVisible();
+  await expect(page.locator("#startFromImport")).toBeVisible();
 
   await page.locator("#homeContinueButton").click();
   await expect(page.locator("#readerLayout")).toHaveClass(/show/);
@@ -302,7 +307,6 @@ test("文章列表以打开为主操作，编辑和删除收进更多菜单", as
 
 test("文章库空状态、390px 与 Dark Mode 保持清晰", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator("#learningMenuButton").click();
   await page.locator("#myArticlesInputButton").click();
   await expect(page.locator("#myArticlesList")).toContainText(
     "还没有保存的文章。导入一篇英文文章开始阅读。"
@@ -325,6 +329,6 @@ test("文章库空状态、390px 与 Dark Mode 保持清晰", async ({ page }) =
   expect(mobileLayout.controlsWidth).toBeGreaterThan(250);
 
   await page.evaluate(() => document.body.classList.add("darkMode"));
-  await expect(page.locator("#articleInputSurface")).toHaveCSS("background-color", "rgb(29, 29, 32)");
-  await expect(page.locator("#inputText")).toHaveCSS("color", "rgb(244, 244, 245)");
+  await expect(page.locator("#articleInputSurface")).toHaveCSS("background-color", "rgb(28, 35, 30)");
+  await expect(page.locator("#inputText")).toHaveCSS("color", "rgb(239, 244, 239)");
 });

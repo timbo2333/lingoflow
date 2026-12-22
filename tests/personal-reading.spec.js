@@ -107,6 +107,7 @@ test("reader, lookup, favorite, resume, prompts and local practice",async({page:
   await part(p,"next").click();
   await archive(p);
   await expect(p.locator('[data-memory="practice"]')).toContainText("We pack light.");
+  await p.locator('button[data-journal=practice]').click();
   await p.locator('[data-memory="retry"]').getByText("再练这句").click();
   await part(p,"start").click();
   await expect(part(p,"studyEnglish")).toHaveText("We pack light.");
@@ -132,7 +133,7 @@ test("reader, lookup, favorite, resume, prompts and local practice",async({page:
   ]));
   expect(mutations).toEqual([]);
 });
-if(process.env.PERSONAL_SAMPLES) for (const width of [1440,390]) test("Phase 1 files "+width,async({page:p})=>{
+if(process.env.PERSONAL_SAMPLES) for (const width of [1440,390]) test("Phase 1 files "+width,async({page:p},testInfo)=>{
   await p.setViewportSize({width,height:900});
   const folder=process.env.PERSONAL_SAMPLES;
   const files=fs.readdirSync(folder).filter(f=>f.startsWith("sample-0"));
@@ -160,12 +161,12 @@ if(process.env.PERSONAL_SAMPLES) for (const width of [1440,390]) test("Phase 1 f
   await p.evaluate(()=>{document.activeElement.blur();scrollTo(0,0)});
   await p.waitForTimeout(360);
   expect(await p.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  await p.screenshot({path:"outputs/p98/editor-"+width+".png"});
+  await p.screenshot({path:testInfo.outputPath("editor-"+width+".png")});
   await ui(p,"editor").locator("summary").first().click();
-  await p.screenshot({path:"outputs/p98/library-"+width+".png"});
+  await p.screenshot({path:testInfo.outputPath("library-"+width+".png")});
   await card.locator("select").selectOption("phrase"); await card.getByText("练习",{exact:true}).click();
   await part(p,"start").click(); await expect(part(p,"prompt")).toBeVisible();
-  await p.screenshot({path:"outputs/p98/practice-"+width+".png"});
+  await p.screenshot({path:testInfo.outputPath("practice-"+width+".png")});
   await part(p,"hint").click();
   await part(p,"reveal").click();
   await expect(part(p,"reviewEnglish")).toBeVisible();
@@ -230,4 +231,103 @@ test("copy guidance rejects corrupted JSON without changing valid article text",
   await ui(page, "terms").fill("pack");
   await ui(page, "generate").click();
   await expect(ui(page, "prompt")).toHaveValue(/只返回一个完整的 Markdown JSON 代码块/);
+});
+
+test("Editions shelf separates actions even when titles match", async({page:p})=>{
+  await load(p,fixture());
+  await expect(ui(p,"status")).toContainText("已保存");
+  await p.evaluate(async()=> {
+    await LingoFlowArticleLibrary.createArticle({title:"The Night Train",content:"Another train.",sourceType:"txt",sourceTitle:"train.txt"});
+  });
+  await p.locator("#myArticlesInputButton").click();
+  const books=p.locator("#myArticlesList .edBook");
+  await expect(books).toHaveCount(2);
+  await p.locator("#edSource").selectOption("personal");
+  await expect(books).toHaveCount(1);
+  await expect(books).toHaveAttribute("data-cover",/^personal:/);
+  await expect(p.locator("#myArticlesList .myArticleDeleteButton")).toHaveCount(0);
+  await p.locator("#edShelfMode").click();
+  await books.click();
+  await expect(p.locator("#article")).toContainText("We pack light.");
+  await p.goBack();
+  const personal=p.locator("#myArticlesList .edPrivateItem");
+  await expect(p.locator("#edSource")).toHaveValue("personal");
+  await personal.locator("summary").click();
+  p.once("dialog",d=>d.accept());
+  await personal.getByText("删除").click();
+  await expect(books).toHaveCount(0);
+  await p.locator("#edSource").selectOption("");
+  await expect(books).toHaveCount(1);
+  await expect(books).toHaveAttribute("data-cover",/^article:/);
+  await p.locator("#myArticlesViewButton").click();
+  await expect(p.locator("#myArticlesList")).toContainText("没有文章");
+  expect(await p.evaluate(async()=> (await LingoFlowArticleLibrary.listArticles()).map(a=>a.content))).toEqual(["Another train."]);
+});
+
+test("Editions local import, export and reopen offline without a library copy",async({page:p})=>{
+  await p.setViewportSize({width:390,height:844});
+  await p.locator("#myArticlesInputButton").click();
+  await p.locator("#edShelfCustom").click();
+  await expect(ui(p,"raw")).toBeVisible();
+  await ui(p,"terms").fill("pack, train");
+  await ui(p,"level").selectOption("A2");
+  await ui(p,"topic").fill("旅行");
+  await ui(p,"editor").locator("details summary").click();
+  await ui(p,"genre").selectOption("dialogue");
+  await ui(p,"generate").click();
+  await expect(ui(p,"prompt")).toHaveValue(/"level":"A2".*"genre":"dialogue"/);
+  const doc=fixture();
+  await ui(p,"file").setInputFiles({name:"story.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(doc))});
+  await expect(ui(p,"preview")).toContainText(doc.title.en);
+  await p.context().setOffline(true);
+  await ui(p,"save").click();
+  await expect(ui(p,"status")).toHaveText("已保存到本机。");
+  const downloaded=p.waitForEvent("download");
+  await ui(p,"library").getByText("导出").click();
+  expect(JSON.parse(fs.readFileSync(await (await downloaded).path(),"utf8"))).toEqual(doc);
+  await p.locator("#myArticlesInputButton").click();
+  await p.locator(".edPrivateItem .edShelfCover").click();
+  await expect(p.locator("#article")).toContainText("We pack light.");
+  expect(await p.evaluate(async()=> (await LingoFlowArticleLibrary.listArticles()).length)).toBe(0);
+  await p.context().setOffline(false);
+  await p.reload();
+  await expect(p.locator("#article")).toContainText("We pack light.");
+  await p.goBack();
+  await expect(p.locator(".edPrivateItem")).toHaveCount(1);
+});
+
+test("shelf invalidates actions on account switch and refreshes journal after removal",async({page:p})=>{
+  await load(p,fixture());
+  await expect(ui(p,"status")).toHaveText("已保存到本机。");
+  await ui(p,"library").getByText("阅读",{exact:true}).click();
+  await expect(p.locator("#readerLayout")).toBeVisible();
+  await p.waitForFunction(()=>!suppressReadingProgressSave);
+  await p.mouse.move(480,420);
+  await p.mouse.wheel(0,680);
+  await expect.poll(()=>p.evaluate(()=>scrollY)).toBeGreaterThan(100);
+  await p.goBack();
+  const recent=p.locator("[data-memory=books]");
+  await expect(recent).toContainText("The Night Train");
+  await p.locator("#myArticlesInputButton").click();
+  const book=p.locator(".edPrivateItem");
+  await book.locator("summary").click();
+  const oldDelete=await book.getByText("删除").elementHandle();
+  const switchTo=id=>p.evaluate(id=>{
+    const state=id?{status:"authenticated",user:{id}}:{status:"signed-out"};
+    window.LingoFlowSupabaseAuth={...LingoFlowSupabaseAuth,getState:()=>state,initialize:async()=>state,
+      getSessionContext:async()=>({status:"unavailable",reason:"isolated"})};
+    dispatchEvent(new CustomEvent("lingoflow:auth-state",{detail:state}));
+  },id);
+  await switchTo("other");
+  await expect(book).toHaveCount(0);
+  await oldDelete.evaluate(button=>button.click());
+  await switchTo(null);
+  await expect(book).toHaveCount(1);
+  await book.locator("summary").click();
+  p.once("dialog",d=>d.accept());
+  await book.getByText("删除").click();
+  await expect(p.locator("#myArticlesList")).toHaveAttribute("data-state","empty");
+  await p.goBack();
+  await expect(recent).toContainText("打开一本精选读物");
+  await expect(ui(p,"library")).not.toContainText("The Night Train");
 });
