@@ -7,7 +7,7 @@ const OWNER_B = "22222222-2222-4222-8222-222222222222";
 
 async function installProductAuthHarness(page) {
   await installPinnedSdkMock(page);
-  await page.route("**/js/supabase-config.js", route => route.fulfill({
+  await page.route(/\/js\/supabase-config\.js(?:\?.*)?$/, route => route.fulfill({
     contentType: "application/javascript",
     body: `window.LingoFlowSupabaseConfig = Object.freeze({
       projectUrl: ${JSON.stringify(PROJECT_URL)},
@@ -1459,7 +1459,7 @@ test("切换事务失败会回滚本地用户资产，并保持 Account A bindin
   await page.click("#workspaceChooseCurrentAccountButton");
   await page.click("#workspaceDirectSwitchButton");
   await expect(page.locator("#authFeedback"))
-    .toHaveText("账号切换未完成，原 Workspace 关联已保留。请稍后重试。");
+    .toHaveText("账号切换未完成，本机数据仍关联原账号。请稍后重试。");
   await page.evaluate(() => window.__restoreAccountSwitchClear());
 
   const result = await page.evaluate(async ({ favoriteId, articleId }) => ({

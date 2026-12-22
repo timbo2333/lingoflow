@@ -1263,6 +1263,7 @@ function setDictionarySetupState(state, title, detail, options = {}) {
   setup.dataset.state = state;
   document.getElementById("dictionarySetupTitle").textContent = title;
   document.getElementById("dictionarySetupDetail").textContent = detail;
+  retryButton.textContent = state === "paused" ? "继续加载" : "重试";
   retryButton.classList.toggle("show", Boolean(options.showRetry));
   cancelButton.classList.toggle(
     "show",
@@ -2479,7 +2480,7 @@ function startAutomaticDictionarySetup() {
         setDictionarySetupState(
           "paused",
           "加载已暂停，可稍后继续",
-          "已经完整完成的词典分片仍保存在本机；再次自动加载会从 checkpoint 继续。",
+          "已完成的部分保留在本机，可从上次中断处继续。",
           {
             showRetry: true,
             showCancel: false,
@@ -5956,11 +5957,11 @@ function updateLegacyImportModePresentation() {
   if (!hint) return;
   hint.dataset.mode = mode;
   if (mode === "overwrite") {
-    hint.textContent = "完全覆盖会替换当前旧版查询记录、阅读／朗读设置和旧格式收藏；当前 Favorite Entity 与 Learning State 不受影响。导入前会再次确认。";
+    hint.textContent = "完全覆盖会替换当前旧版查询记录、阅读／朗读设置和旧格式收藏；当前收藏及其学习状态不受影响。导入前会再次确认。";
   } else if (mode === "preview") {
     hint.textContent = "导入前会先显示旧版查询事件和收藏数量，确认后再执行智能合并。";
   } else {
-    hint.textContent = "智能合并会按事件 ID 去重，并保留当前 Favorite Entity 与 Learning State。";
+    hint.textContent = "智能合并会按事件 ID 去重，并保留当前收藏及其学习状态。";
   }
 }
 
@@ -6320,7 +6321,7 @@ async function exportLearningBackup() {
   localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
   document.getElementById("backupReminder")?.classList.remove("show");
   document.getElementById("backupStatus").textContent =
-    "✅ 旧版学习备份（legacy）已导出；当前 Favorite Entity 与 Learning State 不在此格式中。";
+    "旧版学习备份已导出；当前收藏及其学习状态不在此格式中。";
 }
 
 async function appendStoreToBackupParts(storeName, type, parts, statusEl, batchSize = 600) {
@@ -6414,7 +6415,7 @@ async function exportFullBackup() {
     document.getElementById("backupReminder")?.classList.remove("show");
     status.textContent =
       `✅ 旧版完整备份（legacy）已生成：ECDICT ${entryCount.toLocaleString()} 条，` +
-      `Lemma ${lemmaCount.toLocaleString()} 条；当前 Favorite Entity 与 Learning State 不在此格式中。`;
+      `Lemma ${lemmaCount.toLocaleString()} 条；当前收藏及其学习状态不在此格式中。`;
   } catch (error) {
     console.error(error);
     status.textContent = "❌ 完整备份失败：" + (error.message || "未知错误");
@@ -6450,13 +6451,13 @@ async function importBackupFile(file, expectedType = "auto") {
         `当前：${currentEventCount} 条 V0.5.2 查询事件，${currentLegacyFavoriteCount} 个旧格式收藏\n` +
         `导入：${incomingEventCount} 条 V0.5.2 查询事件，${incomingLegacyFavoriteCount} 个旧格式收藏\n\n` +
         `相同事件 ID 会自动去重；备份中的阅读／发音设置也会应用。` +
-        `当前 Favorite Entity 与 Learning State 不受影响。继续吗？`
+        `当前收藏及其学习状态不受影响。继续吗？`
       );
       if (!ok) return;
     }
 
     if (mode === "overwrite") {
-      if (!confirm("完全覆盖会替换当前查询记录、阅读／发音设置和旧格式收藏，不影响当前 Favorite Entity 与 Learning State。确定继续吗？")) return;
+      if (!confirm("完全覆盖会替换当前查询记录、阅读／发音设置和旧格式收藏，不影响当前收藏及其学习状态。确定继续吗？")) return;
 
       getLegacyFavoriteBackup().replaceSnapshot(data.favorites || {});
       setCompatibilityHistoryBaselinesMap(
@@ -6539,7 +6540,7 @@ async function importBackupFile(file, expectedType = "auto") {
     throw new Error("不是有效的 English Reader 完整备份。");
   }
 
-  if (!confirm("恢复旧版完整备份会覆盖当前 ECDICT、Lemma、查询记录、阅读／发音设置和旧格式收藏，不影响当前 Favorite Entity 与 Learning State。确定继续吗？")) return;
+  if (!confirm("恢复旧版完整备份会覆盖当前 ECDICT、Lemma、查询记录、阅读／发音设置和旧格式收藏，不影响当前收藏及其学习状态。确定继续吗？")) return;
 
   status.textContent = "正在清空旧词库…";
   await clearECDICTEntries();

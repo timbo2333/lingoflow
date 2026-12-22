@@ -29,6 +29,7 @@
  <link rel="stylesheet" href="css/editions-library.css">
  <link rel="stylesheet" href="css/editions-reader.css">
  <link rel="stylesheet" href="css/editions-dictionary.css">
+ <link rel="stylesheet" href="css/editions-settings.css">
 </head>
 
 <body>
@@ -37,6 +38,7 @@
     <symbol id="edSeal" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="18" cy="18" r="15.5"/><path d="M3 19C14 25 24 9 33 16M5 25Q14 29 26 20Q30 18 33 19"/><path fill="currentColor" stroke="none" d="M3 19A15.5 15.5 0 0 1 33 16C24 9 14 25 3 19Z"/></symbol>
     <symbol id="edSpark" viewBox="0 0 24 24"><path d="m10 4 2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4ZM19 2v6m-3-3h6"/></symbol>
     <symbol id="learningIcon-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="learningIcon-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="learningIcon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="learningIcon-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
     <symbol id="learningIcon-account" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a4 4 0 0 1 4-4h7a4 4 0 0 1 4 4v2"/></symbol>
@@ -91,7 +93,7 @@
     </div>
   </header>
 
-  <div id="announcementsModal" class="modalOverlay" role="dialog" aria-modal="true"
+  <div id="announcementsModal" class="modalOverlay edDialog" role="dialog" aria-modal="true"
        aria-labelledby="announcementsModalTitle"
        onpointerdown="modalBackdropPointerDown(event, 'announcementsModal')"
        onpointerup="modalBackdropPointerUp(event, 'announcementsModal')"
@@ -100,22 +102,22 @@
       <div class="modalHeader">
         <div id="announcementsModalTitle" class="modalTitle">公告</div>
         <button id="announcementsModalClose" class="iconClose" type="button"
-                aria-label="关闭公告">×</button>
+                aria-label="关闭公告"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button>
       </div>
       <div id="announcementsList" class="announcementsList"></div>
     </div>
   </div>
 
   <!-- 账号与 Favorite 云同步 -->
-  <div id="authModal" class="modalOverlay" role="dialog" aria-modal="true"
+  <div id="authModal" class="modalOverlay edDialog" role="dialog" aria-modal="true"
        aria-labelledby="authModalTitle">
     <div class="modalCard authModalCard">
       <div class="modalHeader">
         <div>
           <div id="authModalTitle" class="modalTitle">账号</div>
-          <div class="modalSub">无需登录也能使用。登录并关联本机数据 后，可同步收藏、收藏学习状态与文章。阅读进度云同步可在设置中开启。</div>
+          <div class="modalSub">无需登录也能使用。关联后可同步收藏与文章。</div>
         </div>
-        <button id="authModalClose" class="iconClose" type="button" aria-label="关闭账号">×</button>
+        <button id="authModalClose" class="iconClose" type="button" aria-label="关闭账号"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button>
       </div>
 
       <div id="authSignedOutPanel">
@@ -137,7 +139,7 @@
                    placeholder="至少 6 个字符">
             <button id="authPasswordVisibility" class="authPasswordVisibility" type="button"
                     aria-controls="authPassword" aria-label="显示密码" aria-pressed="false">
-              <span aria-hidden="true">👁</span>
+              <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-eye"/><path class="edEyeSlash" d="m4 3 16 18"/></svg>
             </button>
           </div>
           <div id="authPasswordRequirement" class="authFieldHint" hidden>
@@ -151,7 +153,7 @@
                      placeholder="再次输入密码">
               <button id="authConfirmPasswordVisibility" class="authPasswordVisibility" type="button"
                       aria-controls="authConfirmPassword" aria-label="显示确认密码" aria-pressed="false">
-                <span aria-hidden="true">👁</span>
+                <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-eye"/><path class="edEyeSlash" d="m4 3 16 18"/></svg>
               </button>
             </div>
           </div>
@@ -212,7 +214,7 @@
                      placeholder="至少 6 个字符">
               <button id="authNewPasswordVisibility" class="authPasswordVisibility" type="button"
                       aria-controls="authNewPassword" aria-label="显示新密码" aria-pressed="false">
-                <span aria-hidden="true">👁</span>
+                <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-eye"/><path class="edEyeSlash" d="m4 3 16 18"/></svg>
               </button>
             </div>
             <div class="authFieldHint">密码至少需要 6 个字符。</div>
@@ -224,7 +226,7 @@
               <button id="authNewPasswordConfirmationVisibility" class="authPasswordVisibility" type="button"
                       aria-controls="authNewPasswordConfirmation" aria-label="显示确认新密码"
                       aria-pressed="false">
-                <span aria-hidden="true">👁</span>
+                <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-eye"/><path class="edEyeSlash" d="m4 3 16 18"/></svg>
               </button>
             </div>
             <button id="authUpdatePasswordButton" type="submit">更新密码</button>
@@ -302,7 +304,7 @@
 
       <div id="authFeedback" class="authFeedback" role="status" aria-live="polite"></div>
       <div id="authPrivacyNote" class="settingsNote">
-        未登录时，数据主要保存在本设备。登录并关联本机数据 后，收藏、收藏学习状态与文章会同步到云端。阅读进度云同步可在设置中开启，查询记录与阅读偏好保存在本机。退出登录不会删除本地数据。目前暂不提供自助删除账号，如需删除账号及云端数据，请通过项目反馈渠道联系开发者处理。
+        未登录时，数据主要保存在本设备。登录并关联本机数据后，收藏、收藏学习状态与文章会同步到云端。阅读进度云同步可在设置中开启，查询记录与阅读偏好保存在本机。退出登录不会删除本地数据。目前暂不提供自助删除账号，如需删除账号及云端数据，请<a href="mailto:timbo219917@gmail.com">联系开发者</a>。
       </div>
     </div>
   </div>
@@ -779,13 +781,13 @@
     </div>
 
     <div id="backupReminder" class="backupReminder">
-      <span>💾 旧版学习备份已经有一段时间没有导出。</span>
+      <span>你已有一段时间未导出旧版学习备份。</span>
       <button class="secondary compactButton" onclick="openSettings('compatibility')">查看旧版备份</button>
       <button class="secondary compactButton" onclick="dismissBackupReminder()">今天不提醒</button>
     </div>
   </section>
 
-  <div id="dictionaryGuideModal" class="modalOverlay" role="dialog"
+  <div id="dictionaryGuideModal" class="modalOverlay edDialog" role="dialog"
        aria-modal="true" aria-labelledby="dictionaryGuideTitle"
        onpointerdown="modalBackdropPointerDown(event, 'dictionaryGuideModal')"
        onpointerup="modalBackdropPointerUp(event, 'dictionaryGuideModal')"
@@ -799,7 +801,7 @@
           </div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭完整离线词典"
-                onclick="deferDictionarySetup()">×</button>
+                onclick="deferDictionarySetup()"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button>
       </div>
 
       <div class="dictionaryGuideOptions">
@@ -814,7 +816,7 @@
         <button class="dictionaryGuideOption" type="button"
                 onclick="showDictionaryManualChoices()">
           <strong>手动导入</strong>
-          <span>适合网络较慢，或已经拥有 ECDICT / Lemma 文件的用户</span>
+          <span>从本机选择 ECDICT 或 Lemma 文件</span>
         </button>
 
         <button class="dictionaryGuideOption" type="button"
@@ -1198,7 +1200,7 @@
   </div>
 
   <!-- 设置 -->
-  <div id="settingsModal" class="modalOverlay learningSettingsDialog" role="dialog" aria-modal="true"
+  <div id="settingsModal" class="modalOverlay edDialog learningSettingsDialog" role="dialog" aria-modal="true"
        aria-labelledby="settingsModalTitle"
        onpointerdown="modalBackdropPointerDown(event, 'settingsModal')"
        onpointerup="modalBackdropPointerUp(event, 'settingsModal')"
@@ -1206,8 +1208,7 @@
     <div class="modalCard settingsModalCard learningSettingsPanel">
       <div class="modalHeader">
         <div>
-          <h2 id="settingsModalTitle" class="modalTitle"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-settings"/></svg>设置</h2>
-          <div class="modalSub">管理阅读偏好、账号和本机数据。</div>
+          <h2 id="settingsModalTitle" class="modalTitle">设置</h2>
         </div>
         <button class="iconClose" type="button" aria-label="关闭设置"
                 onclick="closeModal('settingsModal')"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
@@ -1218,7 +1219,7 @@
           <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-book"/></svg>
           <div>
             <h3 id="settingsReadingTitle">阅读与显示</h3>
-            <p>这些设置会立即应用，并保存在当前设备。</p>
+            <p>更改立即生效，保存在本机。</p>
           </div>
         </div>
 
@@ -1227,7 +1228,7 @@
             <label class="settingLabel" for="readerFontFamily">阅读字体</label>
             <select id="readerFontFamily" class="settingsSelect" onchange="saveReadingPreferences()">
               <option value="sans">现代无衬线</option>
-              <option value="serif" selected>经典衬线（默认）</option>
+              <option value="serif" selected>经典衬线</option>
             </select>
           </div>
 
@@ -1235,7 +1236,7 @@
             <label class="settingLabel" for="readerFontSize">字体大小</label>
             <select id="readerFontSize" class="settingsSelect" onchange="saveReadingPreferences()">
               <option value="18">18px</option>
-              <option value="20" selected>20px（默认）</option>
+              <option value="20" selected>20px</option>
               <option value="21">21px</option>
               <option value="23">23px</option>
               <option value="25">25px</option>
@@ -1246,7 +1247,7 @@
             <label class="settingLabel" for="readerLineHeight">行距</label>
             <select id="readerLineHeight" class="settingsSelect" onchange="saveReadingPreferences()">
               <option value="1.65">紧凑</option>
-              <option value="1.85" selected>适中（默认）</option>
+              <option value="1.85" selected>适中</option>
               <option value="2">宽松</option>
               <option value="2.2">更宽松</option>
               <option value="2.4">很宽松</option>
@@ -1294,7 +1295,6 @@
             <span class="settingLabel">声音试听</span>
             <button class="secondary compactButton" type="button"
                     onclick="previewSpeechSettings(this)"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-speaker"/></svg><span class="speechControlLabel">试听</span></button>
-            <span class="settingSubValue">Hello, welcome to LingoFlow.</span>
           </div>
         </div>
       </section>
@@ -1304,7 +1304,6 @@
           <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-sync"/></svg>
           <div>
             <h3 id="settingsAccountTitle">账户与同步</h3>
-            <p>查看当前登录状态和已支持的同步范围。</p>
           </div>
         </div>
         <div class="settingsAccountCard">
@@ -1383,7 +1382,7 @@
           <svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-backup"/></svg>
           <div>
             <h3 id="settingsBackupTitle">数据与备份</h3>
-            <p>完整备份保护当前 LingoFlow 用户数据，不包含可重新下载的词典资源。</p>
+            <p>定制短文请单独导出。离线词典可重新下载。</p>
           </div>
         </div>
 
@@ -1399,7 +1398,7 @@
           <input id="currentBackupFileInput" type="file"
                  accept=".json,application/json" hidden>
           <div id="currentBackupStatus" class="backupStatus" role="status" aria-live="polite">
-            导入会按稳定记录 ID 合并；不会删除备份之外的本地数据。
+            导入只合并对应记录，不删除备份以外的本机数据。
           </div>
         </div>
 
@@ -1429,13 +1428,13 @@
                 </div>
               </div>
               <div id="learningImportModeHint" class="backupGroupHint" data-mode="merge">
-                智能合并会按事件 ID 去重，并保留当前 Favorite Entity 与 Learning State。
+                智能合并会按事件 ID 去重，并保留当前收藏及其学习状态。
               </div>
             </div>
 
             <div class="backupGroup legacyDangerGroup">
               <div class="backupGroupTitle">旧版整套恢复（覆盖）</div>
-              <div class="backupGroupHint">此格式包含本地 ECDICT、Lemma、旧查询记录、偏好和旧格式收藏。导入会覆盖这些旧版数据；当前 Favorite Entity 与 Learning State 不受影响。</div>
+              <div class="backupGroupHint">此格式包含本地 ECDICT、Lemma、旧查询记录、偏好和旧格式收藏。导入会覆盖这些旧版数据；当前收藏及其学习状态不受影响。</div>
               <div class="backupButtonRow">
                 <button class="secondary" type="button" onclick="exportFullBackup()">导出旧版整套备份</button>
                 <button class="dangerButton" type="button"
@@ -1464,7 +1463,7 @@
         <div class="settingsDisclosureBody">
           <section class="settingsNestedSection" aria-labelledby="settingsOfflineTitle">
             <h3 id="settingsOfflineTitle">完整离线词典</h3>
-            <p>在线查词默认可直接使用。如需要完全离线使用，可安装完整词典。</p>
+            <p>安装后，断网时也能在本机查词。</p>
             <div id="settingsOfflineSummary" class="settingsInlineStatus">正在检查安装状态…</div>
             <div id="dictionarySetupStatus" class="dictionarySetupStatus" data-state="optional"
                  role="status" aria-live="polite">
@@ -1477,7 +1476,7 @@
                 </button>
                 <button id="dictionaryCancelButton" class="secondary compactButton dictionarySetupAction"
                         type="button" onclick="cancelAutomaticDictionarySetup()">
-                  取消加载
+                  暂停加载
                 </button>
                 <button id="dictionaryManualButton" class="secondary compactButton dictionarySetupAction"
                         type="button" onclick="showDictionaryManualChoices()">
@@ -1502,8 +1501,7 @@
             </div>
 
             <div class="dictHint">
-              普通查词默认使用在线 Core Dictionary，无需先下载。
-              完整离线词典约 68 MB，下载后断网也可查询更多词汇。
+              下载约 68 MB。可在这里暂停或继续下载，已完成的部分会保留。
             </div>
 
             <details id="offlineTechnicalDisclosure" class="settingsDisclosure settingsNestedDisclosure">
@@ -1520,7 +1518,7 @@
                   </div>
 
                   <div class="settingItem">
-                    <div class="settingLabel">旧版词形库 数据</div>
+                    <div class="settingLabel">旧版词形库数据</div>
                     <div id="settingsLemmaStatus" class="settingValue">检查中…</div>
                     <div id="settingsLemmaSize" class="settingSubValue">大小：待统计</div>
                   </div>
@@ -1582,13 +1580,14 @@
       <details id="settingsAboutDisclosure" class="settingsDisclosure settingsTopDisclosure">
         <summary>
           <span><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-info"/></svg>关于 LingoFlow</span>
-          <span>版本、帮助与更新记录</span>
+          <span>版本、帮助与联系方式</span>
         </summary>
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
             <strong class="settingValue">V0.9.8</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
+            <a class="edContact" href="mailto:timbo219917@gmail.com">timbo219917@gmail.com</a>
             <span class="settingSubValue settingsDictionaryAttribution">
               词典数据使用第三方 ECDICT 数据集；相关词典数据权利归原项目及各自数据来源所有。
             </span>
@@ -1603,7 +1602,7 @@
   </div>
 
   <!-- Article 同步冲突 -->
-  <div id="articleSyncConflictModal" class="modalOverlay" role="dialog" aria-modal="true"
+  <div id="articleSyncConflictModal" class="modalOverlay edDialog" role="dialog" aria-modal="true"
        aria-labelledby="articleSyncConflictModalTitle"
        onpointerdown="modalBackdropPointerDown(event, 'articleSyncConflictModal')"
        onpointerup="modalBackdropPointerUp(event, 'articleSyncConflictModal')"
@@ -1615,7 +1614,7 @@
           <div class="modalSub">你的本机内容已经保留。请选择每篇文章要保留的版本。</div>
         </div>
         <button id="articleSyncConflictModalClose" class="iconClose" type="button"
-                aria-label="关闭文章同步处理">×</button>
+                aria-label="关闭文章同步处理"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button>
       </div>
       <div id="articleSyncConflictFeedback" class="articleSyncConflictFeedback"
            role="status" aria-live="polite"></div>
@@ -1625,7 +1624,7 @@
   </div>
 
   <!-- 阅读显示 -->
-  <div id="readingSettingsModal" class="modalOverlay learningSettingsDialog" role="dialog" aria-modal="true"
+  <div id="readingSettingsModal" class="modalOverlay edDialog learningSettingsDialog" role="dialog" aria-modal="true"
        aria-labelledby="readingSettingsModalTitle"
        onpointerdown="modalBackdropPointerDown(event, 'readingSettingsModal')"
        onpointerup="modalBackdropPointerUp(event, 'readingSettingsModal')"
@@ -1634,7 +1633,7 @@
       <div class="modalHeader">
         <div>
           <div id="readingSettingsModalTitle" class="modalTitle">Aa 阅读显示</div>
-          <div class="modalSub">这里只改变阅读体验，不影响你的词库和学习数据。</div>
+          <div class="modalSub">更改立即生效，保存在本机。</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭阅读显示设置"
                 onclick="closeModal('readingSettingsModal')"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-close"/></svg></button>
@@ -1645,14 +1644,14 @@
           <label class="settingLabel" for="readerFontFamilyQuick">阅读字体</label>
           <select id="readerFontFamilyQuick" class="settingsSelect" onchange="syncQuickReadingSetting('fontFamily', this.value)">
             <option value="sans">现代无衬线</option>
-            <option value="serif" selected>经典衬线（默认）</option>
+            <option value="serif" selected>经典衬线</option>
           </select>
         </div>
 
         <div class="settingItem">
           <label class="settingLabel" for="readerFontSizeQuick">字体大小</label>
           <select id="readerFontSizeQuick" class="settingsSelect" onchange="syncQuickReadingSetting('font', this.value)">
-            <option value="18">18px</option><option value="20">20px（默认）</option>
+            <option value="18">18px</option><option value="20">20px</option>
             <option value="21">21px</option><option value="23">23px</option><option value="25">25px</option>
           </select>
         </div>
@@ -1660,7 +1659,7 @@
         <div class="settingItem">
           <label class="settingLabel" for="readerLineHeightQuick">行距</label>
           <select id="readerLineHeightQuick" class="settingsSelect" onchange="syncQuickReadingSetting('line', this.value)">
-            <option value="1.65">紧凑</option><option value="1.85">适中（默认）</option>
+            <option value="1.65">紧凑</option><option value="1.85">适中</option>
             <option value="2">宽松</option><option value="2.2">更宽松</option><option value="2.4">很宽松</option>
           </select>
         </div>
@@ -1676,7 +1675,7 @@
   </div>
 
   <!-- 帮助中心 -->
-  <div id="helpModal" class="modalOverlay" role="dialog" aria-modal="true"
+  <div id="helpModal" class="modalOverlay edDialog" role="dialog" aria-modal="true"
        aria-labelledby="helpModalTitle"
        onpointerdown="modalBackdropPointerDown(event, 'helpModal')"
        onpointerup="modalBackdropPointerUp(event, 'helpModal')"
@@ -1684,20 +1683,20 @@
     <div class="modalCard">
       <div class="modalHeader">
         <div>
-          <div id="helpModalTitle" class="modalTitle">❓ 一分钟上手</div>
+          <div id="helpModalTitle" class="modalTitle">一分钟上手</div>
           <div class="modalSub">LingoFlow V0.9.8</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
-                onclick="closeModal('helpModal')">×</button>
+                onclick="closeModal('helpModal')"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button>
       </div>
 
       <div class="helpSteps">
-        <div class="helpStep"><b>1. 读一篇英文短文</b><span>无需登录，从首页推荐的短文开始，或在「精选阅读」选一篇感兴趣的文章。「为你推荐」根据本机的查词、收藏、练习记录和可选的学习偏好推荐文章。兴趣主题和偏好难度可以随时调整。若暂时无法获取最新目录，仍可阅读已缓存或内置的精选文章。也可以在「导入文章」中粘贴英文或导入 TXT。开始阅读后，文章会保存在「我的文章」。</span></div>
+        <div class="helpStep"><b>1. 读一篇英文短文</b><span>无需登录，从首页推荐的短文开始，或在「精选阅读」选一篇感兴趣的文章。「为你推荐」根据本机的查词、收藏、练习记录和可选的学习偏好推荐文章。兴趣主题和偏好难度可以随时调整。若暂时无法获取最新目录，仍可阅读已缓存或内置的精选文章。也可以在「导入文章」中粘贴英文或导入 TXT。开始阅读后，文章会保存在「私人藏书」。</span></div>
         <div class="helpStep"><b>2. 练习英文原句</b><span>在精选文章里点「句子练习」，或从「学习练习」打开内置例句。先读原句，再根据中文提示默写，最后核对答案。阅读和练习均可直接以访客身份使用。</span></div>
-        <div class="helpStep"><b>3. 我的文章与继续阅读</b><span>阅读进度会自动保存。首页的「继续阅读」可回到未读完的文章，「最近阅读」可重新打开近期读过的文章。</span></div>
+        <div class="helpStep"><b>3. 私人藏书与继续阅读</b><span>阅读进度会自动保存。从首页继续阅读，或到「私人藏书」重新打开已保存的文章。</span></div>
         <div class="helpStep"><b>4. 管理文章</b><span>打开文章但还没有保存进度时，会显示「已打开」。可以按阅读状态筛选、搜索标题或来源文件名，并从「最近删除」恢复文章。</span></div>
         <div class="helpStep"><b>5. 查词与收藏</b><span>阅读时点击单词或选中完整短语。有标注时，本文含义优先显示，点击来源可查看出处。单词的通用释义默认展开。收藏时保留首次原句，单词释义取自通用词典，缺少释义时可稍后补充。手机上的朗读和收藏在释义面板顶部，较长的释义可在面板内滚动。在「设置 → 高级设置」可安装完整离线词典，「数据与备份」可保存本机学习资料。</span></div>
-        <div class="helpStep"><b>6. 回顾学习</b><span>打开「我的学习档案」，回顾查过的词和做过的原句练习，也可以从常查的词直接找相关原句。新增练习记录只保存在本机，可在档案中导出备份。</span></div>
+        <div class="helpStep"><b>6. 回顾学习</b><span>打开「学习档案」，回顾查过的词和做过的原句练习，也可以从常查的词直接找相关原句。新增练习记录只保存在本机，可在档案中导出备份。</span></div>
         <div class="helpStep"><b>7. 可选云同步</b><span>登录后可在“设置 → 账户与同步”开启阅读进度云同步，在其他设备继续读。收藏首次关联账号前会先征求确认。</span></div>
       </div>
 
@@ -1706,13 +1705,13 @@
         <span>Ctrl/⌘ + K：直接查词</span>
         <span>Ctrl/⌘ + F：阅读时定位原文搜索</span>
         <span>Esc：关闭弹窗 / 释义卡</span>
-        <span>在“我的文章”中使用浏览器返回，会先退出最近删除或关闭文章窗口，不会直接离开页面。</span>
+        <span>在“私人藏书”中使用浏览器返回，会先退出最近删除或关闭文章窗口，不会直接离开页面。</span>
       </div>
     </div>
   </div>
 
   <!-- 更新日志 -->
-  <div id="changelogModal" class="modalOverlay" role="dialog" aria-modal="true"
+  <div id="changelogModal" class="modalOverlay edDialog" role="dialog" aria-modal="true"
        aria-labelledby="changelogModalTitle"
        onpointerdown="modalBackdropPointerDown(event, 'changelogModal')"
        onpointerup="modalBackdropPointerUp(event, 'changelogModal')"
@@ -1720,11 +1719,11 @@
     <div class="modalCard changelogCard">
       <div class="modalHeader">
         <div>
-          <div id="changelogModalTitle" class="modalTitle">📝 更新日志</div>
-          <div class="modalSub">记录每个版本真正改了什么，方便以后继续迭代。</div>
+          <div id="changelogModalTitle" class="modalTitle">更新日志</div>
+          <div class="modalSub">LingoFlow 历次更新</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭更新日志"
-                onclick="closeModal('changelogModal')">×</button>
+                onclick="closeModal('changelogModal')"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button>
       </div>
 
       <div class="changeVersion">
