@@ -127,8 +127,8 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
   let exercisesByArticle = new Map();
   let recommendationCatalog;
   let readerReturn;
-  function rememberPosition() {
-    if (lifecycle) readerReturn = { owner: getOwner(), top: window.scrollY };
+  function rememberPosition(coverId) {
+    if (lifecycle) readerReturn = { owner: getOwner(), top: window.scrollY, coverId };
   }
   const recommendations = createFeaturedRecommendations(ui.recommendations, {
     getOwner, readScope, readProfile, openArticle: (button, article) => act(button, article, openArticle)
@@ -187,7 +187,7 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     ui.dialog.scrollTop = 0;
   }
 
-  function render() {
+  function render(restoreCover) {
     ui.dialog.close();
     ui.detailBody.replaceChildren();
     const results = filterFeaturedArticles(articles, {
@@ -225,6 +225,7 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       practice.hidden = !sentences;
       const cover = card.querySelector('[data-card="cover"]');
       cover.append(jacket(article));
+      if (article.id === restoreCover) cover.classList.add("edReturned");
       cover.setAttribute("aria-label", "查看详情：" + article.titleEn);
       cover.onclick = () => showDetail(card, article, sentences);
       read.addEventListener("click", () => act(read, article, openArticle));
@@ -275,7 +276,8 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
       if (refreshRemote && !status.length) status.push("精选目录已重新加载。");
       ui.status.textContent = status.join(" ");
       ui.retry.hidden = !publicFallback && !exerciseLoadFailed;
-      render();
+      const restoring = position && position.owner === getOwner();
+      render(restoring ? position.coverId : undefined);
       recommendationCatalog = content;
       const ready = recommendations.refresh(content, signal);
       if (position && position.owner === getOwner()) {
@@ -305,12 +307,26 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     if (lifecycle) return;
     lifecycle = new AbortController();
     const { signal } = lifecycle;
+    const browser = root.ownerDocument.defaultView;
     let account = getAccount();
     let owner = getOwner();
     recommendations.mount(signal);
+    // Keep the search field and results live. Only the count acknowledges
+    // typing; don't animate dozens of covers on every keystroke.
+    function filter() {
+      const previous = ui.count.textContent;
+      render();
+      if (ui.count.textContent !== previous) settle(ui.count);
+    }
+    function settle(node) {
+      if (!node.animate || !node.getAnimations || browser.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+          node.getAnimations().length) return;
+      node.animate([{opacity:.68},{opacity:1}], {duration:150,easing:"ease-out"});
+    }
     ui.layout.addEventListener("click", () => {
       const compact = root.classList.toggle("edCompact");
       ui.layout.setAttribute("aria-label", compact ? "切换至书架" : "切换至紧凑列表");
+      settle(ui.list);
     }, { signal });
     ui.suggest.addEventListener("click", () => {
       ui.suggest.setAttribute("aria-expanded", String(ui.suggest.getAttribute("aria-expanded") !== "true"));
@@ -318,13 +334,12 @@ export function createFeaturedPage(root, { openArticle, openPractice, getAccount
     ui.recommendations.addEventListener("submit", () => ui.suggest.setAttribute("aria-expanded", "true"), { signal });
     ui.reset.addEventListener("click", () => {
       ui.query.value = ui.topic.value = ui.level.value = "";
-      render();
+      filter();
     }, { signal });
-    ui.query.addEventListener("input", render, { signal });
-    ui.topic.addEventListener("change", render, { signal });
-    ui.level.addEventListener("change", render, { signal });
+    ui.query.addEventListener("input", filter, { signal });
+    ui.topic.addEventListener("change", filter, { signal });
+    ui.level.addEventListener("change", filter, { signal });
     ui.retry.addEventListener("click", () => load(signal, true), { signal });
-    const browser = root.ownerDocument.defaultView;
     browser.addEventListener("lingoflow:auth-state", event => {
       const next = getAccount(event.detail);
       if (account !== next) pending?.abort();

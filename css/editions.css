@@ -12,6 +12,7 @@ body.darkMode {
   --ed-bg:#0d1c27; --ed-paper:#142635; --ed-tint:#203747; --ed-ink:#fff8e4;
   --ed-dim:#b0c0cb; --ed-line:#ffffff29; --ed-hot:#f6d090; --ed-on:#112033;
   --ed-glass:#112435d4; --ed-rim:#ffffff30; --ed-shadow:0 8px 36px #0003;
+  background-color:var(--ed-bg);
 }
 body:not(.readerActive) .page { max-width:none; padding:0 0 var(--ed-foot); }
 #inputPanel.learningWorkspace { margin:0; padding:0; }
@@ -183,6 +184,28 @@ body:not(.readerActive) .learningHeader {
 }
 @media (prefers-reduced-motion:reduce) {
   #learningHome .edStack button.edVolume, .edDock button, .edModes button { transition:none; }
+}
+
+/* A short excerpt should not move the spine, the arrows or the read button.
+   Reserve typical lines, never truncate a longer excerpt or its audio control. */
+.edCaption blockquote { min-block-size:calc(2lh + 2px); align-content:center; }
+@media (min-width:761px) and (max-height:780px) {
+  .edStage { padding-block:0 104px; }
+  .edStack { --bw:clamp(160px,calc(65svh - 241px),min(24vw,33svh)); }
+  .edCaption { padding-top:22px; }
+}
+@media (max-width:760px) {
+  .edStack { --bw:min(55vw,38svh,max(120px,calc(68svh - 284px))); }
+  .edCaption blockquote { min-block-size:calc(3lh + 5px); }
+}
+@media (max-width:359px) {
+  .edCaption blockquote { min-block-size:calc(4lh + 5px); }
+}
+@media (max-width:760px) and (max-height:680px) {
+  .edStage { padding-block:0 88px; }
+  #homeLearningIntro { margin-bottom:12px; }
+  .edCaption { padding-top:18px; }
+  .edCaption blockquote { font-size:17px; margin-block:6px 10px; min-block-size:calc(3lh + 8px); }
 }
 
 /* Selected readings — editorial shelf and compact catalogue share one set of controls. */

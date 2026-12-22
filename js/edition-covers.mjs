@@ -93,13 +93,17 @@ export function fadeCover(element) {
   if (!element?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const { left, top, width, height } = element.getBoundingClientRect();
   if (!width || !height) return;
-  const sheet = element.cloneNode(true);
+  document.querySelector(".edTurning")?.remove();
+  const sheet = document.createElement("span");
+  sheet.inert = true;
+  sheet.setAttribute("aria-hidden", "true");
+  sheet.append(element.cloneNode(true));
   sheet.classList.add("edTurning");
   Object.assign(sheet.style, { left:left+"px", top:top+"px", width:width+"px", height:height+"px" });
   document.body.append(sheet);
   try {
     const fade = sheet.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: 200, easing: "ease-out"
+      duration: 310, easing: "cubic-bezier(.5,0,.76,.55)"
     });
     fade.onfinish = fade.oncancel = () => sheet.remove();
   } catch {

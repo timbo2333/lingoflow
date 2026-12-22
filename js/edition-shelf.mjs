@@ -2,6 +2,37 @@ import { jacket, firstBook, fadeCover } from "./edition-covers.mjs";
 
 const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// All three slots share a centre. Sample the moving jackets before changing
+// any children so a second turn starts exactly where the first one left off.
+function captureSlots(buttons) {
+  if (reduce() || !window.DOMMatrix || !buttons[0].animate || !buttons[0].getAnimations) return;
+  const matrix = node => {
+    const value = getComputedStyle(node).transform;
+    return value === "none" ? new DOMMatrix() : new DOMMatrix(value);
+  };
+  const slots = buttons.map(button => {
+    const target = matrix(button);
+    const cover = button.firstElementChild;
+    return { cover, target, current: cover && target.multiply(matrix(cover)) };
+  });
+  for (const { cover } of slots) {
+    cover?.getAnimations().forEach(animation => {
+      if (animation.id === "edJacket") animation.cancel();
+    });
+  }
+  return slots;
+}
+
+function slideJacket(cover, slots, index, direction) {
+  const origin = slots[index + direction];
+  const from = origin?.cover === cover
+    ? { transform: slots[index].target.inverse().multiply(origin.current).toString() }
+    : { transform: "translateX(" + direction * 24 + "%)", opacity: .25 };
+  cover.animate([from, { transform:"none", opacity:1 }], {
+    id:"edJacket", duration:300, easing:"cubic-bezier(.2,.72,.18,1)"
+  });
+}
+
 function sentence(text) {
   const first = text.trim().split(/(?<=[.!?])\s|\n/)[0];
   return first.length > 90 ? first.slice(0, 87).replace(/\s+\S*$/, "") + "…" : first;
@@ -46,6 +77,7 @@ export function homeShelf(root, read) {
     current = order[index];
     const primary = !index;
     const useResume = continuing && primary;
+    const slots = direction ? captureSlots(buttons) : null;
     pick.hidden = primary;
     start.disabled = false;
     stack.parentElement.classList.toggle("browsing", !primary);
@@ -53,16 +85,15 @@ export function homeShelf(root, read) {
       const book = order[(index + i - 1 + order.length) % order.length];
       if (button.firstChild?.dataset.cover !== book.id || button.dataset.title !== book.titleEn ||
           button.dataset.level !== (book.level || "")) {
-        button.replaceChildren(jacket(book, i === 1 ? "lead" : "neighbor"));
+        const moving = slots?.[i + direction]?.cover;
+        button.replaceChildren(moving?.dataset.cover === book.id
+          ? moving : jacket(book, i === 1 ? "lead" : "neighbor"));
         button.dataset.title = book.titleEn;
         button.dataset.level = book.level || "";
       }
       button.disabled = false;
       button.setAttribute("aria-label", (i === 1 ? "阅读" : "翻到") + "《" + book.titleEn + "》");
-      if (direction && button.firstChild.animate && !reduce()) {
-        button.firstChild.animate([{opacity:.3, transform:"translateX("+direction*16+"%)"}, {opacity:1, transform:"none"}],
-          { duration:290, easing:"ease-out" });
-      }
+      if (slots) slideJacket(button.firstElementChild, slots, i, direction);
     });
     find("#homeStarterEnglish").textContent = current.titleEn;
     find("#edPlace").textContent = useResume ? "继续阅读　/　" + find("#homeContinueMeta").textContent

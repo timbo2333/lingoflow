@@ -5709,7 +5709,7 @@ document.addEventListener("keydown", event => {
 
 function isVisibleModalControl(element) {
   if (!(element instanceof HTMLElement) || element.hidden) return false;
-  if (element.closest("[hidden]")) return false;
+  if (element.closest("[hidden], .modalOverlay:not(.show)")) return false;
   let details = element.closest("details");
   while (details) {
     const summary = details.querySelector(":scope > summary");
@@ -5793,7 +5793,9 @@ function openModal(id, options = {}) {
   if (existingIndex >= 0) modalOpenStack.splice(existingIndex, 1);
   modalOpenStack.push(id);
   syncModalBodyLock();
-  requestAnimationFrame(() => focusModal(modal, options.initialFocus));
+  requestAnimationFrame(() => {
+    if (getTopOpenModal() === modal) focusModal(modal, options.initialFocus);
+  });
   return true;
 }
 
@@ -5814,14 +5816,20 @@ function finishModalClose(id, options = {}) {
   syncModalBodyLock();
 
   if (wasOpen && options.restoreFocus !== false) {
+    const parent = getTopOpenModal();
     requestAnimationFrame(() => {
+      // A new dialog, or a user already typing elsewhere, owns focus now.
+      if (modal.classList.contains("show") || getTopOpenModal() !== parent) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && !modal.contains(active) && isVisibleModalControl(active)) return;
       const trigger = focusState?.trigger;
-      if (isVisibleModalControl(trigger)) {
+      if (isVisibleModalControl(trigger) && (!parent || parent.contains(trigger))) {
         trigger.focus({ preventScroll: true });
-        return;
+      } else if (parent) {
+        focusModal(parent);
+      } else if (trigger?.closest("#learningSidebar")) {
+        document.getElementById("learningMenuButton").focus({ preventScroll: true });
       }
-      const topModal = getTopOpenModal();
-      if (topModal) focusModal(topModal);
     });
   }
   return wasOpen;
@@ -7985,7 +7993,7 @@ async function openFeaturedArticle(article, signal, view = "featured") {
   }
   if (!isCurrent()) return false;
   if (saved.deletedAt) throw new Error("这篇文章在「我的文章 → 最近删除」中。恢复后可以继续阅读。");
-  if (view === "featured") featuredPage?.rememberPosition();
+  if (view === "featured") featuredPage?.rememberPosition(article.id);
   return openSavedArticle(saved.id, { draftConfirmed: true, isCurrent, featured: article });
 }
 
@@ -9087,6 +9095,7 @@ function setReaderShellActive(active) {
   const toolbar = document.getElementById("readingToolbar");
   const layout = document.getElementById("readerLayout");
 
+  if (!active && document.body.classList.contains("readerActive")) document.querySelector(".edTurning")?.remove();
   document.body.classList.toggle("readerActive", active);
   toolbar?.classList.toggle("show", active);
   layout?.classList.toggle("show", active);
