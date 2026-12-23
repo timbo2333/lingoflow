@@ -31,6 +31,7 @@
  <link rel="stylesheet" href="css/editions-dictionary.css">
  <link rel="stylesheet" href="css/editions-settings.css">
  <link rel="stylesheet" href="css/editions-motion.css">
+ <link rel="stylesheet" href="css/word-profile.css">
 </head>
 
 <body>
@@ -1099,6 +1100,22 @@
     </div>
   </div>
 
+  <!-- 词汇档案 -->
+  <div id="wordProfile" class="modalOverlay edDialog" role="dialog" aria-labelledby="wordProfileTitle"
+       onpointerdown="modalBackdropPointerDown(event, 'wordProfile')"
+       onpointerup="modalBackdropPointerUp(event, 'wordProfile')"
+       onpointercancel="modalBackdropPointerCancel(event, 'wordProfile')">
+    <div class="modalCard">
+      <div class="modalHeader">
+        <h2 id="wordProfileTitle" class="modalTitle">词汇档案</h2>
+        <button type="button" class="iconClose" aria-label="关闭词汇档案" onclick="closeModal('wordProfile')">
+          <svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg>
+        </button>
+      </div>
+      <div class="modalBody"></div>
+    </div>
+  </div>
+
   <!-- 查询记录 -->
   <div id="vocabModal" class="modalOverlay learningLibraryDialog" role="dialog" aria-modal="true"
        aria-labelledby="vocabModalTitle"
@@ -1994,7 +2011,7 @@
 <script src="js/backup-v2-envelope.js"></script>
 <script src="js/local-data.js"></script>
 <script src="js/legacy-favorite-backup.js"></script>
-<script src="js/favorite-repository.js"></script>
+<script src="js/favorite-repository.js?v=word-profile-1"></script>
 <script src="js/favorite-learning-repository.js"></script>
 <script src="js/query-event-repository.js?v=memory-v1"></script>
 <script src="js/history-baseline-repository.js"></script>
@@ -2049,7 +2066,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js?v=public-copy-v1"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=editions-b"></script>
+<script src="js/main.js?v=word-profile-1"></script>
 
 </body>
 </html>

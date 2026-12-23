@@ -91,6 +91,12 @@ test("reader, lookup, favorite, resume, prompts and local practice",async({page:
   expect(await p.evaluate(()=>[window.outboxCalls,LingoFlowFavoriteRepository.list()[0].meaning])).toEqual([[],"包裹"]);
   expect(await p.evaluate(async()=> (await LingoFlowArticleLibrary.listArticles()).length)).toBe(0);
   await p.reload();await archive(p);
+  await p.click("button[data-journal=favorites]");
+  await p.click("[data-profile-favorite]");
+  await expect(p.locator("#wordProfile .wpVerified")).toContainText("收拾行李");
+  await expect(p.locator("#wordProfile .wpHead")).toContainText("包裹");
+  await p.click("#wordProfile .iconClose");
+  await p.click("button[data-journal=review]");
   await expect(ui(p,"choices")).toContainText("查过");
   await expect(ui(p,"choices")).toContainText("收藏");
   await ui(p,"generate").click();
@@ -131,6 +137,15 @@ test("reader, lookup, favorite, resume, prompts and local practice",async({page:
     expect.objectContaining({materialSource:"personal",activity:"word",hintCount:1,result:"matched"}),
     expect.objectContaining({materialSource:"personal",activity:"cloze",result:"matched"})
   ]));
+  await p.reload();
+  await p.evaluate(()=>openLearningView("memory"));
+  await p.click("button[data-journal=vocab]");
+  await p.click("[data-profile-word=pack]");
+  await expect(p.locator("#wordProfile .wpRecord")).toHaveCount(2);
+  await expect(p.locator("#wordProfile")).toContainText("借助提示完成");
+  await expect(p.locator("#wordProfile")).toContainText("语境填空");
+  await expect(p.locator("#wordProfile")).toContainText("相关整句练习");
+  await expect(p.locator("#wordProfile .wpVerified")).toContainText("收拾行李");
   expect(mutations).toEqual([]);
 });
 if(process.env.PERSONAL_SAMPLES) for (const width of [1440,390]) test("Phase 1 files "+width,async({page:p},testInfo)=>{

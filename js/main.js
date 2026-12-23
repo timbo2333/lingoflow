@@ -2764,7 +2764,8 @@ function renderVocabBook() {
     .trim().toLowerCase();
 
   const sortMode = document.getElementById("vocabSortSelect")?.value || "recent";
-  const allData = Object.values(getVocabData());
+  const inJournal = box.closest("#edCollection");
+  const allData = Object.values(inJournal && journalQueries ? journalQueries() : getVocabData());
 
   document.querySelectorAll("[data-history-view]").forEach(button => {
     const selected = button.dataset.historyView === sortMode;
@@ -2807,12 +2808,16 @@ function renderVocabBook() {
     return;
   }
 
+  // One read per render, using the same identity as findByContent.
+  const repository = getFavoriteRepository();
+  const savedWords = new Set(repository.list().filter(f => f.type === "word")
+    .map(f => repository.normalizeContentText(f.text)));
   box.innerHTML = data.map((item, index) => {
     const word = item.word || "";
     const lookupCount = Number(item.count || 0);
     const normalizedWord = normalizeWord(word);
     const alreadyFavorited = Boolean(
-      normalizedWord && findActiveFavorites("word", normalizedWord).length
+      normalizedWord && savedWords.has(repository.normalizeContentText(normalizedWord))
     );
 
     return `
@@ -2820,6 +2825,7 @@ function renderVocabBook() {
         <div class="historyItemMain">
           <div class="historyWordRow">
             <div class="vocabWord">${escapeHtml(word)}</div>
+            ${inJournal ? profileButton("word",word,word) : ""}
             ${item.phonetic ? `<span class="historyPhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
           </div>
           ${item.meaning
@@ -3382,6 +3388,7 @@ function renderFavorites() {
           <div class="favoritePrimary">
             <div class="favoriteIdentityRow">
               <div class="favoriteWord" lang="en">${escapeHtml(item.displayText || item.text || "")}</div>
+              ${box.closest("#edCollection") ? profileButton("favorite",favoriteId,item.displayText || item.text) : ""}
               <span class="favoriteTypeBadge ${favoriteType}">${favoriteType === "phrase" ? "词组" : "单词"}</span>
               ${item.phonetic ? `<span class="favoritePhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
             </div>
@@ -3706,6 +3713,7 @@ const APP_NAVIGATION_HISTORY_VERSION = 1;
 const LEGACY_MY_ARTICLES_HISTORY_KEY = "lingoflowMyArticles";
 const MY_ARTICLES_HISTORY_VERSION = 1;
 const TRANSIENT_NAVIGATION_MODAL_IDS = Object.freeze([
+  "wordProfile",
   "vocabModal",
   "favoritesModal",
   "settingsModal",
@@ -5803,6 +5811,7 @@ function finishModalClose(id, options = {}) {
   const modal = document.getElementById(id);
   if (!modal) return false;
   const wasOpen = modal.classList.contains("show");
+  if (wasOpen && id === "wordProfile") releaseWordProfile();
   if (wasOpen) cancelReadingInput();
   const focusState = modalFocusState.get(id);
   modal.classList.remove("show");
@@ -7547,6 +7556,7 @@ function createHomeNavigationState(depth = 0) {
 function createNavigationHistoryState(navigation, state = history.state) {
   const nextState = { ...getHistoryStateObject(state) };
   delete nextState[LEGACY_MY_ARTICLES_HISTORY_KEY];
+  delete nextState.wordSheet;
   nextState[APP_NAVIGATION_HISTORY_KEY] = navigation;
   return nextState;
 }
@@ -7765,7 +7775,7 @@ async function readLearningScope() {
         !["missing", "ready"].includes(binding.status)) return null;
     const boundOwner = binding.binding?.ownerId ? `account:${binding.binding.ownerId}` : null;
     if (owner !== "guest" && boundOwner && owner !== boundOwner) return null;
-    return { owner, includeWorkspace: boundOwner === owner || (owner === "guest" && binding.status === "missing") };
+    return { owner, bindingId: binding.binding?.bindingId ?? null, includeWorkspace: boundOwner === owner || (owner === "guest" && binding.status === "missing") };
   } catch {
     return null;
   }
@@ -7860,14 +7870,89 @@ function showPersonal(visible) {
   })).catch(() => { if (current()) root.textContent = "暂时无法打开本机短文。"; });
 }
 
+let wordSheet;
+let returningFromWord = false;
+let lastWordTrigger;
+function profileButton(kind, value, label) {
+  return `<button type="button" class="homeTextButton wordProfileLink" data-profile-${kind}="${escapeHtml(value)}"
+    aria-label="查看 ${escapeHtml(label)} 的词汇档案" aria-haspopup="dialog">词汇档案 ${learningIconMarkup("arrow")}</button>`;
+}
+
+function releaseWordProfile() {
+  wordSheet?.abort();
+  wordSheet = null;
+  document.querySelector("#wordProfile .modalBody").replaceChildren();
+  if (history.state?.wordSheet && getAppNavigationState()?.view === "memory") {
+    returningFromWord = true;
+    history.back();
+  }
+}
+
+document.getElementById("edCollection").addEventListener("click", async event => {
+  const button = event.target.closest(".wordProfileLink");
+  if (!button || wordSheet || returningFromWord || !journalHost) return;
+  const sheet = wordSheet = new AbortController();
+  const { signal } = sheet;
+  const trigger = { favoriteId:button.dataset.profileFavorite, word:button.dataset.profileWord };
+  const epoch = learningIdentityEpoch;
+  const body = document.querySelector("#wordProfile .modalBody");
+  body.textContent = "正在整理本机记录…";
+  body.scrollTop = 0;
+  lastWordTrigger = button;
+  if (getAppNavigationState()?.view === "memory" && !history.state?.wordSheet) {
+    history.pushState({ ...history.state, wordSheet:true }, "");
+  }
+  openModal("wordProfile", { trigger:button });
+  const dismiss = () => {
+    if (signal.aborted) return;
+    closeModal("wordProfile");
+    void selectJournal(document.getElementById("learningArchive").dataset.journal);
+  };
+  // A different tab or a background pull can remove an open entry.
+  window.addEventListener("storage", event => {
+    if (!event.key || /^(EnglishReaderV052(QueryEvents|HistoryBaselines)|LingoFlow(Favorite|PrivateExcerpt))/.test(event.key)) dismiss();
+  }, { signal });
+  window.addEventListener("lingoflow:favorite-sync-applied", dismiss, { signal });
+  try {
+    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs"), readLearningScope()]);
+    if (signal.aborted) return;
+    const current = async () => {
+      if (signal.aborted) return false;
+      const latest = await readLearningScope();
+      if (signal.aborted) return false;
+      if (epoch !== learningIdentityEpoch || !scope?.includeWorkspace || !latest?.includeWorkspace ||
+          latest.owner !== scope.owner || latest.bindingId !== scope.bindingId) {
+        dismiss();
+        return false;
+      }
+      return true;
+    };
+    if (!await current()) return;
+    window.addEventListener("focus", current, { signal });
+    window.addEventListener("pageshow", current, { signal });
+    document.addEventListener("visibilitychange", current, { signal });
+    await showProfile(body, { scope, trigger, current, signal,
+      read: () => getLearningData(scope),
+      selfRating: id => getFavoriteLearningRepository().get(id)?.mastered,
+      getBook: id => window.LingoFlowArticleLibrary.getArticle(id) });
+  } catch {
+    if (!signal.aborted) body.textContent = "暂时无法读取词汇档案，请稍后重新打开。";
+  }
+});
+
 // Move the existing management controls, including their handlers, without
 // duplicating IDs or creating a second edit / CSV / deletion implementation.
+let journalQueries;
 let journalHost;
 let journalRequest = 0;
 function releaseJournalControls() {
   journalRequest++;
+  journalQueries = null;
+  lastWordTrigger = null;
+  if (wordSheet) finishModalClose("wordProfile", { restoreFocus:false });
   if (!journalHost) return;
   closeContextualPopovers();
+  document.querySelector("#edCollection :is(#vocabList,#favoritesList)")?.replaceChildren();
   journalHost.append(document.querySelector("#edCollection > .modalBody"));
   journalHost = null;
 }
@@ -7887,6 +7972,7 @@ async function selectJournal(tab, refresh = true) {
     return;
   }
   host.textContent = "正在读取本机资料…";
+  const { scopedQueryEvents } = await import("./learning-memory.mjs?v=recommendations-v1");
   const scope = await readLearningScope();
   if (token !== journalRequest || root.hidden) return;
   if (!scope?.includeWorkspace || scope.owner !== getLearningOwner()) {
@@ -7898,7 +7984,11 @@ async function selectJournal(tab, refresh = true) {
   journalHost = prepareModalCard(modal);
   host.replaceChildren(journalHost.querySelector(":scope > .modalBody"));
   if (tab === "favorites") renderFavorites();
-  else renderVocabBook();
+  else {
+    journalQueries = () => getQueryHistoryProjector().project(
+      scopedQueryEvents(getQueryEventRepository().list(), scope), getHistoryBaselineRepository().list());
+    renderVocabBook();
+  }
 }
 
 function showLearningArchive(visible) {
@@ -8234,6 +8324,19 @@ function queueAppNavigationRestore(navigation, options = {}) {
 }
 
 function handleAppNavigationPopState(event) {
+  const dismissing = returningFromWord || wordSheet;
+  returningFromWord = false;
+  if (getAppNavigationState(event.state)?.view === "memory") {
+    if (dismissing) {
+      finishModalClose("wordProfile");
+      return;
+    }
+    // Forward may reopen only the same live list. Never store words or IDs in browser history.
+    if (event.state.wordSheet && lastWordTrigger?.isConnected) {
+      lastWordTrigger.click();
+      return;
+    }
+  }
   cancelReadingInput();
   cancelCloudResumeRestore();
   myArticlesHistoryNavigationPending = false;
