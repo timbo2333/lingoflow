@@ -45,3 +45,43 @@
   #wordProfile .wpForms p { width:100%; }
   .wpSection { padding-top:16px; margin-top:14px; }
 }
+
+/* Deliberate actions on a single passage, with the original practice paper. */
+#wordProfile .wpActions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; }
+#wordProfile .wpAction {
+  display:inline-flex; align-items:center; justify-content:center; min-height:38px; padding:7px 15px;
+  font:550 14px/1.5 system-ui; border:1px solid var(--ed-line); border-radius:100px;
+  background:transparent; color:var(--ed-hot); text-align:left; max-width:100%; overflow-wrap:anywhere;
+}
+#wordProfile .wpActions .wpAction:first-child { background:var(--ed-tint); border-color:transparent; }
+#wordProfile .wpActions.wpStart .wpAction:first-child, #wordProfile .wpAction:hover {
+  background:var(--ed-hot); color:var(--ed-on);
+}
+#wordProfile .wpDetails .wpAction { display:block; margin-top:6px; border-radius:9px; }
+#wordProfile .wpStart { margin-bottom:10px; }
+#wordProfile .wpSection h4 { margin:20px 0 0; color:var(--ed-dim); font-size:14px; }
+#wordProfile #learningPractice { width:100%; padding:0; min-width:0; }
+#wordProfile #learningPractice .edPageHead, #wordProfile #learningPractice .practiceSessionNote { display:none; }
+#wordProfile #learningPractice .practiceWorkspace {
+  display:block; margin:0; padding:0; min-width:0; border:0; box-shadow:none; background:none;
+}
+#wordProfile #learningPractice .practiceAnswerField { min-width:0; width:100%; box-sizing:border-box; }
+#wordProfile #learningPractice .practiceControls { flex-wrap:wrap; }
+#wordProfile #learningPractice .practiceControls button { max-width:100%; white-space:normal; }
+#wordProfile #learningPractice [data-practice=end] { font-size:14px; }
+#wordProfile #learningPractice [hidden], body.wpReading #readerMoreMenu, body.wpReading #readingProgress { display:none; }
+body.wpReading #article .wpAnchor:not(.active) {
+  color:var(--ed-hot); background:var(--ed-tint); border-radius:4px;
+  text-decoration:underline; text-underline-offset:.22em; text-decoration-thickness:1px;
+}
+body.wpReading .readerTitleGroup::after { content:"重温语境 · 不更新进度"; font:500 13px/1.4 system-ui; color:var(--ed-hot); }
+body.wpReading .readerTitleGroup #readerArticleTitle { display:none; }
+@media (max-width:600px) {
+  #wordProfile .wpActions .wpAction { min-height:42px; }
+  #wordProfile .wpForms p { width:auto; }
+  #wordProfile #learningPractice .practiceControls button { padding-inline:10px; }
+}
+@media (max-width:380px) {
+  #wordProfile .wpForms p { width:100%; }
+  body.wpReading .readerTitleGroup::after { content:"不更新进度"; }
+}

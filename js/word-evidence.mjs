@@ -1,7 +1,7 @@
 // Read-only projection. Keys are for this view only; never replace dictionary or favorite identities.
 import { learningTokens, normalizeLearningText } from "./learning-text.mjs";
 import { scopedQueryEvents } from "./learning-memory.mjs?v=recommendations-v1";
-import { buildContextIndex } from "./context-dictionary.mjs";
+import { buildContextIndex, locateSentences } from "./context-dictionary.mjs";
 
 const fold = text => normalizeLearningText(text || "").trim().replace(/\s+/gu, " ");
 const visibleForm = item => item.displayText?.trim() || item.text;
@@ -145,9 +145,10 @@ export function publicEvidence(catalog, profile, localSources) {
   for (const [id,source] of localSources) {
     if (!source?.content) continue;
     const book = articles.get(source.publicId);
+    if (book && book.content !== source.content) continue;
     const publicBook = book && book.content === source.content;
     sources.set(id, {
-      ...source, publicId:publicBook ? book.id : null,
+      ...source, featured:publicBook ? book : source.featured, publicId:source.publicId,
       glosses:publicBook ? indexFor(book,assets.get(book.id)).glosses : source.glosses,
       spans:new Set(ranges(source.content,profile.key).map(r => r.join(":")))
     });
@@ -155,25 +156,55 @@ export function publicEvidence(catalog, profile, localSources) {
   for (const entry of profile.contexts) {
     const match = locateContext(entry,profile.key,sources.get(entry.id));
     if (!match) continue;
-    verified.set(entry,match);
+    if (match.gloss && match.gloss.phrase !== (profile.type === "phrase")) match.gloss = undefined;
+    verified.set(entry,{ ...match, source:sources.get(entry.id) });
     if (match.publicId) used.add(match.publicId + ":" + match.span);
   }
-  const examples = [], mentions = [];
+  const examples = [], references = [], mentions = [], locations = new Map();
+  const exercises = new Map();
+  for (const item of catalog.sentences || []) {
+    if (!item.sourceRef || !item.english) continue;
+    if (!exercises.has(item.articleId)) exercises.set(item.articleId,[]);
+    exercises.get(item.articleId).push(item);
+  }
   const first = profile.key.split(" ")[0];
   for (const article of articles.values()) {
     if (!article.content) continue;
     const { tokens, words, glosses } = indexFor(article,assets.get(article.id));
     if (!words.has(first)) continue;
     const hits = ranges(article.content,profile.key,tokens);
+    if (!hits.length) continue;
+    const source = { content:article.content, title:article.titleEn, publicId:article.id, featured:article, glosses };
     let annotated = false;
     for (const hit of hits) {
       const span = hit.join(":");
       const gloss = glosses.get(span);
       if (!gloss || gloss.phrase !== (profile.type === "phrase")) continue;
       annotated = true;
-      if (!used.has(article.id + ":" + span)) examples.push({ article, gloss });
+      if (!used.has(article.id + ":" + span)) examples.push({ article, gloss, source, span,
+        translation:assets.get(article.id)?.paragraphTranslations?.[gloss.context.paragraphIndex]?.chinese });
     }
-    if (hits.length && !annotated && !hits.some(h => used.has(article.id + ":" + h.join(":")))) mentions.push(article);
+    if (annotated || hits.some(h => used.has(article.id + ":" + h.join(":")))) continue;
+    // A referenced sentence proves its wording, not a dictionary sense.
+    let lines, reference;
+    if (typeof Intl.Segmenter === "function") for (const item of exercises.get(article.id) || []) {
+      if (item.contentVersion !== article.contentVersion) continue;
+      const spans = ranges(item.english,profile.key);
+      if (spans.length !== 1) continue;
+      lines ??= locateSentences(article.content,!!assets.get(article.id)?.occurrences);
+      const {paragraphIndex,sentenceIndex} = item.sourceRef;
+      const line = lines[paragraphIndex]?.[sentenceIndex];
+      if (line?.text !== item.english) continue;
+      const span = spans[0].map(n => n + line.start).join(":");
+      if (!hits.some(hit => hit.join(":") === span)) continue;
+      reference = { article, source, span, sentence:line.text };
+      break;
+    }
+    if (reference) references.push(reference);
+    else {
+      mentions.push(article);
+      locations.set(article,{ source, span:hits[0].join(":") });
+    }
   }
-  return { verified, examples, mentions };
+  return { verified, examples, references, mentions, locations };
 }

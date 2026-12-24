@@ -146,6 +146,20 @@ test("reader, lookup, favorite, resume, prompts and local practice",async({page:
   await expect(p.locator("#wordProfile")).toContainText("语境填空");
   await expect(p.locator("#wordProfile")).toContainText("相关整句练习");
   await expect(p.locator("#wordProfile .wpVerified")).toContainText("收拾行李");
+  const privateBook=()=>p.evaluate(async()=>(await (await import("/js/personal-store.mjs")).listPrivate("guest"))[0]);
+  const before=await privateBook();
+  await p.locator("#wordProfile [data-word-action=read]").first().click();
+  await expect(p.locator(".wpAnchor")).toHaveText("pack");
+  await p.mouse.wheel(0,350);
+  await p.click(".readerBackButton");
+  await p.locator("#wordProfile [data-word-action=cloze]").first().click();
+  await expect(part(p,"recallContext")).toHaveText("We ____ light.");
+  await part(p,"shortAnswer").fill("pack");
+  await part(p,"check").click();
+  await part(p,"next").click();
+  await expect(p.locator("#wordProfile .wpRecord")).toHaveCount(3);
+  expect(await privateBook()).toEqual(before);
+  expect(await p.evaluate(()=>LingoFlowArticleLibrary.listArticles())).toEqual([]);
   expect(mutations).toEqual([]);
 });
 if(process.env.PERSONAL_SAMPLES) for (const width of [1440,390]) test("Phase 1 files "+width,async({page:p},testInfo)=>{

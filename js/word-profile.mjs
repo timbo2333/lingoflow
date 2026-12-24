@@ -1,4 +1,5 @@
 import { wordEvidence, practiceEvidence, practiceResult, publicEvidence, ranges } from "./word-evidence.mjs";
+import { occurrenceQuestion, recallQuestion } from "./word-actions.mjs";
 import { listAttempts } from "./learning-memory.mjs?v=recommendations-v1";
 import { loadPublicReviewContent } from "./public-content-store.mjs?v=public-retry-v1";
 
@@ -93,8 +94,24 @@ function header(profile, selfRating, choose) {
   return box;
 }
 
-function contexts(profile, material) {
-  const box = section("留下的原句");
+function action(text,fn,kind) {
+  const button = node("button","wpAction",text);
+  button.dataset.wordAction = kind;
+  button.type = "button";
+  button.onclick = () => fn(button);
+  return button;
+}
+
+function tools(profile,match,launch,history = false) {
+  const row = node("div","wpActions");
+  row.append(action(history ? "返回原文" : "读这篇文章", b => launch(b,match),"read"));
+  const item = occurrenceQuestion(profile,match);
+  if (item) row.append(action("填这句", b => launch(b,match,item),"cloze"));
+  return row;
+}
+
+function contexts(profile, material, launch) {
+  const box = section("重温留下的原句");
   if (!profile.contexts.length) box.append(note("暂时没有留存原句。"));
   batch(box, profile.contexts, entry => {
     const block = node("div","wpPassage");
@@ -104,33 +121,56 @@ function contexts(profile, material) {
     block.append(caption,quote(entry.sentence,profile.key));
     if (match) {
       block.append(node("div","wpVerified",line("当前正文已定位",match.gloss?.partOfSpeech,match.gloss?.meaningZh)));
+      block.append(tools(profile,match,launch,true));
     } else if (material && entry.id) block.append(note("原句快照 · 目前无法唯一定位"));
     return block;
   },3);
   return box;
 }
 
-function publicRows(profile,{ examples, mentions }) {
-  const box = section("书库里的其他语境");
-  if (examples.length || mentions.length) box.append(note("来自当前精选目录，不计入个人学习记录。"));
+function publicRows(profile,{ examples, references, mentions, locations },launch,api) {
+  // Inspect only the visible titles, using the existing source index.
+  const statuses = new Map();
+  function caption(article) {
+    const text = line(article.titleEn,article.level);
+    const label = note(text);
+    if (!statuses.has(article)) statuses.set(article,api.bookStatus(article).catch(() => "阅读情况未知"));
+    statuses.get(article).then(status => {
+      if (!api.signal.aborted && label.isConnected) label.textContent = line(text,status);
+    });
+    return label;
+  }
+  const box = section("换个语境认识它");
+  if (examples.length || references.length || mentions.length) box.append(note("以下为精选材料。读过文章不代表学过这个词，同一写法也可能有不同含义。"));
   else box.append(note("当前可用目录中没有其他匹配材料。"));
-  batch(box,examples,({ article, gloss }) => {
+  batch(box,[...examples,...references],match => {
+    const { article, gloss } = match;
     const block = node("div","wpPassage");
-    block.append(node("div","wpSense",line(gloss.partOfSpeech,gloss.meaningZh)),
-      quote(gloss.sentence,profile.key,gloss.context.offset),note(line(article.titleEn,article.level)));
+    block.append(node("div","wpSense",gloss ? line(gloss.partOfSpeech,gloss.meaningZh) : "原句可核对 · 词义未标注"),
+      quote(gloss?.sentence || match.sentence,profile.key,gloss?.context.offset),
+      caption(article),tools(profile,match,launch));
     return block;
   },2);
   if (mentions.length) {
     box.append(disclosure("仅匹配拼写的文章 · " + mentions.length, d => {
       d.append(note("正文含相同写法，未确认该处含义。"));
-      batch(d,mentions,a => node("p","wpText",line(a.titleEn,a.level)));
+      batch(d,mentions,a => action(line(a.titleEn,a.level)+" →", b => launch(b,locations.get(a)),"read"));
     }));
   }
   return box;
 }
 
-function practice(records,profile) {
-  const box = section("回忆练习");
+function practice(records,profile,material,launch) {
+  const box = section("试着再想起它");
+  const recall = recallQuestion(profile,material);
+  const cloze = [...material.verified.values(),...material.examples].find(m => occurrenceQuestion(profile,m));
+  const row = node("div","wpActions wpStart");
+  if (recall) row.append(action(profile.type === "word" ? "单词回忆" : "短语回忆",
+    b => launch(b,recall.match,recall.item),profile.type));
+  if (cloze) row.append(action("原句填空",b => launch(b,cloze,occurrenceQuestion(profile,cloze)),"cloze"));
+  if (row.childElementCount) box.append(row,note("一次一题，按原文或目标表达核对。"));
+  else box.append(note("暂时没有足够的材料出题。"));
+  box.append(node("h4","","练习记录"));
   if (!records) { box.append(note("练习记录暂时无法读取。")); return box; }
   const { direct,related } = practiceEvidence(records,profile);
   const source = { query:"查词",favorite:"收藏",public:"精选阅读",personal:"私人读物" };
@@ -185,25 +225,26 @@ async function sourceFor(id,api) {
     if (!row || api.signal.aborted) return;
     const { parsePersonal } = await import("./personal-content.mjs");
     const { article,glossIndex } = parsePersonal(JSON.stringify(row.data));
-    return { title:article.title,content:article.content,glosses:glossIndex };
+    return { id, private:true, featured:article, title:article.title,content:article.content,glosses:glossIndex };
   }
   const book = await api.getBook(id);
   if (!book || book.deletedAt) return;
   const publicId = book.sourceType === "library" && book.sourceId?.startsWith("featured:")
     ? book.sourceId.slice("featured:".length) : null;
-  return { title:book.title,content:book.content,publicId };
+  return { id,title:book.title,content:book.content,publicId };
 }
 
 export async function showProfile(body,api) {
   let generation = 0;
   const { scope,trigger,signal } = api;
-  const attempts = listAttempts(scope.owner,{ create:false }).catch(() => null);
+  let starting = false;
   const catalog = loadPublicReviewContent({ signal }).catch(() => null);
 
-  async function render(selected) {
+  async function render(selected, returning) {
     const token = ++generation;
     try {
       if (!await api.current() || token !== generation) return;
+      const attempts = listAttempts(scope.owner,{ create:false }).catch(() => null);
       const profile = wordEvidence(api.read(),scope,trigger,selected);
       if (!profile) { body.textContent = "原记录已变化，请返回列表重新查看。"; return; }
       const local = contexts(profile);
@@ -211,17 +252,51 @@ export async function showProfile(body,api) {
       const exercises = note("正在读取本机练习…");
       body.replaceChildren(header(profile,api.selfRating,render),local,materials,exercises,history(profile));
       body.scrollTop = 0;
-      if (selected) body.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+      if (selected && !returning) body.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
       const ids = new Set(profile.contexts.map(c => c.id).filter(Boolean));
       const sources = Promise.all([...ids].map(async id => [id,await sourceFor(id,api).catch(() => null)]));
       const records = await attempts;
       if (!await api.current() || token !== generation) return;
-      exercises.replaceWith(practice(records,profile));
       const [books,localBooks] = await Promise.all([catalog,sources]);
       if (!await api.current() || token !== generation) return;
       const material = publicEvidence(books || { articles:[] },profile,new Map(localBooks));
-      local.replaceWith(contexts(profile,material));
-      materials.replaceWith(books ? publicRows(profile,material) : note("精选目录暂不可用，已保留本机记录。"));
+      async function launch(button,match,item) {
+        if (starting || token !== generation || signal.aborted) return;
+        starting = true;
+        const position = body.scrollTop;
+        try {
+          const source = match?.source;
+          const valid = async () => {
+            if (token !== generation || !await api.current()) return false;
+            if (source?.id) {
+              const now = await sourceFor(source.id,api);
+              if (!now || now.content !== source.content || now.publicId !== source.publicId ||
+                  now.featured?.contentVersion !== (source.private ? source.featured.contentVersion : undefined)) return false;
+            }
+            return token === generation && button.isConnected && await api.current();
+          };
+          const ok = await api.visit({ match, item, valid, resume:status => render(profile.key,{ position, practice:!!item, status }) });
+          if (!ok && token === generation && !signal.aborted) {
+            button.replaceWith(note("来源已变化或暂时不可用，请重新打开档案。"));
+          }
+        } catch {
+          if (button.isConnected) button.replaceWith(note("暂时无法打开，请重新核对来源。"));
+        } finally {
+          starting = false;
+        }
+      }
+      local.replaceWith(contexts(profile,material,launch));
+      materials.replaceWith(books ? publicRows(profile,material,launch,api) : note("精选目录暂不可用，已保留本机记录。"));
+      const panel = practice(records,profile,material,launch);
+      exercises.replaceWith(panel);
+      if (returning) {
+        if (returning.status.saveFailed) {
+          const warning = note("本题记录可能未完整保存，请检查本机存储空间。");
+          warning.setAttribute("role","alert");
+          panel.querySelector("h3").after(warning);
+        }
+        body.scrollTop = returning.practice ? panel.offsetTop - body.offsetTop : returning.position;
+      }
     } catch {
       if (!signal.aborted && token === generation) body.textContent = "词汇档案暂时无法读取，请重新打开。";
     }

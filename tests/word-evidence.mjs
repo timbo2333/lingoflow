@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { wordEvidence, ranges, practiceResult, practiceEvidence, publicEvidence, locateContext } from "../js/word-evidence.mjs";
 
+import { occurrenceQuestion, recallQuestion } from "../js/word-actions.mjs";
+
 const scope = {owner:"guest", includeWorkspace:true};
 const input = { favorites:[], baselines:[], queryEvents:[] };
 const profile = {key:"reason", type:"word", contexts:[]};
@@ -51,9 +53,16 @@ test("same spelling is not a sense, public sentences are not user evidence",()=>
   const hit = publicEvidence(catalog,p,new Map([["local",{publicId:"one",content:book.content}]]));
   assert.equal(hit.verified.get(key).gloss.partOfSpeech,"v.");
   assert.deepEqual(hit.examples.map(x=>x.gloss.meaningZh),["理由"]);
+  const verb=occurrenceQuestion(p,hit.verified.get(key));
+  const noun=occurrenceQuestion(p,hit.examples[0]);
+  assert.equal(verb.context,"I can ____.");
+  assert.equal(verb.chinese,"v. · 推理");
+  assert.equal(noun.context,"I have a ____.");
+  assert.equal(noun.chinese,"n. · 理由");
+  assert.notEqual(verb.id,noun.id);
   assert.deepEqual(hit.mentions.map(a=>a.id),["two"]);
   const changed = publicEvidence(catalog,p,new Map([["local",{publicId:"one",content:book.content+" Edited."}]]));
-  assert.equal(changed.verified.get(key).gloss,undefined);
+  assert.equal(changed.verified.has(key),false);
   assert.equal(changed.examples.length,2);
   assert.equal(publicEvidence(catalog,p,new Map()).verified.size,0);
 });
@@ -74,4 +83,40 @@ test("practice categories are mutually exclusive and sentence recall stays separ
   }
   const sentence = {...matched,english:"I have a reason."};
   assert.deepEqual(practiceEvidence([sentence],profile),{direct:[],related:[sentence]});
+});
+
+test("versioned source references outrank bare spelling, never create invented clozes",()=>{
+  const article = { id:"one",contentVersion:2,content:"We sit.\n\nGive a reason.",source:{} };
+  const ref = {articleId:"one",contentVersion:2,english:"Give a reason.",sourceRef:{paragraphIndex:1,sentenceIndex:0}};
+  const find = item=>publicEvidence({articles:[article],sentences:[item]},profile,new Map());
+  const result=find(ref);
+  assert.equal(result.references[0].span,"16:22");
+  assert.equal(result.mentions.length,0);
+  assert.equal(occurrenceQuestion(profile,result.references[0]),undefined);
+  for(const wrong of [{contentVersion:1},{english:"Give us a reason."},{sourceRef:{paragraphIndex:0,sentenceIndex:0}}]){
+    const fallback=find({...ref,...wrong});
+    assert.equal(fallback.references.length,0);
+    assert.deepEqual(fallback.mentions,[article]);
+  }
+});
+
+test("form, phrase, duplicate and unsupported targets fail closed; a direct definition is enough for recall",()=>{
+  const sentence="We ordered tea.";
+  const gloss={surface:"ordered",lemma:"order",phrase:false,partOfSpeech:"v.",meaningZh:"点单",sentence};
+  const match={source:{title:"Ordered",content:sentence,publicId:"tea"},gloss,span:"3:10"};
+  const p={...profile,key:"ordered",term:"ordered",queries:[],matches:[{type:"word",text:"order",meaning:"顺序"}]};
+  assert.equal(occurrenceQuestion(p,match).english,"ordered");
+  assert.equal(occurrenceQuestion(p,match).promptSourceTitle,"____");
+  assert.equal(occurrenceQuestion({...p,key:"order"},match),undefined);
+  assert.equal(occurrenceQuestion(p,{...match,gloss:{...gloss,phrase:true}}),undefined);
+  assert.equal(occurrenceQuestion(p,{...match,gloss:{...gloss,sentence:"We ordered and ordered."}}),undefined);
+  assert.equal(occurrenceQuestion(p,{...match,span:"0:7"}),undefined);
+  assert.equal(recallQuestion(p,{verified:new Map(),examples:[match]}),undefined);
+  const empty={...p,key:"commitment",term:"commitment",matches:[]};
+  const materials={verified:new Map(),examples:[]};
+  assert.equal(recallQuestion(empty,materials),undefined);
+  const q={word:"commitment",dictionaryFound:true,meaning:"commitment 承诺",source:"article"};
+  const prompt=recallQuestion({...empty,queries:[q]},materials);
+  assert.equal(prompt.item.chinese,"____ 承诺");
+  assert.equal(prompt.item.context,"");
 });

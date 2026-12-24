@@ -5811,7 +5811,7 @@ function finishModalClose(id, options = {}) {
   const modal = document.getElementById(id);
   if (!modal) return false;
   const wasOpen = modal.classList.contains("show");
-  if (wasOpen && id === "wordProfile") releaseWordProfile();
+  if (wasOpen && id === "wordProfile" && !options.suspend) releaseWordProfile();
   if (wasOpen) cancelReadingInput();
   const focusState = modalFocusState.get(id);
   modal.classList.remove("show");
@@ -5845,6 +5845,7 @@ function finishModalClose(id, options = {}) {
 }
 
 function closeModal(id, options = {}) {
+  if (id === "wordProfile" && wordVisit) return backToWord();
   closeContextualPopovers();
   modalBackdropPointerIds.delete(id);
   if (id === "myArticlesModal") {
@@ -7557,6 +7558,7 @@ function createNavigationHistoryState(navigation, state = history.state) {
   const nextState = { ...getHistoryStateObject(state) };
   delete nextState[LEGACY_MY_ARTICLES_HISTORY_KEY];
   delete nextState.wordSheet;
+  delete nextState.wordVisit;
   nextState[APP_NAVIGATION_HISTORY_KEY] = navigation;
   return nextState;
 }
@@ -7870,6 +7872,95 @@ function showPersonal(visible) {
   })).catch(() => { if (current()) root.textContent = "暂时无法打开本机短文。"; });
 }
 
+// A context visit is transient. Only a navigation flag enters browser history.
+let wordVisit;
+function backToWord() {
+  if (!wordVisit || wordVisit.leaving) return;
+  wordVisit.leaving = true;
+  history.back();
+}
+
+function stopWordVisit(discard) {
+  const trip = wordVisit;
+  if (!trip) return;
+  wordVisit = null;
+  trip.cleanup(discard);
+  window.scrollTo({ top:trip.y, behavior:"instant" });
+  return trip;
+}
+
+async function startWordVisit({ match, item, valid, resume },scope,signal) {
+  if (wordVisit || !history.state?.wordSheet) return false;
+  const controller = item ? await loadPracticePage() : null;
+  if (!item) await flushReadingProgress();
+  if (!await valid() || signal.aborted || wordVisit || !history.state?.wordSheet) return false;
+  const modal = document.getElementById("wordProfile");
+  const body = modal.querySelector(".modalBody");
+  if (!history.state.wordVisit) history.pushState({...history.state,wordVisit:true},"");
+  const trip = wordVisit = { y:window.scrollY, resume, status:{} };
+  if (item) {
+    // Move the existing workspace instead of duplicating its controls or IDs.
+    const practice = document.getElementById("learningPractice");
+    const slot = document.createComment("LingoType");
+    practice.replaceWith(slot);
+    body.replaceChildren(practice);
+    body.scrollTop = 0;
+    practice.hidden = false;
+    const close = modal.querySelector(".iconClose");
+    close.setAttribute("aria-label","返回词汇档案");
+    trip.cleanup = discard => {
+      controller.unmount({discard});
+      practice.hidden = true;
+      slot.replaceWith(practice);
+      close.setAttribute("aria-label","关闭词汇档案");
+    };
+    controller.mount();
+    if (!controller.startTarget(item,scope,backToWord,trip.status)) backToWord();
+    return true;
+  }
+
+  // Do not open/save a library copy, mark an article read or start a progress
+  // session. Even deliberate scrolling here must leave both checkpoints alone.
+  const { source, span } = match;
+  const previous = { activeArticleId, currentArticle, articleDraftMode };
+  finishModalClose("wordProfile",{restoreFocus:false,suspend:true});
+  clearReadingProgressSession();
+  activeArticleId = source.id || null;
+  currentArticle = { id:activeArticleId, title:source.title,
+    ...(source.private ? {personalOwner:scope.owner} : {}) };
+  articleDraftMode = "context";
+  document.body.classList.add("wpReading");
+  const back = document.querySelector(".readerBackText");
+  back.textContent = "词汇档案";
+  trip.cleanup = () => {
+    ++readingPositionRenderToken;
+    cancelReadingInput();
+    hidePhraseSelectionToolbar(true);
+    closeWordCard();
+    window.speechSynthesis?.cancel();
+    readerGlossIndex = new Map();
+    currentArticleText = "";
+    document.getElementById("article").replaceChildren();
+    for (const id of ["readerHeading","readerSubtitle","readerArticleMeta","readerArticleTitle"]) {
+      document.getElementById(id).textContent = "";
+    }
+    ({ activeArticleId, currentArticle, articleDraftMode } = previous);
+    suppressReadingProgressSave = false;
+    back.textContent = "返回";
+    document.body.classList.remove("wpReading");
+    setReaderShellActive(false);
+    document.getElementById("inputPanel").style.display = "block";
+  };
+  try {
+    await renderArticleText(source.content,{articleTitle:source.title, featured:source.featured,
+      glossIndex:source.glosses, wordSpan:span.split(":").map(Number)});
+  } catch {
+    if (trip === wordVisit) backToWord();
+    return false;
+  }
+  return true;
+}
+
 let wordSheet;
 let returningFromWord = false;
 let lastWordTrigger;
@@ -7879,12 +7970,13 @@ function profileButton(kind, value, label) {
 }
 
 function releaseWordProfile() {
+  stopWordVisit(true);
   wordSheet?.abort();
   wordSheet = null;
   document.querySelector("#wordProfile .modalBody").replaceChildren();
   if (history.state?.wordSheet && getAppNavigationState()?.view === "memory") {
     returningFromWord = true;
-    history.back();
+    history.go(history.state.wordVisit ? -2 : -1);
   }
 }
 
@@ -7905,7 +7997,6 @@ document.getElementById("edCollection").addEventListener("click", async event =>
   openModal("wordProfile", { trigger:button });
   const dismiss = () => {
     if (signal.aborted) return;
-    closeModal("wordProfile");
     void selectJournal(document.getElementById("learningArchive").dataset.journal);
   };
   // A different tab or a background pull can remove an open entry.
@@ -7929,9 +8020,19 @@ document.getElementById("edCollection").addEventListener("click", async event =>
     };
     if (!await current()) return;
     window.addEventListener("focus", current, { signal });
-    window.addEventListener("pageshow", current, { signal });
+    window.addEventListener("pageshow", async event => {
+      // LingoType releases its controls on pagehide, including BFCache entry.
+      if (await current() && event.persisted && wordVisit && !isReaderViewActive()) backToWord();
+    }, { signal });
     document.addEventListener("visibilitychange", current, { signal });
     await showProfile(body, { scope, trigger, current, signal,
+      visit: options => startWordVisit(options,scope,signal),
+      bookStatus: async article => {
+        const copy = await window.LingoFlowArticleLibrary.findArticleBySource("library","featured:"+article.id);
+        if (!copy) return "本机暂无阅读记录";
+        if (copy.deletedAt || copy.content !== article.content) return "此版本阅读情况未知";
+        return getArticleReadingStatus(copy).key === "not-started" ? "本机暂无阅读记录" : getArticleReadingLabel(copy);
+      },
       read: () => getLearningData(scope),
       selfRating: id => getFavoriteLearningRepository().get(id)?.mastered,
       getBook: id => window.LingoFlowArticleLibrary.getArticle(id) });
@@ -7949,7 +8050,7 @@ function releaseJournalControls() {
   journalRequest++;
   journalQueries = null;
   lastWordTrigger = null;
-  if (wordSheet) finishModalClose("wordProfile", { restoreFocus:false });
+  if (wordSheet && !finishModalClose("wordProfile", { restoreFocus:false })) releaseWordProfile();
   if (!journalHost) return;
   closeContextualPopovers();
   document.querySelector("#edCollection :is(#vocabList,#favoritesList)")?.replaceChildren();
@@ -8021,7 +8122,7 @@ function showLearningArchive(visible) {
 }
 
 function loadPracticePage() {
-  practicePageLoad ??= import("./lingotype-page.mjs?v=recommendations-v1").then(({ createPracticePage }) => {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=word-target").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
       getAccount: getLearningOwner,
@@ -8324,6 +8425,27 @@ function queueAppNavigationRestore(navigation, options = {}) {
 }
 
 function handleAppNavigationPopState(event) {
+  if (wordVisit) {
+    if (event.state?.wordSheet && !event.state.wordVisit) {
+      if (isReaderViewActive() && hasOpenTransientModal()) {
+        closeTransientNavigationUI();
+        history.forward();
+        return;
+      }
+      const visit = stopWordVisit(false);
+      openModal("wordProfile", { trigger:lastWordTrigger });
+      void visit.resume(visit.status);
+      return;
+    }
+    if (event.state?.wordVisit) return;
+    releaseWordProfile();
+    finishModalClose("wordProfile",{restoreFocus:false});
+  }
+  // A forward entry has no durable source or answer. Never replay a practice.
+  if (event.state?.wordSheet && wordSheet) {
+    if (event.state.wordVisit) history.back();
+    return;
+  }
   const dismissing = returningFromWord || wordSheet;
   returningFromWord = false;
   if (getAppNavigationState(event.state)?.view === "memory") {
@@ -8422,6 +8544,7 @@ function pushLearningHistoryState(view) {
 }
 
 async function returnFromReader() {
+  if (wordVisit) return backToWord();
   const navigation = getAppNavigationState();
   if (navigation?.view === "reader" && navigation.depth > 0) {
     return new Promise(resolve => {
@@ -9189,7 +9312,7 @@ function renderReaderIntroduction(text, featured) {
 }
 
 function setReaderShellActive(active) {
-  if (active) {
+  if (active && !wordVisit) {
     practicePage?.unmount();
     featuredPage?.unmount();
     learningArchivePage?.unmount();
@@ -9271,7 +9394,7 @@ async function renderArticleText(text, options = {}) {
   cancelCloudResumeRestore();
   const article = document.getElementById("article");
   const renderToken = ++readingPositionRenderToken;
-  const fingerprintPromise = window.LingoFlowReadingResume.fingerprintContent(text)
+  const fingerprintPromise = options.wordSpan ? null : window.LingoFlowReadingResume.fingerprintContent(text)
     .catch(error => {
       console.warn("Resume checkpoint fingerprint unavailable:", error?.message || "unknown");
       return null;
@@ -9322,6 +9445,9 @@ async function renderArticleText(text, options = {}) {
     const span = document.createElement("span");
     span.className = "word";
     span.textContent = piece;
+    if (options.wordSpan && start >= options.wordSpan[0] && start + piece.length <= options.wordSpan[1]) {
+      span.classList.add("wpAnchor");
+    }
     span.dataset.sentence = extractSentenceAt(text, match.index);
     span.dataset.paragraphIndex = String(getArticleParagraphIndex(text, match.index));
 
@@ -9354,6 +9480,16 @@ async function renderArticleText(text, options = {}) {
 
   document.getElementById("inputPanel").style.display = "none";
   setReaderShellActive(true);
+  if (options.wordSpan) {
+    await waitForReadingLayout();
+    if (renderToken !== readingPositionRenderToken) return;
+    const anchor = article.querySelector(".wpAnchor");
+    if (!anchor) throw new Error("Source position unavailable");
+    anchor.scrollIntoView({block:"center", behavior:"instant"});
+    if (window.scrollY < 100) window.scrollTo({top:0, behavior:"instant"});
+    updateReadingProgress();
+    return;
+  }
   const sizeNotice = document.getElementById("articleCloudSizeNotice");
   if (sizeNotice) {
     const signedIn = window.LingoFlowSupabaseAuth?.getState?.().status === "authenticated";

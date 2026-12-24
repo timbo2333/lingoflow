@@ -174,3 +174,171 @@ test("a change in another local tab invalidates the open sheet and stale list",a
   await expect(p.locator("#edCollection")).toContainText("从一次查询开始");
   await expect(modal(p).locator(".modalBody")).toBeEmpty();
 });
+
+const target = (p,name) => modal(p).locator('[data-word-action='+name+']').first();
+const control = (p,name) => modal(p).locator('[data-practice='+name+']');
+
+test("context visit preserves both checkpoints, then resume normally; reject a stale source", async({page:p})=>{
+  const writes=[];
+  p.on("request",r=>{if(!["GET","OPTIONS","HEAD"].includes(r.method())) writes.push(r.method())});
+  const id=await p.evaluate(async()=>{
+    const sentence="We ordered green tea.";
+    const content=Array.from({length:65},(_,i)=>i===53?sentence:"We took the train into town on day "+i+". The rain had stopped.").join("\n\n");
+    const a=await LingoFlowArticleLibrary.createArticle({title:"Tea",content});
+    getFavoriteRepository().create({type:"word",text:"order",displayText:"ordered",context:sentence,origin:{articleId:a.id,articleTitleSnapshot:a.title}});
+    return a.id;
+  });
+  const open=async()=>{
+    await p.evaluate(id=>openSavedArticle(id),id);
+    await p.waitForFunction(()=>readingProgressSession?.resumeBaseline && !suppressReadingProgressSave && !readingProgressSession.resumeLayoutPending);
+  };
+  const progress=()=>p.evaluate(async id=>(await LingoFlowArticleLibrary.getArticle(id)).reading,id);
+  await open();
+  await p.mouse.move(470,400);
+  await p.mouse.wheel(0,1850);
+  await expect.poll(async()=>(await progress())?.resume?.paragraphIndex||0).toBeGreaterThan(2);
+  const down=await progress();
+  await p.mouse.wheel(0,-610);
+  await expect.poll(async()=>(await progress()).resume.progress).toBeLessThan(down.resume.progress);
+  await p.goBack();
+  await expect(p.locator("#readerLayout")).toBeHidden();
+  const before=await progress();
+  await openTab(p,"favorites");
+  await p.fill("#favoriteFilterInput","ord");
+  await p.click("[data-profile-favorite]");
+  await target(p,"read").click();
+  await expect(p.locator(".wpAnchor")).toBeInViewport();
+  expect(await p.evaluate(()=>readingProgressSession)).toBeNull();
+  await p.mouse.wheel(0,-950);
+  await p.waitForTimeout(750);
+  await p.goBack();
+  await expect(target(p,"read")).toBeVisible();
+  expect(await progress()).toEqual(before);
+  await p.goForward();
+  await p.waitForFunction(()=>history.state?.wordSheet && !history.state.wordVisit);
+  await expect(modal(p)).toBeVisible();
+  await p.click("#wordProfile .iconClose");
+  await expect(modal(p)).toBeHidden();
+  await expect(p.locator("#favoriteFilterInput")).toHaveValue("ord");
+  await open();
+  expect(await p.evaluate(()=>calculateArticleReadingSnapshot().paragraphIndex)).toBe(before.resume.paragraphIndex);
+  expect(await progress()).toEqual(before);
+  await p.goBack();
+  await expect(p.locator("#readerLayout")).toBeHidden();
+  await openTab(p,"favorites");
+  await p.click("[data-profile-favorite]");
+  await expect(target(p,"read")).toBeVisible();
+  await p.evaluate(id=>LingoFlowArticleLibrary.updateArticle(id,{content:"Completely different text."}),id);
+  await target(p,"read").click();
+  await expect(modal(p)).toContainText("来源已变化");
+  await expect(p.locator("#readerLayout")).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
+test("one question uses the same attempt across edits, hints, double clicks, return and refresh",async({page:p})=>{
+  await p.setViewportSize({width:320,height:655});
+  await p.emulateMedia({reducedMotion:"reduce"});
+  await p.evaluate(()=>{
+    getFavoriteRepository().create({type:"phrase",text:"keep track of",meaning:"跟踪；记录"});
+    getFavoriteRepository().create({type:"word",text:"track",meaning:"轨道"});
+    syncQuickReadingSetting("appearance","dark");
+  });
+  await openTab(p,"favorites");
+  await p.fill("#favoriteFilterInput","keep");
+  await p.click("[data-profile-favorite]");
+  const u=k=>control(p,k);
+  const double=loc=>loc.evaluate(b=>{ b.click(); b.click(); });
+  const start=async()=>{
+    await double(target(p,"phrase"));
+    await expect(u("answer")).toBeVisible();
+    await expect(modal(p)).not.toContainText(/keep track of/i);
+    expect(await modal(p).locator(".modalBody").evaluate(x=>x.scrollWidth<=x.clientWidth)).toBe(true);
+  };
+  const check=async value=>{await u("answer").fill(value);await double(u("check"))};
+  const modes=["independent","self","hint","reveal","skip","end","back"];
+  for (const mode of modes) {
+    await start();
+    if (mode==="self"||mode==="back") await check("remember");
+    if (mode==="skip"||mode==="hint") await u("hint").click();
+    if(mode==="skip") await double(u("skipRecall"));
+    else if(mode==="end") await double(u("end"));
+    else if(mode==="back") await p.goBack();
+    else {
+      if(mode==="reveal") await double(u("reveal"));
+      else await check("keep track of");
+      await double(u("next"));
+    }
+    await expect(target(p,"phrase")).toBeVisible();
+    expect((await records(p)).practice.length).toBe(modes.indexOf(mode)+1);
+  }
+  const results=(await records(p)).practice;
+  expect(results.map(x=>x.result)).toEqual(["interrupted","ended","skipped","revealed","matched","matched","matched"]);
+  expect(results[2].hintCount).toBe(1);
+  expect(results[4].hintCount).toBe(1);
+  expect(results[5].firstCheck).toBe("different");
+  expect(results[6].firstCheck).toBe("matched");
+  await p.goBack();
+  await expect(modal(p)).toBeHidden();
+  await expect(p.locator("#favoriteFilterInput")).toHaveValue("keep");
+  await p.fill("#favoriteFilterInput","track");
+  await p.click('[data-profile-favorite][aria-label*="track"]:not([aria-label*="keep"])');
+  await expect(target(p,"word")).toBeVisible();
+  await expect(modal(p).locator(".wpRecord")).toHaveCount(0);
+  await target(p,"word").click();
+  await u("shortAnswer").fill("track");
+  await double(u("check"));
+  await expect(u("next")).toBeVisible();
+  await p.reload();
+  await expect.poll(async()=>(await records(p)).practice.length).toBe(8);
+});
+
+test("changing account discards the active question and its controls",async({page:p})=>{
+  await p.evaluate(()=>{getFavoriteRepository().create({type:"word",text:"zebra",meaning:"斑马"})});
+  await openTab(p,"favorites");
+  await p.click("[data-profile-favorite]");
+  await target(p,"word").click();
+  await control(p,"shortAnswer").fill("zebra");
+  await p.evaluate(()=>{
+    const state={status:"authenticated",user:{id:"other"}};
+    window.LingoFlowSupabaseAuth={...LingoFlowSupabaseAuth,getState:()=>state,
+      initialize:async()=>state,getSessionContext:async()=>({status:"unavailable"})};
+    dispatchEvent(new CustomEvent("lingoflow:auth-state",{detail:state}));
+  });
+  await expect(modal(p)).toBeHidden();
+  await expect(p.locator("#wordProfile .modalBody")).toBeEmpty();
+  expect(await p.evaluate(async()=>{
+    const {listAttempts}=await import("/js/learning-memory.mjs");
+    return Promise.all(["guest","account:other"].map(owner=>listAttempts(owner,{create:false})));
+  })).toEqual([[],[]]);
+});
+
+test("failed attempt storage is visible on return; the original scrolled list remains in place",async({page:p})=>{
+  await p.setViewportSize({width:390,height:700});
+  await p.evaluate(()=>{
+    for(const text of "zebra horse cow sheep tiger penguin leopard panda kangaroo eagle raven bear wolf moose otter dog cat lion monkey dolphin".split(" ")){
+      getFavoriteRepository().create({type:"word",text,meaning:"动物",tags:["动物"]});
+    }
+  });
+  await openTab(p,"favorites");
+  await p.fill("#favoriteFilterInput","动物");
+  const link=p.locator("[data-profile-favorite]").nth(13);
+  await link.evaluate(b=>b.scrollIntoView({block:"center"}));
+  const y=await p.evaluate(()=>scrollY);
+  expect(y).toBeGreaterThan(0);
+  await link.click();
+  await target(p,"word").click();
+  await p.evaluate(()=>{
+    const put=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(...args){
+      if(this.name==="attempts") throw new DOMException("full","QuotaExceededError");
+      return put.apply(this,args);
+    };
+  });
+  await control(p,"skipRecall").click();
+  await expect(modal(p).locator('[role=alert]')).toContainText("未完整保存");
+  await expect(modal(p).locator(".wpRecord")).toHaveCount(0);
+  await p.goBack();
+  await expect(modal(p)).toBeHidden();
+  await expect(p.locator("#favoriteFilterInput")).toHaveValue("动物");
+  await expect.poll(()=>p.evaluate(()=>scrollY)).toBe(y);
+});

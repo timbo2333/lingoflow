@@ -44,25 +44,33 @@ function validAnswer(value, activity) {
   return activity === "cloze" || value.includes(" ") === (activity === "phrase");
 }
 
+export function buildReviewItem(activity, { answer, meaning, source, sentence, surface = answer, articleId = null, articleTitle = "", contentVersion = 1, translation }) {
+  answer = tidy(answer).replace(/\s+/g, " ");
+  surface = tidy(surface);
+  const context = tidy(sentence);
+  // Prefer the attested surface form. Only fall back to the headword if it occurs verbatim.
+  const matched = maskContext(context, [surface]).form ?? maskContext(context, [answer]).form;
+  const masked = matched && maskContext(context, activity === "cloze" ? [matched] : [matched, surface, answer]).text;
+  const target = activity === "cloze" ? tidy(matched).replace(/\s+/g, " ") : answer;
+  const chinese = chinesePrompt(meaning, [target, surface, answer]);
+  if (!validAnswer(target, activity) || !chinese || (activity === "cloze" && !masked)) return;
+  const key = normalized(target);
+  return { id: `${activity}:${key}`, english: target, chinese, source, activity,
+    articleId: tidy(articleId).length <= 128 ? articleId : null, articleTitle, contentVersion, context: masked || "",
+    promptSourceTitle: maskContext(tidy(articleTitle), [target, surface, answer]).text,
+    translation: chinesePrompt(translation, [target, surface, answer]) };
+}
+
+
 export function buildReviewMaterials(activity, data, scope, catalog = {}) {
   const materials = new Map();
-  function add({ answer, meaning, source, sentence, surface = answer, articleId = null, articleTitle = "", contentVersion = 1, translation }) {
-    answer = tidy(answer).replace(/\s+/g, " ");
-    surface = tidy(surface);
-    const context = tidy(sentence);
-    // Prefer the attested surface form. Only fall back to the headword if it occurs verbatim.
-    const matched = maskContext(context, [surface]).form ?? maskContext(context, [answer]).form;
-    const masked = matched && maskContext(context, activity === "cloze" ? [matched] : [matched, surface, answer]).text;
-    const target = activity === "cloze" ? tidy(matched).replace(/\s+/g, " ") : answer;
-    const chinese = chinesePrompt(meaning, [target, surface, answer]);
-    if (!validAnswer(target, activity) || !chinese || (activity === "cloze" && !masked)) return;
-    const key = normalized(target);
+  function add(input) {
+    const item = buildReviewItem(activity, input);
+    if (!item) return;
+    const key = normalized(item.english);
     const existing = materials.get(key);
-    if (existing && (existing.context || !masked)) return;
-    materials.set(key, { id: `${activity}:${key}`, english: target, chinese, source, activity,
-      articleId: tidy(articleId).length <= 128 ? articleId : null, articleTitle, contentVersion, context: masked || "",
-      promptSourceTitle: maskContext(tidy(articleTitle), [target, surface, answer]).text,
-      translation: chinesePrompt(translation, [target, surface, answer]) });
+    if (existing && (existing.context || !item.context)) return;
+    materials.set(key, item);
   }
 
   for (const record of data.favorites) {
