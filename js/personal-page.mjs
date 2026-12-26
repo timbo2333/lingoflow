@@ -1,5 +1,5 @@
 import { normalizeReadingPreferences, studySignals } from "./reading-recommendations.mjs";
-import { LIMIT, parsePersonal, practiceSet } from "./personal-content.mjs";
+import { LIMIT, parsePersonal, practiceSet } from "./personal-content.mjs?v=1.1";
 import { listPrivate, savePrivate, removePrivate } from "./personal-store.mjs";
 
 function el(tag,text,cls) {

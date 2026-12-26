@@ -1096,6 +1096,7 @@
     getById,
     list,
     findByContent,
+    normalizeContentText,
     update,
     softDelete,
     restore,

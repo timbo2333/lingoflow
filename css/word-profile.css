@@ -1,0 +1,87 @@
+/* A page from the Editions journal. The shared dialog owns focus, motion and scrolling. */
+#edCollection .wordProfileLink {
+  display:inline-flex; align-items:center; gap:4px; padding:6px 8px; min-height:34px;
+  background:transparent; color:var(--ed-hot); font-weight:500; line-height:1.35;
+  font-size:13px; border:0; border-radius:8px; white-space:nowrap;
+}
+#edCollection .wordProfileLink:hover, #edCollection .wordProfileLink:focus-visible { background:var(--ed-tint); }
+#edCollection .wordProfileLink svg { width:15px; height:15px; }
+#wordProfile .modalCard { width:min(710px,100%); }
+#wordProfile .modalBody { line-height:1.65; font-size:15px; color:var(--ed-ink); }
+#wordProfile .wpHead { padding-bottom:4px; }
+#wordProfile .wpTerm {
+  color:var(--ed-hot); font:500 clamp(42px,6vw,60px)/1.06 var(--ed-display);
+  letter-spacing:-.03em; margin:0 0 9px; text-wrap:balance;
+}
+#wordProfile .wpNote { color:var(--ed-dim); font-size:13px; line-height:1.65; margin:4px 0; }
+#wordProfile .wpText { white-space:pre-wrap; margin:9px 0; }
+#wordProfile .wpForms { display:flex; gap:7px; align-items:center; flex-wrap:wrap; margin:12px 0; }
+#wordProfile .wpForms button {
+  min-height:36px; padding:4px 14px; border-radius:20px; border:1px solid var(--ed-line);
+  background:transparent; color:var(--ed-ink); font:17px/1.4 var(--ed-serif);
+}
+#wordProfile .wpForms button[aria-pressed=true] { background:var(--ed-hot); color:var(--ed-on); }
+.wpSection { margin:19px 0 0; padding:20px 0 0; border-top:1px solid var(--ed-line); }
+.wpSection h3 { font:600 19px/1.5 var(--ed-display); margin:0 0 8px; }
+.wpPassage { padding:9px 0 10px; }
+.wpDate { display:inline-block; white-space:nowrap; }
+.wpDate::before { content:"·"; margin-inline:5px; }
+.wpPassage + .wpPassage, .wpRecord + .wpRecord { border-top:1px dotted var(--ed-line); }
+#wordProfile .wpQuote {
+  font:clamp(19px,2vw,22px)/1.54 var(--ed-serif); margin:6px 0;
+  padding:0; color:var(--ed-ink); background:none; border:0;
+}
+.wpQuote mark { color:var(--ed-hot); background:var(--ed-tint); border-radius:3px; box-decoration-break:clone; }
+.wpVerified, .wpSense { font-weight:550; color:var(--ed-hot); }
+.wpVerified { font-size:14px; border-left:2px solid var(--ed-hot); padding-left:10px; margin-top:10px; }
+.wpRecord { padding:12px 0; }
+.wpDetails { margin-top:13px; background:color-mix(in srgb,var(--ed-tint) 52%,transparent); padding:0 15px; border-radius:12px; }
+.wpDetails summary { cursor:pointer; color:var(--ed-hot); padding:12px 0; font-weight:550; font-size:14px; }
+.wpDetails[open] { padding-bottom:12px; }
+#wordProfile .quietTextButton { background:none; padding:6px 0; color:var(--ed-hot); border:none; }
+@media(max-width:600px) {
+  #edCollection .wordProfileLink { min-height:40px; }
+  #wordProfile .modalBody { padding-top:15px; }
+  #wordProfile .wpForms p { width:100%; }
+  .wpSection { padding-top:16px; margin-top:14px; }
+}
+
+/* Deliberate actions on a single passage, with the original practice paper. */
+#wordProfile .wpActions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; }
+#wordProfile .wpAction {
+  display:inline-flex; align-items:center; justify-content:center; min-height:38px; padding:7px 15px;
+  font:550 14px/1.5 system-ui; border:1px solid var(--ed-line); border-radius:100px;
+  background:transparent; color:var(--ed-hot); text-align:left; max-width:100%; overflow-wrap:anywhere;
+}
+#wordProfile .wpActions .wpAction:first-child { background:var(--ed-tint); border-color:transparent; }
+#wordProfile .wpActions.wpStart .wpAction:first-child, #wordProfile .wpAction:hover {
+  background:var(--ed-hot); color:var(--ed-on);
+}
+#wordProfile .wpDetails .wpAction { display:block; margin-top:6px; border-radius:9px; }
+#wordProfile .wpStart { margin-bottom:10px; }
+#wordProfile .wpSection h4 { margin:20px 0 0; color:var(--ed-dim); font-size:14px; }
+#wordProfile #learningPractice { width:100%; padding:0; min-width:0; }
+#wordProfile #learningPractice .edPageHead, #wordProfile #learningPractice .practiceSessionNote { display:none; }
+#wordProfile #learningPractice .practiceWorkspace {
+  display:block; margin:0; padding:0; min-width:0; border:0; box-shadow:none; background:none;
+}
+#wordProfile #learningPractice .practiceAnswerField { min-width:0; width:100%; box-sizing:border-box; }
+#wordProfile #learningPractice .practiceControls { flex-wrap:wrap; }
+#wordProfile #learningPractice .practiceControls button { max-width:100%; white-space:normal; }
+#wordProfile #learningPractice [data-practice=end] { font-size:14px; }
+#wordProfile #learningPractice [hidden], body.wpReading #readerMoreMenu, body.wpReading #readingProgress { display:none; }
+body.wpReading #article .wpAnchor:not(.active) {
+  color:var(--ed-hot); background:var(--ed-tint); border-radius:4px;
+  text-decoration:underline; text-underline-offset:.22em; text-decoration-thickness:1px;
+}
+body.wpReading .readerTitleGroup::after { content:"重温语境 · 不更新进度"; font:500 13px/1.4 system-ui; color:var(--ed-hot); }
+body.wpReading .readerTitleGroup #readerArticleTitle { display:none; }
+@media (max-width:600px) {
+  #wordProfile .wpActions .wpAction { min-height:42px; }
+  #wordProfile .wpForms p { width:auto; }
+  #wordProfile #learningPractice .practiceControls button { padding-inline:10px; }
+}
+@media (max-width:380px) {
+  #wordProfile .wpForms p { width:100%; }
+  body.wpReading .readerTitleGroup::after { content:"不更新进度"; }
+}

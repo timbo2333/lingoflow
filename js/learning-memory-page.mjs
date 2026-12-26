@@ -1,6 +1,6 @@
 import { difficultAttempts, exportAttempts, importAttempts, learningQueries, listAttempts, recommendPractice } from "./learning-memory.mjs?v=recommendations-v1";
 import { loadPublicLearningContent } from "./public-content-store.mjs?v=public-retry-v1";
-import { REVIEW_LABELS } from "./review-materials.mjs?v=recommendations-v1";
+import { REVIEW_LABELS } from "./review-materials.mjs?v=1.1";
 
 const MAX_ROWS = 6;
 const RECENT_QUERY_WINDOW = 30 * 24 * 60 * 60 * 1000;
@@ -154,7 +154,7 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
       let catalog;
       if (personal) {
         const { getPrivate } = await import("./personal-store.mjs");
-        const { parsePersonal, practiceSet } = await import("./personal-content.mjs");
+        const { parsePersonal, practiceSet } = await import("./personal-content.mjs?v=1.1");
         const row = await getPrivate(activeScope.owner, articleId);
         catalog = row ? {
           sentences: practiceSet(parsePersonal(JSON.stringify(row.data)), articleId),

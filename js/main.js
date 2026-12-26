@@ -340,61 +340,78 @@ function getVoicePreference(voice) {
   } : null;
 }
 
-function resolvePreferredVoice(preference, availableVoices = voices) {
-  const list = Array.from(availableVoices || []);
-  const englishVoices = list.filter(voice =>
-    String(voice.lang || "").toLowerCase().startsWith("en")
-  );
-
-  if (preference) {
-    const savedLang = preference.lang.toLowerCase();
-    const exactVoice = preference.voiceURI && list.find(voice =>
-      voice.name === preference.name &&
-      String(voice.lang || "").toLowerCase() === savedLang &&
-      voice.voiceURI === preference.voiceURI
-    );
-    if (exactVoice) return exactVoice;
-
-    const nameAndLanguage = list.find(voice =>
-      voice.name === preference.name &&
-      String(voice.lang || "").toLowerCase() === savedLang
-    );
-    if (nameAndLanguage) return nameAndLanguage;
-
-    const sameLanguage = list.find(voice =>
-      String(voice.lang || "").toLowerCase() === savedLang
-    );
-    if (sameLanguage) return sameLanguage;
-
-    if (englishVoices.length) return englishVoices[0];
-    return null;
-  }
-
-  return englishVoices.find(voice => voice.lang === "en-US" && voice.localService) ||
-    englishVoices.find(voice => voice.localService) ||
-    englishVoices.find(voice => voice.lang === "en-US") ||
-    englishVoices[0] ||
-    null;
+function englishVoice(voice) {
+  return /^en(?:[-_]|$)/i.test(voice.lang);
 }
 
-function populateVoiceSelect(select, selectedVoice) {
+function savedVoiceMatch(preference, list) {
+  if (!preference) return null;
+  const matches = list.filter(v => v.name === preference.name &&
+    v.lang.toLowerCase() === preference.lang.toLowerCase());
+  return matches.find(v => v.voiceURI === preference.voiceURI) || matches[0] || null;
+}
+
+// Voice quality isn't standardized. Treat engine labels as hints, not guarantees.
+// Keep effects available for explicit selection, never for automatic fallback.
+const speechEffects = /\b(?:albert|bad[\s_-]*news|bahh|bells|boing|bubbles|cellos|deranged|good[\s_-]*news|hysterical|jester|junior|organ|princess|ralph|superstar|trinoids|whisper|wobble|zarvox|grandma|grandpa|robot|novelty|sound[\s_-]*effects?)\b/i;
+
+function voiceRank(voice) {
+  const identity = voice.name + " " + voice.voiceURI;
+  if (speechEffects.test(identity)) return -1;
+  const enhanced = /\b(natural|neural|enhanced|premium|wavenet)\b|自然语音|增强型|优质/i.test(identity);
+  const familiar = /\b(Samantha|Daniel|Karen|Moira|Tessa|Ava|Allison|Serena|Rishi|Alex)\b|Google .*English/i.test(voice.name);
+  return (enhanced ? 100 : 0) + (familiar ? 30 : 0) +
+    (voice.localService ? 8 : 0) + (voice.default ? 4 : 0) +
+    (/^en[-_]US$/i.test(voice.lang) ? 2 : /^en[-_]GB$/i.test(voice.lang) ? 1 : 0);
+}
+
+function rankedEnglishVoices(list) {
+  return list.filter(englishVoice)
+    .map(voice => ({ voice, rank: voiceRank(voice) }))
+    .filter(entry => entry.rank >= 0)
+    .sort((a, b) => b.rank - a.rank)
+    .map(entry => entry.voice);
+}
+
+function resolvePreferredVoice(preference, availableVoices = voices) {
+  const list = Array.from(availableVoices || []);
+  return savedVoiceMatch(preference, list.filter(englishVoice)) || rankedEnglishVoices(list)[0] || null;
+}
+
+function populateVoiceSelect(select, savedVoice, recommended) {
   if (!select) return;
+  const selected = savedVoiceMatch(savedVoice, voices.filter(englishVoice));
+  const automatic = recommended[0];
+  const fallback = voices.some(englishVoice) ? "请手动选择" : "系统默认";
+  const name = automatic?.name || fallback;
+  select.replaceChildren(new Option("自动选择（推荐） · " + name, ""));
+  if (savedVoice && !selected) {
+    const missing = new Option(savedVoice.name + " 暂不可用 · " + name, "missing");
+    missing.disabled = true;
+    select.add(missing);
+  }
+  const other = voices.filter(v => englishVoice(v) && !recommended.includes(v));
+  const toggle = document.getElementById(select.id + "More");
+  toggle.hidden = !other.length;
+  const all = toggle.getAttribute("aria-expanded") === "true";
+  toggle.textContent = all ? "收起其他声音" : "显示其他声音（" + other.length + "）";
+  function group(label, list) {
+    if (!list.length) return;
+    const options = document.createElement("optgroup");
+    options.label = label;
+    for (const voice of list) {
+      options.append(new Option(voice.name + " (" + voice.lang + ")", getVoiceStableId(voice)));
+    }
+    select.append(options);
+  }
+  group("推荐声音", recommended);
+  group("其他可用声音", all ? other : other.filter(v => v === selected));
+  select.value = selected ? getVoiceStableId(selected) : savedVoice ? "missing" : "";
+}
 
-  select.innerHTML = '<option value="">自动选择</option>';
-
-  voices.forEach(voice => {
-    if (!String(voice.lang || "").toLowerCase().startsWith("en")) return;
-
-    const option = document.createElement("option");
-    option.value = getVoiceStableId(voice);
-    option.textContent = `${voice.name} (${voice.lang})`;
-    select.appendChild(option);
-  });
-
-  const selectedValue = selectedVoice ? getVoiceStableId(selectedVoice) : "";
-  select.value = Array.from(select.options).some(option => option.value === selectedValue)
-    ? selectedValue
-    : "";
+function toggleOtherVoices(button) {
+  button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
+  syncSpeechPreferenceControls();
 }
 
 function syncSpeechPreferenceControls() {
@@ -404,10 +421,10 @@ function syncSpeechPreferenceControls() {
     if (select) select.value = rate;
   });
 
-  const savedVoice = getSavedSpeechVoice();
-  const selectedVoice = savedVoice ? resolvePreferredVoice(savedVoice) : null;
-  populateVoiceSelect(document.getElementById("voiceSelect"), selectedVoice);
-  populateVoiceSelect(document.getElementById("settingsVoiceSelect"), selectedVoice);
+  const saved = getSavedSpeechVoice();
+  const top = rankedEnglishVoices(voices).slice(0, 4);
+  populateVoiceSelect(document.getElementById("voiceSelect"), saved, top);
+  populateVoiceSelect(document.getElementById("settingsVoiceSelect"), saved, top);
 }
 
 function saveSpeechPreferences(patch) {
@@ -419,6 +436,7 @@ function handleSpeechVoiceChange(value) {
   const selectedVoice = value
     ? voices.find(voice => getVoiceStableId(voice) === value) || null
     : null;
+  if (value && !selectedVoice) return;
   saveSpeechPreferences({ speechVoice: getVoicePreference(selectedVoice) });
 }
 
@@ -432,46 +450,44 @@ function applyAvailableVoices(availableVoices) {
 }
 
 function loadVoices() {
-  applyAvailableVoices(speechSynthesis.getVoices());
+  const list = window.speechSynthesis?.getVoices?.() || [];
+  if (list.length || voices.length) applyAvailableVoices(list);
 }
 
 function initializeSpeechPreferences() {
-  speechSynthesis.onvoiceschanged = loadVoices;
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = loadVoices;
   loadVoices();
 }
 
 function buildUtterance(word) {
-  const utterance = new SpeechSynthesisUtterance(word);
   const selectedVoice = resolvePreferredVoice(getSavedSpeechVoice());
-
+  // An implicit system choice could play the very effect we just excluded.
+  if (!selectedVoice && voices.some(englishVoice)) return null;
+  const utterance = new SpeechSynthesisUtterance(word);
   utterance.rate = Number(getSpeechRate());
   utterance.lang = selectedVoice?.lang || "en-US";
   if (selectedVoice) utterance.voice = selectedVoice;
-
   return utterance;
 }
 
 function previewSpeechSettings(button) {
-  try {
-    speakWord("Hello, welcome to LingoFlow.");
-    flashSpeechButton(button, true);
-  } catch (error) {
-    console.error("Speech preview error:", error);
-    flashSpeechButton(button, false);
-  }
+  // A preview must not become the Reader's repeat target.
+  const stop = playEnglishSpeech("Every word is a new beginning.", () => flashSpeechButton(button, false));
+  if (stop) flashSpeechButton(button, true);
 }
 
 function flashSpeechButton(button, success = true) {
   if (!button) return;
 
   const label = button.querySelector(".speechControlLabel");
-  const original = label?.textContent;
+  clearTimeout(button.speechFeedbackTimer);
+  const original = label ? (label.dataset.idleLabel ??= label.textContent) : "";
   if (label) label.textContent = success ? "播放中" : "播放失败";
   button.classList.toggle("speechFeedbackError", !success);
   button.setAttribute("aria-busy", String(success));
-  button.disabled = true;
+  button.disabled = !button.closest(".settingsPreviewItem, .readerSpeechSettings");
 
-  setTimeout(() => {
+  button.speechFeedbackTimer = setTimeout(() => {
     if (label) label.textContent = original;
     button.classList.remove("speechFeedbackError");
     button.removeAttribute("aria-busy");
@@ -506,6 +522,17 @@ function speakWord(word) {
   playEnglishSpeech(word);
 }
 
+function cancelEnglishSpeech() {
+  speechRequestId++;
+  clearTimeout(speechTimer);
+  speechTimer = null;
+  try {
+    window.speechSynthesis?.cancel();
+  } catch (error) {
+    console.warn("Speech cancel warning:", error);
+  }
+}
+
 function playEnglishSpeech(text, onError) {
   if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
     onError?.(new Error("Speech synthesis unavailable"));
@@ -513,35 +540,32 @@ function playEnglishSpeech(text, onError) {
   }
 
   // 每次点击生成新的请求号；旧的延迟朗读会自动失效
-  const requestId = ++speechRequestId;
+  cancelEnglishSpeech();
+  const requestId = speechRequestId;
 
-  if (speechTimer) {
-    clearTimeout(speechTimer);
-    speechTimer = null;
-  }
-
-  try {
-    if (speechSynthesis.paused) speechSynthesis.resume();
-    speechSynthesis.cancel();
-  } catch (error) {
-    console.warn("Speech cancel warning:", error);
-  }
-
-  const utterance = buildUtterance(text);
   let speaking = true;
-  utterance.onerror = event => {
-    speaking = false;
-    if (requestId === speechRequestId && !["canceled", "interrupted"].includes(event.error)) onError?.(event.error);
-  };
-  utterance.onend = () => { speaking = false; };
-
-  // Chrome/Windows 下 cancel 后立刻 speak 偶尔会吞掉下一条。
-  // 留一个很短的缓冲，快速连续点词时只朗读最后一次点击。
-  speechTimer = setTimeout(() => {
+  // Some browsers populate getVoices asynchronously, sometimes without an
+  // event. Resolve at playback time and allow a bounded first-load retry.
+  function play(retries) {
     if (requestId !== speechRequestId) return;
     speechTimer = null;
-
     try {
+      if (!voices.length) loadVoices();
+      if (!voices.length && retries > 0) {
+        speechTimer = setTimeout(() => play(retries - 1), 75);
+        return;
+      }
+      const utterance = buildUtterance(text);
+      if (!utterance) {
+        speaking = false;
+        onError?.(new Error("No standard English voice available"));
+        return;
+      }
+      utterance.onerror = event => {
+        speaking = false;
+        if (requestId === speechRequestId && !["canceled", "interrupted"].includes(event.error)) onError?.(event.error);
+      };
+      utterance.onend = () => { speaking = false; };
       if (speechSynthesis.paused) speechSynthesis.resume();
       speechSynthesis.speak(utterance);
     } catch (error) {
@@ -549,13 +573,12 @@ function playEnglishSpeech(text, onError) {
       if (onError) onError(error);
       else console.error("Speech synthesis error:", error);
     }
-  }, 55);
+  }
+  // Buffer cancel → speak on Chrome/Windows. Only the last request may play.
+  speechTimer = setTimeout(() => play(4), 55);
   return () => {
     if (!speaking || requestId !== speechRequestId) return;
-    speechRequestId++;
-    clearTimeout(speechTimer);
-    speechTimer = null;
-    speechSynthesis.cancel();
+    cancelEnglishSpeech();
   };
 }
 
@@ -2764,7 +2787,8 @@ function renderVocabBook() {
     .trim().toLowerCase();
 
   const sortMode = document.getElementById("vocabSortSelect")?.value || "recent";
-  const allData = Object.values(getVocabData());
+  const inJournal = box.closest("#edCollection");
+  const allData = Object.values(inJournal && journalQueries ? journalQueries() : getVocabData());
 
   document.querySelectorAll("[data-history-view]").forEach(button => {
     const selected = button.dataset.historyView === sortMode;
@@ -2807,12 +2831,16 @@ function renderVocabBook() {
     return;
   }
 
+  // One read per render, using the same identity as findByContent.
+  const repository = getFavoriteRepository();
+  const savedWords = new Set(repository.list().filter(f => f.type === "word")
+    .map(f => repository.normalizeContentText(f.text)));
   box.innerHTML = data.map((item, index) => {
     const word = item.word || "";
     const lookupCount = Number(item.count || 0);
     const normalizedWord = normalizeWord(word);
     const alreadyFavorited = Boolean(
-      normalizedWord && findActiveFavorites("word", normalizedWord).length
+      normalizedWord && savedWords.has(repository.normalizeContentText(normalizedWord))
     );
 
     return `
@@ -2820,6 +2848,7 @@ function renderVocabBook() {
         <div class="historyItemMain">
           <div class="historyWordRow">
             <div class="vocabWord">${escapeHtml(word)}</div>
+            ${inJournal ? profileButton("word",word,word) : ""}
             ${item.phonetic ? `<span class="historyPhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
           </div>
           ${item.meaning
@@ -3382,6 +3411,7 @@ function renderFavorites() {
           <div class="favoritePrimary">
             <div class="favoriteIdentityRow">
               <div class="favoriteWord" lang="en">${escapeHtml(item.displayText || item.text || "")}</div>
+              ${box.closest("#edCollection") ? profileButton("favorite",favoriteId,item.displayText || item.text) : ""}
               <span class="favoriteTypeBadge ${favoriteType}">${favoriteType === "phrase" ? "词组" : "单词"}</span>
               ${item.phonetic ? `<span class="favoritePhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
             </div>
@@ -3706,6 +3736,7 @@ const APP_NAVIGATION_HISTORY_VERSION = 1;
 const LEGACY_MY_ARTICLES_HISTORY_KEY = "lingoflowMyArticles";
 const MY_ARTICLES_HISTORY_VERSION = 1;
 const TRANSIENT_NAVIGATION_MODAL_IDS = Object.freeze([
+  "wordProfile",
   "vocabModal",
   "favoritesModal",
   "settingsModal",
@@ -4283,7 +4314,43 @@ function closeReaderPopovers(except = null) {
   });
 }
 
+// Close only on a completed tap in the reading surface. Neither selections nor
+// the click that opened (or retargeted) the card should dismiss it.
+function setupReaderBlankTap() {
+  const card = document.getElementById("wordCard");
+  const blank = el => el.matches(
+    ".page, #readerLayout, .readerReadingColumn, #article, #readerLayout > aside, .readerIntroduction"
+  );
+  let tap;
+  document.addEventListener("pointerdown", e => {
+    tap = null;
+    if (e.button !== 0 || !e.isPrimary || !card.classList.contains("show") || !blank(e.target)) return;
+    tap = {
+      id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp,
+      scroll: window.scrollY, request: wordCardLookupRequestId
+    };
+  }, true);
+  function track(e) {
+    if (!tap || e.pointerId !== tap.id) return;
+    if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) tap = null;
+    else if (e.type === "pointerup") tap.released = e.timeStamp - tap.time < 500 && blank(e.target);
+  }
+  document.addEventListener("pointermove", track, true);
+  document.addEventListener("pointerup", track, true);
+  document.addEventListener("pointercancel", () => { tap = null; }, true);
+  // Mobile WebKit may omit clicks on plain text with only a document listener.
+  document.querySelector(".page").addEventListener("click", e => {
+    const gesture = tap;
+    tap = null;
+    if (!gesture?.released || !blank(e.target) || e.defaultPrevented ||
+        gesture.request !== wordCardLookupRequestId || gesture.scroll !== window.scrollY ||
+        !document.body.classList.contains("readerActive") || !window.getSelection()?.isCollapsed) return;
+    closeWordCard();
+  });
+}
+
 function initializeReaderShell() {
+  setupReaderBlankTap();
   const toolbar = document.getElementById("readingToolbar");
   if (!toolbar) return;
 
@@ -5803,6 +5870,7 @@ function finishModalClose(id, options = {}) {
   const modal = document.getElementById(id);
   if (!modal) return false;
   const wasOpen = modal.classList.contains("show");
+  if (wasOpen && id === "wordProfile" && !options.suspend) releaseWordProfile();
   if (wasOpen) cancelReadingInput();
   const focusState = modalFocusState.get(id);
   modal.classList.remove("show");
@@ -5836,6 +5904,7 @@ function finishModalClose(id, options = {}) {
 }
 
 function closeModal(id, options = {}) {
+  if (id === "wordProfile" && wordVisit) return backToWord();
   closeContextualPopovers();
   modalBackdropPointerIds.delete(id);
   if (id === "myArticlesModal") {
@@ -7020,11 +7089,27 @@ async function showWordCard(word, contextSentence = "", sourceType = "article", 
   }
 }
 
+// At the end of a mobile article the viewport may extend into the extra
+// space behind the sheet. Release it only once the viewport fits without it.
+function releaseDictionarySpace() {
+  const layout = document.getElementById("readerLayout");
+  const extra = parseFloat(getComputedStyle(layout).paddingBottom);
+  if (extra && document.body.classList.contains("readerActive") &&
+      window.scrollY + document.documentElement.clientHeight > document.documentElement.scrollHeight - extra) {
+    layout.classList.add("keepDictionarySpace");
+    window.addEventListener("scroll", releaseDictionarySpace, { passive:true });
+    return;
+  }
+  layout.classList.remove("keepDictionarySpace");
+  window.removeEventListener("scroll", releaseDictionarySpace);
+}
+
 function closeWordCard() {
   wordCardLookupRequestId += 1;
   const card = document.getElementById("wordCard");
   card.classList.remove("show", "dictionaryLoading");
   card.setAttribute("aria-busy", "false");
+  if (document.body.classList.contains("readerWordCardOpen")) releaseDictionarySpace();
   document.body.classList.remove("readerWordCardOpen");
   resetReaderHeaderScrollIntent();
   currentLookupState = { word: "", result: null, sentence: "", source: "" };
@@ -7272,7 +7357,7 @@ async function refreshHomeReview() {
     const scope = await readLearningScope();
     if (!scope || generation !== homeReviewGeneration) return;
     const [{ buildReviewMaterials }, { learningQueries, listAttempts }] = await Promise.all([
-      import("./review-materials.mjs?v=recommendations-v1"), import("./learning-memory.mjs?v=recommendations-v1")
+      import("./review-materials.mjs?v=1.1"), import("./learning-memory.mjs?v=recommendations-v1")
     ]);
     const attempts = await listAttempts(scope.owner, { create: false });
     const latest = await readLearningScope();
@@ -7547,6 +7632,8 @@ function createHomeNavigationState(depth = 0) {
 function createNavigationHistoryState(navigation, state = history.state) {
   const nextState = { ...getHistoryStateObject(state) };
   delete nextState[LEGACY_MY_ARTICLES_HISTORY_KEY];
+  delete nextState.wordSheet;
+  delete nextState.wordVisit;
   nextState[APP_NAVIGATION_HISTORY_KEY] = navigation;
   return nextState;
 }
@@ -7765,7 +7852,7 @@ async function readLearningScope() {
         !["missing", "ready"].includes(binding.status)) return null;
     const boundOwner = binding.binding?.ownerId ? `account:${binding.binding.ownerId}` : null;
     if (owner !== "guest" && boundOwner && owner !== boundOwner) return null;
-    return { owner, includeWorkspace: boundOwner === owner || (owner === "guest" && binding.status === "missing") };
+    return { owner, bindingId: binding.binding?.bindingId ?? null, includeWorkspace: boundOwner === owner || (owner === "guest" && binding.status === "missing") };
   } catch {
     return null;
   }
@@ -7826,7 +7913,7 @@ async function openPrivateReader(id, fromHistory = false) {
   const scope = await readLearningScope();
   if (!scope || !id.startsWith("personal:")) return false;
   const { getPrivate } = await import("./personal-store.mjs");
-  const { parsePersonal } = await import("./personal-content.mjs");
+  const { parsePersonal } = await import("./personal-content.mjs?v=1.1");
   await flushReadingProgress();
   const row = await getPrivate(scope.owner,id);
   if (!row || generation !== readerOpenGeneration || epoch !== learningIdentityEpoch || scope.owner !== getLearningOwner() ||
@@ -7853,21 +7940,199 @@ function showPersonal(visible) {
   root.replaceChildren();
   if (!visible) return;
   const current = () => generation === personalGeneration;
-  personalReady = import("./personal-page.mjs?v=editions-b").then(page => page.mountPersonal(root,{
+  personalReady = import("./personal-page.mjs?v=1.1").then(page => page.mountPersonal(root,{
     current, readLearningScope, readReadingRecommendationProfile, openPrivateReader,
     onRemove: () => { if (current()) void learningArchivePage?.refresh(); },
     openLearningView, openLingoTypePractice, getLearningOwner
   })).catch(() => { if (current()) root.textContent = "暂时无法打开本机短文。"; });
 }
 
+// A context visit is transient. Only a navigation flag enters browser history.
+let wordVisit;
+function backToWord() {
+  if (!wordVisit || wordVisit.leaving) return;
+  wordVisit.leaving = true;
+  history.back();
+}
+
+function stopWordVisit(discard) {
+  const trip = wordVisit;
+  if (!trip) return;
+  wordVisit = null;
+  trip.cleanup(discard);
+  window.scrollTo({ top:trip.y, behavior:"instant" });
+  return trip;
+}
+
+async function startWordVisit({ match, item, valid, resume },scope,signal) {
+  if (wordVisit || !history.state?.wordSheet) return false;
+  const controller = item ? await loadPracticePage() : null;
+  if (!item) await flushReadingProgress();
+  if (!await valid() || signal.aborted || wordVisit || !history.state?.wordSheet) return false;
+  const modal = document.getElementById("wordProfile");
+  const body = modal.querySelector(".modalBody");
+  if (!history.state.wordVisit) history.pushState({...history.state,wordVisit:true},"");
+  const trip = wordVisit = { y:window.scrollY, resume, status:{} };
+  if (item) {
+    // Move the existing workspace instead of duplicating its controls or IDs.
+    const practice = document.getElementById("learningPractice");
+    const slot = document.createComment("LingoType");
+    practice.replaceWith(slot);
+    // Keep keyboard-driven scrolling in the exercise, away from the returning profile.
+    const questionBody = body.cloneNode(false);
+    questionBody.append(practice);
+    body.replaceWith(questionBody);
+    body.replaceChildren();
+    practice.hidden = false;
+    const close = modal.querySelector(".iconClose");
+    close.setAttribute("aria-label","返回词汇档案");
+    trip.cleanup = discard => {
+      controller.unmount({discard});
+      practice.hidden = true;
+      slot.replaceWith(practice);
+      questionBody.replaceWith(body);
+      close.setAttribute("aria-label","关闭词汇档案");
+    };
+    controller.mount();
+    if (!controller.startTarget(item,scope,backToWord,trip.status)) backToWord();
+    return true;
+  }
+
+  // Do not open/save a library copy, mark an article read or start a progress
+  // session. Even deliberate scrolling here must leave both checkpoints alone.
+  const { source, span } = match;
+  const previous = { activeArticleId, currentArticle, articleDraftMode };
+  finishModalClose("wordProfile",{restoreFocus:false,suspend:true});
+  clearReadingProgressSession();
+  activeArticleId = source.id || null;
+  currentArticle = { id:activeArticleId, title:source.title,
+    ...(source.private ? {personalOwner:scope.owner} : {}) };
+  articleDraftMode = "context";
+  document.body.classList.add("wpReading");
+  const back = document.querySelector(".readerBackText");
+  back.textContent = "词汇档案";
+  trip.cleanup = () => {
+    ++readingPositionRenderToken;
+    cancelReadingInput();
+    hidePhraseSelectionToolbar(true);
+    closeWordCard();
+    cancelEnglishSpeech();
+    readerGlossIndex = new Map();
+    currentArticleText = "";
+    document.getElementById("article").replaceChildren();
+    for (const id of ["readerHeading","readerSubtitle","readerArticleMeta","readerArticleTitle"]) {
+      document.getElementById(id).textContent = "";
+    }
+    ({ activeArticleId, currentArticle, articleDraftMode } = previous);
+    suppressReadingProgressSave = false;
+    back.textContent = "返回";
+    document.body.classList.remove("wpReading");
+    setReaderShellActive(false);
+    document.getElementById("inputPanel").style.display = "block";
+  };
+  try {
+    await renderArticleText(source.content,{articleTitle:source.title, featured:source.featured,
+      glossIndex:source.glosses, wordSpan:span.split(":").map(Number)});
+  } catch {
+    if (trip === wordVisit) backToWord();
+    return false;
+  }
+  return true;
+}
+
+let wordSheet;
+let returningFromWord = false;
+let lastWordTrigger;
+function profileButton(kind, value, label) {
+  return `<button type="button" class="homeTextButton wordProfileLink" data-profile-${kind}="${escapeHtml(value)}"
+    aria-label="查看 ${escapeHtml(label)} 的词汇档案" aria-haspopup="dialog">词汇档案 ${learningIconMarkup("arrow")}</button>`;
+}
+
+function releaseWordProfile() {
+  stopWordVisit(true);
+  wordSheet?.abort();
+  wordSheet = null;
+  document.querySelector("#wordProfile .modalBody").replaceChildren();
+  if (history.state?.wordSheet && getAppNavigationState()?.view === "memory") {
+    returningFromWord = true;
+    history.go(history.state.wordVisit ? -2 : -1);
+  }
+}
+
+document.getElementById("edCollection").addEventListener("click", async event => {
+  const button = event.target.closest(".wordProfileLink");
+  if (!button || wordSheet || returningFromWord || !journalHost) return;
+  const sheet = wordSheet = new AbortController();
+  const { signal } = sheet;
+  const trigger = { favoriteId:button.dataset.profileFavorite, word:button.dataset.profileWord };
+  const epoch = learningIdentityEpoch;
+  const body = document.querySelector("#wordProfile .modalBody");
+  body.textContent = "正在整理本机记录…";
+  body.scrollTop = 0;
+  lastWordTrigger = button;
+  if (getAppNavigationState()?.view === "memory" && !history.state?.wordSheet) {
+    history.pushState({ ...history.state, wordSheet:true }, "");
+  }
+  openModal("wordProfile", { trigger:button });
+  const dismiss = () => {
+    if (signal.aborted) return;
+    void selectJournal(document.getElementById("learningArchive").dataset.journal);
+  };
+  // A different tab or a background pull can remove an open entry.
+  window.addEventListener("storage", event => {
+    if (!event.key || /^(EnglishReaderV052(QueryEvents|HistoryBaselines)|LingoFlow(Favorite|PrivateExcerpt))/.test(event.key)) dismiss();
+  }, { signal });
+  window.addEventListener("lingoflow:favorite-sync-applied", dismiss, { signal });
+  try {
+    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs"), readLearningScope()]);
+    if (signal.aborted) return;
+    const current = async () => {
+      if (signal.aborted) return false;
+      const latest = await readLearningScope();
+      if (signal.aborted) return false;
+      if (epoch !== learningIdentityEpoch || !scope?.includeWorkspace || !latest?.includeWorkspace ||
+          latest.owner !== scope.owner || latest.bindingId !== scope.bindingId) {
+        dismiss();
+        return false;
+      }
+      return true;
+    };
+    if (!await current()) return;
+    window.addEventListener("focus", current, { signal });
+    window.addEventListener("pageshow", async event => {
+      // LingoType releases its controls on pagehide, including BFCache entry.
+      if (await current() && event.persisted && wordVisit && !isReaderViewActive()) backToWord();
+    }, { signal });
+    document.addEventListener("visibilitychange", current, { signal });
+    await showProfile(body, { scope, trigger, current, signal,
+      visit: options => startWordVisit(options,scope,signal),
+      bookStatus: async article => {
+        const copy = await window.LingoFlowArticleLibrary.findArticleBySource("library","featured:"+article.id);
+        if (!copy) return "本机暂无阅读记录";
+        if (copy.deletedAt || copy.content !== article.content) return "此版本阅读情况未知";
+        return getArticleReadingStatus(copy).key === "not-started" ? "本机暂无阅读记录" : getArticleReadingLabel(copy);
+      },
+      read: () => getLearningData(scope),
+      selfRating: id => getFavoriteLearningRepository().get(id)?.mastered,
+      getBook: id => window.LingoFlowArticleLibrary.getArticle(id) });
+  } catch {
+    if (!signal.aborted) body.textContent = "暂时无法读取词汇档案，请稍后重新打开。";
+  }
+});
+
 // Move the existing management controls, including their handlers, without
 // duplicating IDs or creating a second edit / CSV / deletion implementation.
+let journalQueries;
 let journalHost;
 let journalRequest = 0;
 function releaseJournalControls() {
   journalRequest++;
+  journalQueries = null;
+  lastWordTrigger = null;
+  if (wordSheet && !finishModalClose("wordProfile", { restoreFocus:false })) releaseWordProfile();
   if (!journalHost) return;
   closeContextualPopovers();
+  document.querySelector("#edCollection :is(#vocabList,#favoritesList)")?.replaceChildren();
   journalHost.append(document.querySelector("#edCollection > .modalBody"));
   journalHost = null;
 }
@@ -7887,6 +8152,7 @@ async function selectJournal(tab, refresh = true) {
     return;
   }
   host.textContent = "正在读取本机资料…";
+  const { scopedQueryEvents } = await import("./learning-memory.mjs?v=recommendations-v1");
   const scope = await readLearningScope();
   if (token !== journalRequest || root.hidden) return;
   if (!scope?.includeWorkspace || scope.owner !== getLearningOwner()) {
@@ -7898,7 +8164,11 @@ async function selectJournal(tab, refresh = true) {
   journalHost = prepareModalCard(modal);
   host.replaceChildren(journalHost.querySelector(":scope > .modalBody"));
   if (tab === "favorites") renderFavorites();
-  else renderVocabBook();
+  else {
+    journalQueries = () => getQueryHistoryProjector().project(
+      scopedQueryEvents(getQueryEventRepository().list(), scope), getHistoryBaselineRepository().list());
+    renderVocabBook();
+  }
 }
 
 function showLearningArchive(visible) {
@@ -7911,7 +8181,7 @@ function showLearningArchive(visible) {
     return;
   }
   void selectJournal("review", false);
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=editions-b").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
@@ -7931,7 +8201,7 @@ function showLearningArchive(visible) {
 }
 
 function loadPracticePage() {
-  practicePageLoad ??= import("./lingotype-page.mjs?v=recommendations-v1").then(({ createPracticePage }) => {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=1.1").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
       getAccount: getLearningOwner,
@@ -8234,6 +8504,40 @@ function queueAppNavigationRestore(navigation, options = {}) {
 }
 
 function handleAppNavigationPopState(event) {
+  if (wordVisit) {
+    if (event.state?.wordSheet && !event.state.wordVisit) {
+      if (isReaderViewActive() && hasOpenTransientModal()) {
+        closeTransientNavigationUI();
+        history.forward();
+        return;
+      }
+      const visit = stopWordVisit(false);
+      openModal("wordProfile", { trigger:lastWordTrigger });
+      void visit.resume(visit.status);
+      return;
+    }
+    if (event.state?.wordVisit) return;
+    releaseWordProfile();
+    finishModalClose("wordProfile",{restoreFocus:false});
+  }
+  // A forward entry has no durable source or answer. Never replay a practice.
+  if (event.state?.wordSheet && wordSheet) {
+    if (event.state.wordVisit) history.back();
+    return;
+  }
+  const dismissing = returningFromWord || wordSheet;
+  returningFromWord = false;
+  if (getAppNavigationState(event.state)?.view === "memory") {
+    if (dismissing) {
+      finishModalClose("wordProfile");
+      return;
+    }
+    // Forward may reopen only the same live list. Never store words or IDs in browser history.
+    if (event.state.wordSheet && lastWordTrigger?.isConnected) {
+      lastWordTrigger.click();
+      return;
+    }
+  }
   cancelReadingInput();
   cancelCloudResumeRestore();
   myArticlesHistoryNavigationPending = false;
@@ -8319,6 +8623,7 @@ function pushLearningHistoryState(view) {
 }
 
 async function returnFromReader() {
+  if (wordVisit) return backToWord();
   const navigation = getAppNavigationState();
   if (navigation?.view === "reader" && navigation.depth > 0) {
     return new Promise(resolve => {
@@ -8828,7 +9133,7 @@ async function renderMyArticles() {
         const scope = await readLearningScope();
         if (scope) {
           const { listPrivate } = await import("./personal-store.mjs");
-          const { personalCard } = await import("./personal-page.mjs?v=editions-b");
+          const { personalCard } = await import("./personal-page.mjs?v=1.1");
           const rows = await listPrivate(scope.owner);
           if ((await readLearningScope())?.owner === scope.owner) privateShelf = { rows, personalCard, owner: scope.owner };
         }
@@ -8997,7 +9302,7 @@ async function openSavedArticle(articleId, options = {}) {
       : null;
     if (!openCurrent()) return false;
 
-    speechSynthesis.cancel();
+    cancelEnglishSpeech();
     hidePhraseSelectionToolbar(true);
     closeWordCard();
     resetTxtImportUI();
@@ -9086,7 +9391,7 @@ function renderReaderIntroduction(text, featured) {
 }
 
 function setReaderShellActive(active) {
-  if (active) {
+  if (active && !wordVisit) {
     practicePage?.unmount();
     featuredPage?.unmount();
     learningArchivePage?.unmount();
@@ -9097,6 +9402,7 @@ function setReaderShellActive(active) {
 
   if (!active && document.body.classList.contains("readerActive")) document.querySelector(".edTurning")?.remove();
   document.body.classList.toggle("readerActive", active);
+  if (!active && layout?.classList.contains("keepDictionarySpace")) releaseDictionarySpace();
   toolbar?.classList.toggle("show", active);
   layout?.classList.toggle("show", active);
 
@@ -9168,7 +9474,7 @@ async function renderArticleText(text, options = {}) {
   cancelCloudResumeRestore();
   const article = document.getElementById("article");
   const renderToken = ++readingPositionRenderToken;
-  const fingerprintPromise = window.LingoFlowReadingResume.fingerprintContent(text)
+  const fingerprintPromise = options.wordSpan ? null : window.LingoFlowReadingResume.fingerprintContent(text)
     .catch(error => {
       console.warn("Resume checkpoint fingerprint unavailable:", error?.message || "unknown");
       return null;
@@ -9219,6 +9525,9 @@ async function renderArticleText(text, options = {}) {
     const span = document.createElement("span");
     span.className = "word";
     span.textContent = piece;
+    if (options.wordSpan && start >= options.wordSpan[0] && start + piece.length <= options.wordSpan[1]) {
+      span.classList.add("wpAnchor");
+    }
     span.dataset.sentence = extractSentenceAt(text, match.index);
     span.dataset.paragraphIndex = String(getArticleParagraphIndex(text, match.index));
 
@@ -9251,6 +9560,16 @@ async function renderArticleText(text, options = {}) {
 
   document.getElementById("inputPanel").style.display = "none";
   setReaderShellActive(true);
+  if (options.wordSpan) {
+    await waitForReadingLayout();
+    if (renderToken !== readingPositionRenderToken) return;
+    const anchor = article.querySelector(".wpAnchor");
+    if (!anchor) throw new Error("Source position unavailable");
+    anchor.scrollIntoView({block:"center", behavior:"instant"});
+    if (window.scrollY < 100) window.scrollTo({top:0, behavior:"instant"});
+    updateReadingProgress();
+    return;
+  }
   const sizeNotice = document.getElementById("articleCloudSizeNotice");
   if (sizeNotice) {
     const signedIn = window.LingoFlowSupabaseAuth?.getState?.().status === "authenticated";
@@ -9348,7 +9667,7 @@ async function editArticle(view = "import") {
   await flushReadingProgress();
   readingPositionRenderToken += 1;
   suppressReadingProgressSave = false;
-  speechSynthesis.cancel();
+  cancelEnglishSpeech();
   hidePhraseSelectionToolbar(true);
   closeWordCard();
 
@@ -9381,7 +9700,7 @@ async function startNewArticleDraft(source = { sourceType: "paste" }, options = 
   clearReadingProgressSession();
   readingPositionRenderToken += 1;
   suppressReadingProgressSave = false;
-  speechSynthesis.cancel();
+  cancelEnglishSpeech();
   hidePhraseSelectionToolbar(true);
   closeWordCard();
 

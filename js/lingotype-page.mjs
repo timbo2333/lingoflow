@@ -5,7 +5,7 @@ import { loadPracticeSentences, preparePracticeSource, selectPracticeRound } fro
 
 import { learningQueries, listAttempts, recommendPractice, recordAttempt } from "./learning-memory.mjs?v=recommendations-v1";
 import { loadPublicLearningContent, loadPublicReviewContent } from "./public-content-store.mjs?v=public-retry-v1";
-import { buildReviewMaterials, REVIEW_LABELS, reviewLetterHint } from "./review-materials.mjs?v=recommendations-v1";
+import { buildReviewMaterials, REVIEW_LABELS, reviewLetterHint } from "./review-materials.mjs?v=1.1";
 
 const reviewDescriptions = {
   word: "根据已有查询和收藏中的中文释义，回忆对应的英文单词。",
@@ -41,6 +41,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   }
 
   function playAudio() {
+    if (!round) return;
     stopAudio();
     stopSpeech = speak(round.sentences[round.index].english, () => {
       ui.audioNotice.textContent = "暂时无法播放，可以继续练习。";
@@ -131,8 +132,11 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     if (!memory || getAccount() !== memory.owner) return;
     if (result === "interrupted" && !memory.answered && !memory.firstCheck &&
         !memory.hintCount && !memory.heardOriginal && !memory.usedContext) return;
+    const session = lifecycle;
+    const target = sourceOptions.target;
     void recordAttempt({ ...memory, result, at: new Date().toISOString() }).catch(() => {
-      if (lifecycle && !root.hidden) ui.memoryStatus.textContent = "本次练习暂未能保存到本机。";
+      if (target) target.saveFailed = true;
+      if (session && lifecycle === session && !root.hidden) ui.memoryStatus.textContent = "本次练习暂未能保存到本机。";
     });
   }
 
@@ -210,7 +214,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
       ui.prompt.textContent = chinese;
       ui.recallContext.textContent = activity === "cloze" ? item.context : "";
       ui.recallContext.hidden = activity !== "cloze";
-      ui.recallSource.textContent = [reviewSources[item.source], item.promptSourceTitle].filter(Boolean).join(" · ");
+      ui.recallSource.textContent = [sourceOptions.onReturn && (activity === "cloze" ? "请回忆原文表达" : "请回忆目标表达"), reviewSources[item.source], item.promptSourceTitle].filter(Boolean).join(" · ");
       ui.recallSource.hidden = false;
       ui.contextHint.hidden = !contextHintText();
       ui.contextHint.textContent = activity === "cloze" ? "查看中文语境" : "查看原文语境";
@@ -238,6 +242,27 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     return { scope, sentences: buildReviewMaterials(activity, getLearningData(scope), scope, catalog) };
   }
 
+  function beginRound(sentences,scope) {
+    round = {
+      sentences,
+      index: 0, completed: 0, skipped: 0, revealed: 0, differences: 0, hints: 0,
+      owner: scope?.owner === getAccount() ? scope.owner : null
+    };
+    ui.notice.textContent = "";
+    ui.memoryStatus.textContent = round.owner ? "" : "暂时无法确认档案归属，本轮练习不会记录。";
+    startSentence();
+  }
+
+  // The journal already selected and verified one material. Share the normal
+  // recall, hint, checking and attempt lifecycle, without opening setup.
+  function startTarget(item,scope,onReturn,target) {
+    if (!lifecycle || account !== scope.owner || getAccount() !== scope.owner || round) return false;
+    selectSource(undefined,{activity:item.activity,onReturn,target});
+    beginRound([item],scope);
+    if (!memory) target.saveFailed = true;
+    return true;
+  }
+
   async function startRound() {
     if (load || suggestions || phase !== ui.setup) return;
     const controller = new AbortController();
@@ -261,14 +286,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
         showSetup(message);
         return;
       }
-      round = {
-        sentences: selectPracticeRound(sentences, size),
-        index: 0, completed: 0, skipped: 0, revealed: 0, differences: 0, hints: 0,
-        owner: scope?.owner === getAccount() ? scope.owner : null
-      };
-      ui.notice.textContent = "";
-      ui.memoryStatus.textContent = round.owner ? "" : "暂时无法确认档案归属，本轮练习不会记录。";
-      startSentence();
+      beginRound(selectPracticeRound(sentences, size),scope);
     } catch {
       if (!controller.signal.aborted) showSetup("练习内容加载失败，请重试。");
     } finally {
@@ -302,7 +320,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     ui.reviewChinese.textContent = chinese;
     renderWords(ui.reviewChunks, chunks);
     renderWords(ui.reviewKeywords, keywords);
-    ui.next.textContent = round.index + 1 === round.sentences.length ? "查看本轮结果" : (activity ? "下一题" : "学习下一句");
+    ui.next.textContent = sourceOptions.onReturn ? "返回词汇档案" : round.index + 1 === round.sentences.length ? "查看本轮结果" : (activity ? "下一题" : "学习下一句");
     show(ui.review);
     if (!activity) playAudio();
   }
@@ -373,7 +391,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   }
 
   function useHint() {
-    if (composing) return;
+    if (phase !== ui.recall || composing) return;
     if (activity) {
       const level = (hint?.level ?? 0) + 1;
       if (level > 2) return;
@@ -448,11 +466,19 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   }
 
   function endRound(manual = false) {
+    if (!round) return;
     if (manual && (phase === ui.recall || phase === ui.study)) saveMemory("ended");
     stopAudio();
     resetSentence();
     ui.progress.hidden = true;
     ui.roundMeter.hidden = true;
+    if (sourceOptions.onReturn) {
+      memory = undefined;
+      round = undefined;
+      phase = undefined;
+      sourceOptions.onReturn();
+      return;
+    }
     ui.completedCount.textContent = round.completed;
     ui.skippedCount.textContent = round.skipped;
     ui.revealCountRow.hidden = !round.revealed;
@@ -466,6 +492,7 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
   }
 
   function advance(skipped) {
+    if (!round) return;
     if (skipped) {
       saveMemory("skipped");
       round.skipped++;
@@ -572,9 +599,9 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     browser.addEventListener("pagehide", unmount, { signal });
   }
 
-  function unmount() {
+  function unmount({ discard = false } = {}) {
     if (!lifecycle) return;
-    if (phase === ui.recall) saveMemory("interrupted");
+    if (!discard && phase === ui.recall) saveMemory("interrupted");
     lifecycle.abort();
     lifecycle = undefined;
     selectSource();
@@ -584,5 +611,5 @@ export function createPracticePage(root, { speak, getAccount, readScope, getLear
     selectSource(undefined, { activity: Object.hasOwn(REVIEW_LABELS, mode) ? mode : undefined });
   }
 
-  return { mount, unmount, selectSource, selectActivity };
+  return { mount, unmount, selectSource, selectActivity, startTarget };
 }
