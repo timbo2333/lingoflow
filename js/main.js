@@ -7903,8 +7903,11 @@ async function startWordVisit({ match, item, valid, resume },scope,signal) {
     const practice = document.getElementById("learningPractice");
     const slot = document.createComment("LingoType");
     practice.replaceWith(slot);
-    body.replaceChildren(practice);
-    body.scrollTop = 0;
+    // Keep keyboard-driven scrolling in the exercise, away from the returning profile.
+    const questionBody = body.cloneNode(false);
+    questionBody.append(practice);
+    body.replaceWith(questionBody);
+    body.replaceChildren();
     practice.hidden = false;
     const close = modal.querySelector(".iconClose");
     close.setAttribute("aria-label","返回词汇档案");
@@ -7912,6 +7915,7 @@ async function startWordVisit({ match, item, valid, resume },scope,signal) {
       controller.unmount({discard});
       practice.hidden = true;
       slot.replaceWith(practice);
+      questionBody.replaceWith(body);
       close.setAttribute("aria-label","关闭词汇档案");
     };
     controller.mount();

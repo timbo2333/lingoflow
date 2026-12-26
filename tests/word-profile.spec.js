@@ -255,9 +255,16 @@ test("one question uses the same attempt across edits, hints, double clicks, ret
     expect(await modal(p).locator(".modalBody").evaluate(x=>x.scrollWidth<=x.clientWidth)).toBe(true);
   };
   const check=async value=>{await u("answer").fill(value);await double(u("check"))};
+  const profileBody=await modal(p).locator(".modalBody").elementHandle();
   const modes=["independent","self","hint","reveal","skip","end","back"];
   for (const mode of modes) {
     await start();
+    if (mode==="hint") {
+      // Shrink the viewport as for a mobile keyboard, then return without a pause.
+      await p.setViewportSize({width:320,height:360});
+      await u("answer").fill("keep");
+      expect(await profileBody.evaluate(el=>el.isConnected)).toBe(false);
+    }
     if (mode==="self"||mode==="back") await check("remember");
     if (mode==="skip"||mode==="hint") await u("hint").click();
     if(mode==="skip") await double(u("skipRecall"));
@@ -266,9 +273,15 @@ test("one question uses the same attempt across edits, hints, double clicks, ret
     else {
       if(mode==="reveal") await double(u("reveal"));
       else await check("keep track of");
+      if (mode==="hint") await p.setViewportSize({width:320,height:655});
       await double(u("next"));
     }
     await expect(target(p,"phrase")).toBeVisible();
+    expect(await profileBody.evaluate(el=>el.isConnected)).toBe(true);
+    if (mode==="hint") {
+      const heading=modal(p).locator(".wpSection h3").last();
+      await expect(heading).toBeInViewport({ratio:0.98});
+    }
     expect((await records(p)).practice.length).toBe(modes.indexOf(mode)+1);
   }
   const results=(await records(p)).practice;
