@@ -649,7 +649,8 @@
       box-shadow: 0 -8px 35px rgba(0,0,0,.28);
     }
 
-    body.readerWordCardOpen #readerLayout {
+    body.readerWordCardOpen #readerLayout,
+    #readerLayout.keepDictionarySpace {
       padding-bottom: calc(45vh + env(safe-area-inset-bottom) + var(--space-4));
     }
 
@@ -3418,7 +3419,8 @@
       box-shadow: 0 -12px 38px rgba(30, 29, 26, .2);
     }
 
-    body.readerWordCardOpen #readerLayout {
+    body.readerWordCardOpen #readerLayout,
+    #readerLayout.keepDictionarySpace {
       padding-bottom: calc(54vh + env(safe-area-inset-bottom) + var(--space-4));
     }
 

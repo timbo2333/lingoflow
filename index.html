@@ -15,7 +15,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 
 
- <link rel="stylesheet" href="css/style.css?v=reader-typography-v1">
+ <link rel="stylesheet" href="css/style.css?v=reader-typography-v2">
  <link rel="stylesheet" href="css/learning-space.css?v=home-preview-v1">
  <link rel="stylesheet" href="css/learning-collections.css?v=1">
  <link rel="stylesheet" href="css/learning-reader-settings.css?v=1">
@@ -29,7 +29,7 @@
  <link rel="stylesheet" href="css/editions-library.css">
  <link rel="stylesheet" href="css/editions-reader.css">
  <link rel="stylesheet" href="css/editions-dictionary.css">
- <link rel="stylesheet" href="css/editions-settings.css">
+ <link rel="stylesheet" href="css/editions-settings.css?v=2">
  <link rel="stylesheet" href="css/editions-motion.css">
  <link rel="stylesheet" href="css/word-profile.css?v=2">
 </head>
@@ -905,8 +905,10 @@
 
               <label for="voiceSelect">英语声音</label>
               <select id="voiceSelect" onchange="handleSpeechVoiceChange(this.value)">
-                <option value="">自动选择</option>
+                <option value="">自动选择（推荐）</option>
               </select>
+              <button id="voiceSelectMore" class="voiceMore" type="button" hidden aria-expanded="false" aria-controls="voiceSelect" onclick="toggleOtherVoices(this)">显示其他声音</button>
+              <button class="secondary compactButton" type="button" onclick="previewSpeechSettings(this)"><span class="speechControlLabel">试听</span></button>
             </div>
           </div>
         </details>
@@ -1294,8 +1296,9 @@
             <label class="settingLabel" for="settingsVoiceSelect">默认英语声音</label>
             <select id="settingsVoiceSelect" class="settingsSelect"
                     onchange="handleSpeechVoiceChange(this.value)">
-              <option value="">自动选择</option>
+              <option value="">自动选择（推荐）</option>
             </select>
+            <button id="settingsVoiceSelectMore" class="voiceMore" type="button" hidden aria-expanded="false" aria-controls="settingsVoiceSelect" onclick="toggleOtherVoices(this)">显示其他声音</button>
           </div>
 
           <div class="settingItem">
@@ -2066,7 +2069,7 @@
 <script src="js/core-lemma-pack.js"></script>
 <script src="js/announcements.js?v=public-copy-v1"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=word-profile-2"></script>
+<script src="js/main.js?v=word-profile-3"></script>
 
 </body>
 </html>

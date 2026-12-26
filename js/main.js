@@ -340,61 +340,78 @@ function getVoicePreference(voice) {
   } : null;
 }
 
-function resolvePreferredVoice(preference, availableVoices = voices) {
-  const list = Array.from(availableVoices || []);
-  const englishVoices = list.filter(voice =>
-    String(voice.lang || "").toLowerCase().startsWith("en")
-  );
-
-  if (preference) {
-    const savedLang = preference.lang.toLowerCase();
-    const exactVoice = preference.voiceURI && list.find(voice =>
-      voice.name === preference.name &&
-      String(voice.lang || "").toLowerCase() === savedLang &&
-      voice.voiceURI === preference.voiceURI
-    );
-    if (exactVoice) return exactVoice;
-
-    const nameAndLanguage = list.find(voice =>
-      voice.name === preference.name &&
-      String(voice.lang || "").toLowerCase() === savedLang
-    );
-    if (nameAndLanguage) return nameAndLanguage;
-
-    const sameLanguage = list.find(voice =>
-      String(voice.lang || "").toLowerCase() === savedLang
-    );
-    if (sameLanguage) return sameLanguage;
-
-    if (englishVoices.length) return englishVoices[0];
-    return null;
-  }
-
-  return englishVoices.find(voice => voice.lang === "en-US" && voice.localService) ||
-    englishVoices.find(voice => voice.localService) ||
-    englishVoices.find(voice => voice.lang === "en-US") ||
-    englishVoices[0] ||
-    null;
+function englishVoice(voice) {
+  return /^en(?:[-_]|$)/i.test(voice.lang);
 }
 
-function populateVoiceSelect(select, selectedVoice) {
+function savedVoiceMatch(preference, list) {
+  if (!preference) return null;
+  const matches = list.filter(v => v.name === preference.name &&
+    v.lang.toLowerCase() === preference.lang.toLowerCase());
+  return matches.find(v => v.voiceURI === preference.voiceURI) || matches[0] || null;
+}
+
+// Voice quality isn't standardized. Treat engine labels as hints, not guarantees.
+// Keep effects available for explicit selection, never for automatic fallback.
+const speechEffects = /\b(?:albert|bad[\s_-]*news|bahh|bells|boing|bubbles|cellos|deranged|good[\s_-]*news|hysterical|jester|junior|organ|princess|ralph|superstar|trinoids|whisper|wobble|zarvox|grandma|grandpa|robot|novelty|sound[\s_-]*effects?)\b/i;
+
+function voiceRank(voice) {
+  const identity = voice.name + " " + voice.voiceURI;
+  if (speechEffects.test(identity)) return -1;
+  const enhanced = /\b(natural|neural|enhanced|premium|wavenet)\b|自然语音|增强型|优质/i.test(identity);
+  const familiar = /\b(Samantha|Daniel|Karen|Moira|Tessa|Ava|Allison|Serena|Rishi|Alex)\b|Google .*English/i.test(voice.name);
+  return (enhanced ? 100 : 0) + (familiar ? 30 : 0) +
+    (voice.localService ? 8 : 0) + (voice.default ? 4 : 0) +
+    (/^en[-_]US$/i.test(voice.lang) ? 2 : /^en[-_]GB$/i.test(voice.lang) ? 1 : 0);
+}
+
+function rankedEnglishVoices(list) {
+  return list.filter(englishVoice)
+    .map(voice => ({ voice, rank: voiceRank(voice) }))
+    .filter(entry => entry.rank >= 0)
+    .sort((a, b) => b.rank - a.rank)
+    .map(entry => entry.voice);
+}
+
+function resolvePreferredVoice(preference, availableVoices = voices) {
+  const list = Array.from(availableVoices || []);
+  return savedVoiceMatch(preference, list.filter(englishVoice)) || rankedEnglishVoices(list)[0] || null;
+}
+
+function populateVoiceSelect(select, savedVoice, recommended) {
   if (!select) return;
+  const selected = savedVoiceMatch(savedVoice, voices.filter(englishVoice));
+  const automatic = recommended[0];
+  const fallback = voices.some(englishVoice) ? "请手动选择" : "系统默认";
+  const name = automatic?.name || fallback;
+  select.replaceChildren(new Option("自动选择（推荐） · " + name, ""));
+  if (savedVoice && !selected) {
+    const missing = new Option(savedVoice.name + " 暂不可用 · " + name, "missing");
+    missing.disabled = true;
+    select.add(missing);
+  }
+  const other = voices.filter(v => englishVoice(v) && !recommended.includes(v));
+  const toggle = document.getElementById(select.id + "More");
+  toggle.hidden = !other.length;
+  const all = toggle.getAttribute("aria-expanded") === "true";
+  toggle.textContent = all ? "收起其他声音" : "显示其他声音（" + other.length + "）";
+  function group(label, list) {
+    if (!list.length) return;
+    const options = document.createElement("optgroup");
+    options.label = label;
+    for (const voice of list) {
+      options.append(new Option(voice.name + " (" + voice.lang + ")", getVoiceStableId(voice)));
+    }
+    select.append(options);
+  }
+  group("推荐声音", recommended);
+  group("其他可用声音", all ? other : other.filter(v => v === selected));
+  select.value = selected ? getVoiceStableId(selected) : savedVoice ? "missing" : "";
+}
 
-  select.innerHTML = '<option value="">自动选择</option>';
-
-  voices.forEach(voice => {
-    if (!String(voice.lang || "").toLowerCase().startsWith("en")) return;
-
-    const option = document.createElement("option");
-    option.value = getVoiceStableId(voice);
-    option.textContent = `${voice.name} (${voice.lang})`;
-    select.appendChild(option);
-  });
-
-  const selectedValue = selectedVoice ? getVoiceStableId(selectedVoice) : "";
-  select.value = Array.from(select.options).some(option => option.value === selectedValue)
-    ? selectedValue
-    : "";
+function toggleOtherVoices(button) {
+  button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
+  syncSpeechPreferenceControls();
 }
 
 function syncSpeechPreferenceControls() {
@@ -404,10 +421,10 @@ function syncSpeechPreferenceControls() {
     if (select) select.value = rate;
   });
 
-  const savedVoice = getSavedSpeechVoice();
-  const selectedVoice = savedVoice ? resolvePreferredVoice(savedVoice) : null;
-  populateVoiceSelect(document.getElementById("voiceSelect"), selectedVoice);
-  populateVoiceSelect(document.getElementById("settingsVoiceSelect"), selectedVoice);
+  const saved = getSavedSpeechVoice();
+  const top = rankedEnglishVoices(voices).slice(0, 4);
+  populateVoiceSelect(document.getElementById("voiceSelect"), saved, top);
+  populateVoiceSelect(document.getElementById("settingsVoiceSelect"), saved, top);
 }
 
 function saveSpeechPreferences(patch) {
@@ -419,6 +436,7 @@ function handleSpeechVoiceChange(value) {
   const selectedVoice = value
     ? voices.find(voice => getVoiceStableId(voice) === value) || null
     : null;
+  if (value && !selectedVoice) return;
   saveSpeechPreferences({ speechVoice: getVoicePreference(selectedVoice) });
 }
 
@@ -432,46 +450,44 @@ function applyAvailableVoices(availableVoices) {
 }
 
 function loadVoices() {
-  applyAvailableVoices(speechSynthesis.getVoices());
+  const list = window.speechSynthesis?.getVoices?.() || [];
+  if (list.length || voices.length) applyAvailableVoices(list);
 }
 
 function initializeSpeechPreferences() {
-  speechSynthesis.onvoiceschanged = loadVoices;
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = loadVoices;
   loadVoices();
 }
 
 function buildUtterance(word) {
-  const utterance = new SpeechSynthesisUtterance(word);
   const selectedVoice = resolvePreferredVoice(getSavedSpeechVoice());
-
+  // An implicit system choice could play the very effect we just excluded.
+  if (!selectedVoice && voices.some(englishVoice)) return null;
+  const utterance = new SpeechSynthesisUtterance(word);
   utterance.rate = Number(getSpeechRate());
   utterance.lang = selectedVoice?.lang || "en-US";
   if (selectedVoice) utterance.voice = selectedVoice;
-
   return utterance;
 }
 
 function previewSpeechSettings(button) {
-  try {
-    speakWord("Hello, welcome to LingoFlow.");
-    flashSpeechButton(button, true);
-  } catch (error) {
-    console.error("Speech preview error:", error);
-    flashSpeechButton(button, false);
-  }
+  // A preview must not become the Reader's repeat target.
+  const stop = playEnglishSpeech("Every word is a new beginning.", () => flashSpeechButton(button, false));
+  if (stop) flashSpeechButton(button, true);
 }
 
 function flashSpeechButton(button, success = true) {
   if (!button) return;
 
   const label = button.querySelector(".speechControlLabel");
-  const original = label?.textContent;
+  clearTimeout(button.speechFeedbackTimer);
+  const original = label ? (label.dataset.idleLabel ??= label.textContent) : "";
   if (label) label.textContent = success ? "播放中" : "播放失败";
   button.classList.toggle("speechFeedbackError", !success);
   button.setAttribute("aria-busy", String(success));
-  button.disabled = true;
+  button.disabled = !button.closest(".settingsPreviewItem, .readerSpeechSettings");
 
-  setTimeout(() => {
+  button.speechFeedbackTimer = setTimeout(() => {
     if (label) label.textContent = original;
     button.classList.remove("speechFeedbackError");
     button.removeAttribute("aria-busy");
@@ -506,6 +522,17 @@ function speakWord(word) {
   playEnglishSpeech(word);
 }
 
+function cancelEnglishSpeech() {
+  speechRequestId++;
+  clearTimeout(speechTimer);
+  speechTimer = null;
+  try {
+    window.speechSynthesis?.cancel();
+  } catch (error) {
+    console.warn("Speech cancel warning:", error);
+  }
+}
+
 function playEnglishSpeech(text, onError) {
   if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
     onError?.(new Error("Speech synthesis unavailable"));
@@ -513,35 +540,32 @@ function playEnglishSpeech(text, onError) {
   }
 
   // 每次点击生成新的请求号；旧的延迟朗读会自动失效
-  const requestId = ++speechRequestId;
+  cancelEnglishSpeech();
+  const requestId = speechRequestId;
 
-  if (speechTimer) {
-    clearTimeout(speechTimer);
-    speechTimer = null;
-  }
-
-  try {
-    if (speechSynthesis.paused) speechSynthesis.resume();
-    speechSynthesis.cancel();
-  } catch (error) {
-    console.warn("Speech cancel warning:", error);
-  }
-
-  const utterance = buildUtterance(text);
   let speaking = true;
-  utterance.onerror = event => {
-    speaking = false;
-    if (requestId === speechRequestId && !["canceled", "interrupted"].includes(event.error)) onError?.(event.error);
-  };
-  utterance.onend = () => { speaking = false; };
-
-  // Chrome/Windows 下 cancel 后立刻 speak 偶尔会吞掉下一条。
-  // 留一个很短的缓冲，快速连续点词时只朗读最后一次点击。
-  speechTimer = setTimeout(() => {
+  // Some browsers populate getVoices asynchronously, sometimes without an
+  // event. Resolve at playback time and allow a bounded first-load retry.
+  function play(retries) {
     if (requestId !== speechRequestId) return;
     speechTimer = null;
-
     try {
+      if (!voices.length) loadVoices();
+      if (!voices.length && retries > 0) {
+        speechTimer = setTimeout(() => play(retries - 1), 75);
+        return;
+      }
+      const utterance = buildUtterance(text);
+      if (!utterance) {
+        speaking = false;
+        onError?.(new Error("No standard English voice available"));
+        return;
+      }
+      utterance.onerror = event => {
+        speaking = false;
+        if (requestId === speechRequestId && !["canceled", "interrupted"].includes(event.error)) onError?.(event.error);
+      };
+      utterance.onend = () => { speaking = false; };
       if (speechSynthesis.paused) speechSynthesis.resume();
       speechSynthesis.speak(utterance);
     } catch (error) {
@@ -549,13 +573,12 @@ function playEnglishSpeech(text, onError) {
       if (onError) onError(error);
       else console.error("Speech synthesis error:", error);
     }
-  }, 55);
+  }
+  // Buffer cancel → speak on Chrome/Windows. Only the last request may play.
+  speechTimer = setTimeout(() => play(4), 55);
   return () => {
     if (!speaking || requestId !== speechRequestId) return;
-    speechRequestId++;
-    clearTimeout(speechTimer);
-    speechTimer = null;
-    speechSynthesis.cancel();
+    cancelEnglishSpeech();
   };
 }
 
@@ -4291,7 +4314,43 @@ function closeReaderPopovers(except = null) {
   });
 }
 
+// Close only on a completed tap in the reading surface. Neither selections nor
+// the click that opened (or retargeted) the card should dismiss it.
+function setupReaderBlankTap() {
+  const card = document.getElementById("wordCard");
+  const blank = el => el.matches(
+    ".page, #readerLayout, .readerReadingColumn, #article, #readerLayout > aside, .readerIntroduction"
+  );
+  let tap;
+  document.addEventListener("pointerdown", e => {
+    tap = null;
+    if (e.button !== 0 || !e.isPrimary || !card.classList.contains("show") || !blank(e.target)) return;
+    tap = {
+      id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp,
+      scroll: window.scrollY, request: wordCardLookupRequestId
+    };
+  }, true);
+  function track(e) {
+    if (!tap || e.pointerId !== tap.id) return;
+    if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) tap = null;
+    else if (e.type === "pointerup") tap.released = e.timeStamp - tap.time < 500 && blank(e.target);
+  }
+  document.addEventListener("pointermove", track, true);
+  document.addEventListener("pointerup", track, true);
+  document.addEventListener("pointercancel", () => { tap = null; }, true);
+  // Mobile WebKit may omit clicks on plain text with only a document listener.
+  document.querySelector(".page").addEventListener("click", e => {
+    const gesture = tap;
+    tap = null;
+    if (!gesture?.released || !blank(e.target) || e.defaultPrevented ||
+        gesture.request !== wordCardLookupRequestId || gesture.scroll !== window.scrollY ||
+        !document.body.classList.contains("readerActive") || !window.getSelection()?.isCollapsed) return;
+    closeWordCard();
+  });
+}
+
 function initializeReaderShell() {
+  setupReaderBlankTap();
   const toolbar = document.getElementById("readingToolbar");
   if (!toolbar) return;
 
@@ -7030,11 +7089,27 @@ async function showWordCard(word, contextSentence = "", sourceType = "article", 
   }
 }
 
+// At the end of a mobile article the viewport may extend into the extra
+// space behind the sheet. Release it only once the viewport fits without it.
+function releaseDictionarySpace() {
+  const layout = document.getElementById("readerLayout");
+  const extra = parseFloat(getComputedStyle(layout).paddingBottom);
+  if (extra && document.body.classList.contains("readerActive") &&
+      window.scrollY + document.documentElement.clientHeight > document.documentElement.scrollHeight - extra) {
+    layout.classList.add("keepDictionarySpace");
+    window.addEventListener("scroll", releaseDictionarySpace, { passive:true });
+    return;
+  }
+  layout.classList.remove("keepDictionarySpace");
+  window.removeEventListener("scroll", releaseDictionarySpace);
+}
+
 function closeWordCard() {
   wordCardLookupRequestId += 1;
   const card = document.getElementById("wordCard");
   card.classList.remove("show", "dictionaryLoading");
   card.setAttribute("aria-busy", "false");
+  if (document.body.classList.contains("readerWordCardOpen")) releaseDictionarySpace();
   document.body.classList.remove("readerWordCardOpen");
   resetReaderHeaderScrollIntent();
   currentLookupState = { word: "", result: null, sentence: "", source: "" };
@@ -7941,7 +8016,7 @@ async function startWordVisit({ match, item, valid, resume },scope,signal) {
     cancelReadingInput();
     hidePhraseSelectionToolbar(true);
     closeWordCard();
-    window.speechSynthesis?.cancel();
+    cancelEnglishSpeech();
     readerGlossIndex = new Map();
     currentArticleText = "";
     document.getElementById("article").replaceChildren();
@@ -9227,7 +9302,7 @@ async function openSavedArticle(articleId, options = {}) {
       : null;
     if (!openCurrent()) return false;
 
-    speechSynthesis.cancel();
+    cancelEnglishSpeech();
     hidePhraseSelectionToolbar(true);
     closeWordCard();
     resetTxtImportUI();
@@ -9327,6 +9402,7 @@ function setReaderShellActive(active) {
 
   if (!active && document.body.classList.contains("readerActive")) document.querySelector(".edTurning")?.remove();
   document.body.classList.toggle("readerActive", active);
+  if (!active && layout?.classList.contains("keepDictionarySpace")) releaseDictionarySpace();
   toolbar?.classList.toggle("show", active);
   layout?.classList.toggle("show", active);
 
@@ -9591,7 +9667,7 @@ async function editArticle(view = "import") {
   await flushReadingProgress();
   readingPositionRenderToken += 1;
   suppressReadingProgressSave = false;
-  speechSynthesis.cancel();
+  cancelEnglishSpeech();
   hidePhraseSelectionToolbar(true);
   closeWordCard();
 
@@ -9624,7 +9700,7 @@ async function startNewArticleDraft(source = { sourceType: "paste" }, options = 
   clearReadingProgressSession();
   readingPositionRenderToken += 1;
   suppressReadingProgressSave = false;
-  speechSynthesis.cancel();
+  cancelEnglishSpeech();
   hidePhraseSelectionToolbar(true);
   closeWordCard();
 
