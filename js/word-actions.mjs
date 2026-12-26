@@ -1,5 +1,5 @@
 // One verified occurrence or a direct dictionary entry, never a search by lemma.
-import { buildReviewItem } from "./review-materials.mjs?v=word-target";
+import { buildReviewItem } from "./review-materials.mjs?v=1.1";
 import { ranges } from "./word-evidence.mjs";
 import { normalizeLearningText } from "./learning-text.mjs";
 

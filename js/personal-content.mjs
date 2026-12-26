@@ -1,7 +1,7 @@
 import schema from "./personal-schema.mjs";
 import { sentenceParts, buildContextIndex } from "./context-dictionary.mjs";
 import { parsePracticeCatalog } from "./lingotype-content.mjs";
-import { buildReviewMaterials } from "./review-materials.mjs?v=recommendations-v1";
+import { buildReviewMaterials } from "./review-materials.mjs?v=1.1";
 
 export const LIMIT = 256 * 1024;
 function check(ok, message) {

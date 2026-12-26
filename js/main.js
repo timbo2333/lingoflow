@@ -7357,7 +7357,7 @@ async function refreshHomeReview() {
     const scope = await readLearningScope();
     if (!scope || generation !== homeReviewGeneration) return;
     const [{ buildReviewMaterials }, { learningQueries, listAttempts }] = await Promise.all([
-      import("./review-materials.mjs?v=recommendations-v1"), import("./learning-memory.mjs?v=recommendations-v1")
+      import("./review-materials.mjs?v=1.1"), import("./learning-memory.mjs?v=recommendations-v1")
     ]);
     const attempts = await listAttempts(scope.owner, { create: false });
     const latest = await readLearningScope();
@@ -7913,7 +7913,7 @@ async function openPrivateReader(id, fromHistory = false) {
   const scope = await readLearningScope();
   if (!scope || !id.startsWith("personal:")) return false;
   const { getPrivate } = await import("./personal-store.mjs");
-  const { parsePersonal } = await import("./personal-content.mjs");
+  const { parsePersonal } = await import("./personal-content.mjs?v=1.1");
   await flushReadingProgress();
   const row = await getPrivate(scope.owner,id);
   if (!row || generation !== readerOpenGeneration || epoch !== learningIdentityEpoch || scope.owner !== getLearningOwner() ||
@@ -7940,7 +7940,7 @@ function showPersonal(visible) {
   root.replaceChildren();
   if (!visible) return;
   const current = () => generation === personalGeneration;
-  personalReady = import("./personal-page.mjs?v=editions-b").then(page => page.mountPersonal(root,{
+  personalReady = import("./personal-page.mjs?v=1.1").then(page => page.mountPersonal(root,{
     current, readLearningScope, readReadingRecommendationProfile, openPrivateReader,
     onRemove: () => { if (current()) void learningArchivePage?.refresh(); },
     openLearningView, openLingoTypePractice, getLearningOwner
@@ -8181,7 +8181,7 @@ function showLearningArchive(visible) {
     return;
   }
   void selectJournal("review", false);
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=editions-b").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
@@ -8201,7 +8201,7 @@ function showLearningArchive(visible) {
 }
 
 function loadPracticePage() {
-  practicePageLoad ??= import("./lingotype-page.mjs?v=word-target").then(({ createPracticePage }) => {
+  practicePageLoad ??= import("./lingotype-page.mjs?v=1.1").then(({ createPracticePage }) => {
     practicePage = createPracticePage(document.getElementById("learningPractice"), {
       speak: playEnglishSpeech,
       getAccount: getLearningOwner,
@@ -9133,7 +9133,7 @@ async function renderMyArticles() {
         const scope = await readLearningScope();
         if (scope) {
           const { listPrivate } = await import("./personal-store.mjs");
-          const { personalCard } = await import("./personal-page.mjs?v=editions-b");
+          const { personalCard } = await import("./personal-page.mjs?v=1.1");
           const rows = await listPrivate(scope.owner);
           if ((await readLearningScope())?.owner === scope.owner) privateShelf = { rows, personalCard, owner: scope.owner };
         }

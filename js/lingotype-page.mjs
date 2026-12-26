@@ -5,7 +5,7 @@ import { loadPracticeSentences, preparePracticeSource, selectPracticeRound } fro
 
 import { learningQueries, listAttempts, recommendPractice, recordAttempt } from "./learning-memory.mjs?v=recommendations-v1";
 import { loadPublicLearningContent, loadPublicReviewContent } from "./public-content-store.mjs?v=public-retry-v1";
-import { buildReviewMaterials, REVIEW_LABELS, reviewLetterHint } from "./review-materials.mjs?v=word-target";
+import { buildReviewMaterials, REVIEW_LABELS, reviewLetterHint } from "./review-materials.mjs?v=1.1";
 
 const reviewDescriptions = {
   word: "根据已有查询和收藏中的中文释义，回忆对应的英文单词。",

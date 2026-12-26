@@ -223,7 +223,7 @@ async function sourceFor(id,api) {
     if (api.signal.aborted) return;
     const row = await getPrivate(api.scope.owner,id);
     if (!row || api.signal.aborted) return;
-    const { parsePersonal } = await import("./personal-content.mjs");
+    const { parsePersonal } = await import("./personal-content.mjs?v=1.1");
     const { article,glossIndex } = parsePersonal(JSON.stringify(row.data));
     return { id, private:true, featured:article, title:article.title,content:article.content,glosses:glossIndex };
   }
