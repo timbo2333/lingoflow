@@ -5,7 +5,8 @@ body {
   --ed-glass:#fafdf8cb; --ed-rim:#ffffffc9; --ed-shadow:0 9px 35px #1c423421,0 1px 3px #0e251317;
   --ed-display:"Iowan Old Style",Baskerville,"Times New Roman","Songti SC",serif;
   --ed-serif:Georgia,"Times New Roman","Songti SC",serif;
-  --ed-bar:clamp(76px,10svh,107px); --ed-foot:calc(112px + env(safe-area-inset-bottom));
+  --ed-bar:clamp(76px,10svh,107px);
+  --ed-dock-bottom:max(24px,env(safe-area-inset-bottom,0px));
   background:var(--ed-bg);
 }
 body.darkMode {
@@ -14,7 +15,10 @@ body.darkMode {
   --ed-glass:#112435d4; --ed-rim:#ffffff30; --ed-shadow:0 8px 36px #0003;
   background-color:var(--ed-bg);
 }
-body:not(.readerActive) .page { max-width:none; padding:0 0 var(--ed-foot); }
+body:not(.readerActive) .page { max-width:none; padding:0; }
+body:not(.readerActive) .appFooter {
+  padding-bottom:calc(var(--ed-dock-height,62px) + var(--ed-dock-bottom) + 20px);
+}
 #inputPanel.learningWorkspace { margin:0; padding:0; }
 #inputPanel .learningShell { display:block; }
 .learningMain { width:min(92%,1120px); margin:auto; }
@@ -62,12 +66,13 @@ body:not(.readerActive) .learningHeader {
 #learningSidebar .learningDrawerClose { align-self:flex-end; flex:none; }
 #learningSidebar #favoriteSyncStatusBadge { max-width:100%; align-self:center; margin-top:10px; }
 .learningNav.edDock {
-  position:fixed; z-index:40; left:50%; transform:translateX(-50%); bottom:max(24px,env(safe-area-inset-bottom));
+  position:fixed; z-index:40; left:50%; transform:translateX(-50%); bottom:var(--ed-dock-bottom);
   box-shadow:var(--ed-shadow); padding:7px; gap:2px; width:max-content;
 }
 .edDock button { font-size:14px; white-space:nowrap; color:var(--ed-ink); border-radius:36px; gap:9px; padding:9px 22px; min-height:46px; }
 .edDock button:not([aria-current]):hover { background:var(--ed-tint); }
 @media (max-width:760px) {
+  body { --ed-dock-bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
   body:not(.readerActive) .learningHeader { width:94%; }
   .learningHeader .learningBrand h1 { font-size:clamp(19px,6vw,25px); letter-spacing:-1px; }
   .learningBrand h1 a { gap:5px; }
@@ -81,7 +86,7 @@ body:not(.readerActive) .learningHeader {
   }
   #learningSidebar #accountButton span, #learningSidebar #homeSettingsButton span { display:inline; margin:0; font-size:14px; }
   .learningNav.edDock {
-    width:min(96%,490px); justify-content:space-around; padding:5px; bottom:calc(10px + env(safe-area-inset-bottom));
+    width:min(96%,490px); justify-content:space-around; padding:5px;
     backdrop-filter:blur(9px); -webkit-backdrop-filter:blur(9px);
   }
   .edDock button { flex:1; flex-direction:column; justify-content:center; gap:3px; padding:6px 1px; min-height:50px; font-size:11px; }

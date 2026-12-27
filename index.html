@@ -556,7 +556,7 @@
           </template>
         </section>
 
-        <section id="learningArchive" aria-labelledby="learningArchiveTitle" hidden>
+        <section id="learningArchive" aria-labelledby="learningArchiveTitle" data-archive-state="pending" hidden>
           <header class="edPageHead">
             <div><div class="edKicker">MY JOURNAL</div><h2 id="learningArchiveTitle" tabindex="-1">学习档案</h2></div>
             <div><button type="button" class="secondary" onclick="openHomeLookup()">查词</button>
@@ -571,17 +571,19 @@
           <div id="edCollection" class="learningLibraryPanel" hidden></div>
           <div id="edReviewLead">
             <section id="edReadBooks">
-              <header><h3>翻过的书</h3><button type="button" class="homeTextButton" onclick="openMyArticles()">私人藏书 →</button></header>
+              <header><h3 data-memory="booksTitle">翻过的书</h3><button type="button" class="homeTextButton" onclick="openMyArticles()">私人藏书 →</button></header>
+              <div class="memoryWelcome" data-memory="welcome" hidden>
+                <p>读一篇喜欢的文章，点词查释义，收藏想记住的表达。下次回来，就能在这里接着读、再练习。</p>
+                <div class="learningCardActions">
+                  <button type="button" data-learning-view="featured">去精选书架</button>
+                  <button type="button" class="homeTextButton" data-learning-view="practice">试一次原句练习</button>
+                </div>
+              </div>
               <div data-memory="books"></div>
             </section>
             <div id="personalReading"></div>
           </div>
-          <p data-memory="notice" class="memoryNotice" role="status"></p>
-          <section class="learningCard memoryWelcome" data-memory="welcome" hidden>
-            <h3>让每次练习留下记录</h3>
-            <p>先试着回忆一句英文，之后可以在这里回顾练习。</p>
-            <button type="button" class="homeTextButton" data-learning-view="practice">试一次原句练习</button>
-          </section>
+          <p data-memory="notice" class="memoryNotice" role="status">正在读取本机档案…</p>
           <dl class="learningCard memoryOverview" data-memory="overview" aria-label="本机学习概览" hidden>
             <div><dt>查词次数</dt><dd data-memory="queryCount"></dd></div>
             <div><dt>收藏表达</dt><dd data-memory="favoriteCount"></dd></div>

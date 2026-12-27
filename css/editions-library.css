@@ -143,8 +143,19 @@ body:not(.readerActive) .learningLibraryDialog .learningCollectionModal { width:
 #learningArchive .memoryGrid summary span { font:21px/1.35 var(--ed-serif); }
 #learningArchive .memoryGrid small { font-size:13px; line-height:1.6; }
 #learningArchive .memoryGrid summary::marker { color:var(--ed-hot); font-size:12px; }
-#learningArchive :is(.memoryWelcome,.customPanel) { background:var(--ed-paper); border:0; box-shadow:var(--ed-shadow); }
-#learningArchive .memoryWelcome { padding:16px 20px; margin:0 0 16px; }
+#learningArchive .customPanel { background:var(--ed-paper); border:0; box-shadow:var(--ed-shadow); }
+#learningArchive[data-archive-state=pending] #edReadBooks { visibility:hidden; }
+#learningArchive[data-archive-state=pending] .memoryGrid,
+#learningArchive[data-journal=review][data-archive-state=empty] .memoryGrid > section:not(:has([data-memory=export])),
+#learningArchive .memoryGrid section:has(.memoryEmpty) .memorySectionNote { display:none; }
+#learningArchive[data-archive-state=empty] .memoryGrid > section { grid-column:1/-1; }
+#learningArchive .memoryWelcome p { margin:18px 0; line-height:1.9; color:var(--ed-dim); max-width:30em; }
+#learningArchive .memoryWelcome button { min-height:44px; }
+#learningArchive .memoryWelcome [data-learning-view=featured] {
+  color:var(--ed-on); background:var(--ed-hot); border:0; padding:10px 22px;
+}
+#learningArchive .memoryWelcome .learningCardActions { gap:10px 22px; }
+#learningArchive .memoryGrid .memoryEmpty { padding:0; font-size:15px; line-height:1.7; }
 #learningArchive[data-journal=practice] .memoryGrid > section:has([data-memory=history]) { grid-row:1 / span 2; }
 @media(max-width:760px){
   #edReviewLead,#learningArchive .memoryGrid { grid-template-columns:minmax(0,1fr); gap:18px; }

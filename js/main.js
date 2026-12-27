@@ -2849,7 +2849,7 @@ function renderVocabBook() {
           <div class="historyWordRow">
             <div class="vocabWord">${escapeHtml(word)}</div>
             ${inJournal ? profileButton("word",word,word) : ""}
-            ${item.phonetic ? `<span class="historyPhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
+            ${item.phonetic ? `<span class="historyPhonetic">${escapeHtml(displayPhonetic(word, item.phonetic))}</span>` : ""}
           </div>
           ${item.meaning
             ? `<div class="vocabMeaning historyMeaning" data-history-meaning-index="${index}"></div>`
@@ -3413,11 +3413,11 @@ function renderFavorites() {
               <div class="favoriteWord" lang="en">${escapeHtml(item.displayText || item.text || "")}</div>
               ${box.closest("#edCollection") ? profileButton("favorite",favoriteId,item.displayText || item.text) : ""}
               <span class="favoriteTypeBadge ${favoriteType}">${favoriteType === "phrase" ? "词组" : "单词"}</span>
-              ${item.phonetic ? `<span class="favoritePhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
+              ${item.phonetic ? `<span class="favoritePhonetic">${escapeHtml(displayPhonetic(item.displayText || item.text, item.phonetic))}</span>` : ""}
             </div>
             <div class="favoriteMeaning">
               ${item.meaning
-                ? escapeHtml(item.meaning)
+                ? getDictionaryPresentationLines(item.meaning).map(escapeHtml).join("<br>")
                 : '<span class="favoriteMissingMeaning">还没有填写释义</span>'}
             </div>
             ${item.partOfSpeech ? `<div class="favoritePartOfSpeech">${escapeHtml(item.partOfSpeech)}</div>` : ""}
@@ -3510,7 +3510,7 @@ function renderFavorites() {
 
           <div class="favoriteSectionLabel">中文释义 / 自定义解释</div>
           <textarea class="favoriteEditor meaningEditor"
-                    placeholder="词库没有也没关系，这里可以自己填写释义。">${escapeHtml(item.meaning || "")}</textarea>
+                    placeholder="词库没有也没关系，这里可以自己填写释义。">${escapeHtml(normalizeDictionaryPresentationText(item.meaning))}</textarea>
 
           <div class="favoriteFieldGrid favoriteMetaGrid">
             <div>
@@ -3613,10 +3613,12 @@ async function saveFavoriteEdit(favoriteId, button) {
   const favorite = getFavoriteRepository().getById(favoriteId, { includeDeleted: false });
   if (!favorite) return;
 
+  // Editing a note or tag must not rewrite the original dictionary string.
+  const meaningEditor = card.querySelector(".meaningEditor");
   const patch = {
     phonetic: card.querySelector(".phoneticEditor")?.value || "",
     partOfSpeech: card.querySelector(".posEditor")?.value || "",
-    meaning: card.querySelector(".meaningEditor")?.value || "",
+    meaning: meaningEditor.value === meaningEditor.defaultValue ? favorite.meaning || "" : meaningEditor.value,
     tags: (card.querySelector(".tagsEditor")?.value || "")
     .split(/[,，]/)
     .map(x => x.trim())
@@ -5157,6 +5159,15 @@ function setDictionaryPronunciationPresentation(
   pronunciationButton?.setAttribute("aria-label", `朗读 ${word}`);
 }
 
+function displayPhonetic(word, raw) {
+  // Only this exact legacy transcription has a verified in-app equivalent.
+  // In particular, ә and ә: cannot be mechanically transliterated to IPA.
+  if (String(word).toLowerCase() === "nervous" && raw === "'nә:vәs") {
+    return ieltsDictionary.nervous.phonetic;
+  }
+  return String(raw || "").trim();
+}
+
 function createDictionaryPresentation(word, result) {
   const query = String(word || "").trim();
   const normalizedQuery = normalizeWord(query);
@@ -5168,7 +5179,7 @@ function createDictionaryPresentation(word, result) {
     query,
     normalizedQuery,
     headword: isLemma ? headword : query,
-    phonetic: String(result?.phonetic || "").trim(),
+    phonetic: displayPhonetic(query, result?.phonetic),
     pos: String(result?.pos || "").trim(),
     meaning: result?.meaning || "暂无中文释义",
     isLemma,
@@ -5434,6 +5445,19 @@ function configureDictionaryLookupService() {
 }
 
 function toLegacyLookupResult(outcome) {
+  // The core entry translates "suggestions box". Repair only that exact
+  // response after the cache, never the lemma, a context gloss or saved data.
+  if ((outcome.source === "supabase_core" || outcome.source === "dictionary_cache") &&
+      normalizeWord(outcome.query || "") === "suggestions" && outcome.headword === "suggestions" &&
+      outcome.translation === "n. 民众意见箱；员工意见箱") {
+    return {
+      ...ieltsDictionary.suggestions,
+      source: "IELTS 雅思增强词库",
+      baseWord: outcome.headword,
+      queriedWord: "suggestions",
+      relationText: ""
+    };
+  }
   return {
     phonetic: outcome.phonetic || "",
     pos: outcome.pos || "",
@@ -8104,7 +8128,7 @@ document.getElementById("edCollection").addEventListener("click", async event =>
       if (await current() && event.persisted && wordVisit && !isReaderViewActive()) backToWord();
     }, { signal });
     document.addEventListener("visibilitychange", current, { signal });
-    await showProfile(body, { scope, trigger, current, signal,
+    await showProfile(body, { scope, trigger, current, signal, displayPhonetic,
       visit: options => startWordVisit(options,scope,signal),
       bookStatus: async article => {
         const copy = await window.LingoFlowArticleLibrary.findArticleBySource("library","featured:"+article.id);
@@ -8358,6 +8382,15 @@ async function openPersonalEditor() {
 }
 
 function initializeLearningSpace() {
+  // Text zoom can make the floating dock taller than its default 62px.
+  // Reserve space on the footer only, never on the Reader scroll surface.
+  if (window.ResizeObserver) {
+    const footer = document.querySelector(".appFooter");
+    new ResizeObserver(([entry]) => {
+      const height = entry.target.offsetHeight;
+      if (height) footer.style.setProperty("--ed-dock-height", height + "px");
+    }).observe(document.querySelector(".edDock"));
+  }
   document.querySelectorAll(".edTabs button").forEach(button => {
     button.onclick = () => {
       if (button.getAttribute("aria-pressed") !== "true") void selectJournal(button.dataset.journal);
