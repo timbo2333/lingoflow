@@ -22,15 +22,15 @@
  <link rel="stylesheet" href="css/lingotype.css?v=3">
  <link rel="stylesheet" href="css/featured.css?v=4">
  <link rel="stylesheet" href="css/personal.css">
- <link rel="stylesheet" href="css/reading-experience.css?v=3">
+ <link rel="stylesheet" href="css/reading-experience.css?v=1.1.1">
 
 
- <link rel="stylesheet" href="css/editions.css">
- <link rel="stylesheet" href="css/editions-library.css">
+ <link rel="stylesheet" href="css/editions.css?v=1.1.1">
+ <link rel="stylesheet" href="css/editions-library.css?v=1.1.1">
  <link rel="stylesheet" href="css/editions-reader.css">
- <link rel="stylesheet" href="css/editions-dictionary.css">
+ <link rel="stylesheet" href="css/editions-dictionary.css?v=1.1.1">
  <link rel="stylesheet" href="css/editions-settings.css?v=1.1">
- <link rel="stylesheet" href="css/editions-motion.css">
+ <link rel="stylesheet" href="css/editions-motion.css?v=1.1.1">
  <link rel="stylesheet" href="css/word-profile.css?v=1.1">
 </head>
 
@@ -459,7 +459,7 @@
             <div class="homeMetaActions" aria-label="帮助与版本">
               <button class="homeTextButton" type="button" onclick="openHelp()">一分钟上手</button>
               <button class="homeTextButton" type="button" onclick="openChangelog()">更新日志</button>
-              <span class="versionBadge">V1.1</span>
+              <span class="versionBadge">V1.1.1</span>
             </div>
           </div>
           </div>
@@ -1608,7 +1608,7 @@
         <div class="settingsDisclosureBody settingsAboutBody">
           <div class="settingItem settingsAboutVersion">
             <span class="settingLabel">当前版本</span>
-            <strong class="settingValue">V1.1</strong>
+            <strong class="settingValue">V1.1.1 · Editions</strong>
             <span class="settingSubValue">Designed &amp; Developed by Timbo.</span>
             <a class="edContact" href="mailto:timbo219917@gmail.com">timbo219917@gmail.com</a>
             <span class="settingSubValue settingsDictionaryAttribution">
@@ -1707,7 +1707,7 @@
       <div class="modalHeader">
         <div>
           <div id="helpModalTitle" class="modalTitle">一分钟上手</div>
-          <div class="modalSub">LingoFlow V1.1</div>
+          <div class="modalSub">LingoFlow V1.1.1 · Editions</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭帮助"
                 onclick="closeModal('helpModal')"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button>
@@ -1749,6 +1749,25 @@
                 onclick="closeModal('changelogModal')"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button>
       </div>
 
+      <div class="changeVersion">
+        <div class="changeVersionTitle">V1.1.1 · Editions</div>
+        <div class="changeDate">从书架到正文，阅读更顺手。</div>
+        <ul>
+          <li>鼠标悬停时，精选书封依然会轻轻抬起。点击书封边缘也能稳稳打开文章详情。</li>
+          <li>手机上连续查词时，朗读和收藏按钮的位置更稳定。关闭词汇档案时，内容和面板一起退场。</li>
+          <li>底部导航透出柔和的背景色，选中标记随栏目平滑移动。开启系统的减少动效选项后，切换立即完成。</li>
+          <li>修正了 suggestions 的一处偏义，收藏释义换行更清晰。初次打开学习档案时，也更容易找到第一篇读物。</li>
+        </ul>
+        <details lang="en">
+          <summary>What’s new in V1.1.1 · Editions</summary>
+          <ul>
+            <li>Book covers still lift on hover. Clicking near the edge now opens the article details reliably.</li>
+            <li>On mobile, the pronunciation and bookmark buttons stay steadier as you look up consecutive words. Word profiles close without briefly showing an empty panel.</li>
+            <li>The translucent navigation bar has a highlight that glides between sections. With reduced motion enabled, it moves instantly.</li>
+            <li>We corrected a misleading definition of “suggestions” and improved line breaks in saved definitions. An empty learning journal now points you to a first read.</li>
+          </ul>
+        </details>
+      </div>
       <div class="changeVersion">
         <div class="changeVersionTitle">V1.1</div>
         <div class="changeDate">LingoMemory 2.0 · 每一次相遇，都让记忆更深一点。</div>
@@ -2087,10 +2106,10 @@
 <script src="js/cached-cloud-dictionary-provider.js"></script>
 <script src="js/cloud-lemma-resolver.js"></script>
 <script src="js/legacy-ecdict-provider.js"></script>
-<script src="js/core-lemma-pack.js"></script>
+<script src="js/core-lemma-pack.js?v=1.1.1"></script>
 <script src="js/announcements.js?v=public-copy-v1"></script>
 <script src="js/article-sync-conflict-ui.js?v=article-runtime-a5-2"></script>
-<script src="js/main.js?v=1.1"></script>
+<script src="js/main.js?v=1.1.1"></script>
 
 </body>
 </html>

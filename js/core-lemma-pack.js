@@ -1,4 +1,3 @@
-// /Users/jinbo/Desktop/vibecoding/lingoflow/js/core-lemma-pack.js
 // Independent Lightweight Core Lemma Pack loader.
 //
 // Storage layout (independent from EnglishReaderECDICT):

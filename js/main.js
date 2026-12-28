@@ -8115,7 +8115,7 @@ document.getElementById("edCollection").addEventListener("click", async event =>
   }, { signal });
   window.addEventListener("lingoflow:favorite-sync-applied", dismiss, { signal });
   try {
-    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs"), readLearningScope()]);
+    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs?v=1.1.1"), readLearningScope()]);
     if (signal.aborted) return;
     const current = async () => {
       if (signal.aborted) return false;
@@ -8212,7 +8212,7 @@ function showLearningArchive(visible) {
     return;
   }
   void selectJournal("review", false);
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1.1").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,

@@ -1,4 +1,14 @@
 exclude:
+  - docs/
+  - supabase/
+  - package.json
+  - package-lock.json
+  - playwright.config.js
+  - playwright.progress-fixture.config.js
+  - playwright.progress-preflight.config.js
+  - js/supabase-config.example.js
+  - js/supabase-config.local.js
+  - js/fake-sync-service.js
   - tests/
   - scripts/
   - test-results/
