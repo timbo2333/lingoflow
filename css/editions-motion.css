@@ -1,5 +1,6 @@
 /* Editions · only transitions between real UI states. No timers own focus or navigation. */
 .edDock button, .edDock button[aria-current=page] { font-weight:600; }
+.edDockInk { display:none; }
 #learningSidebar.show .learningSidebarCard { animation:none; }
 .edVolume .edBook { pointer-events:none; } /* moving jackets never steal a neighbour's tap */
 .edTurning { perspective:1000px; }
@@ -30,15 +31,19 @@
   #edCollection .collectionFilter, #learningPractice [aria-pressed], #personalReading .customChoices button {
     transition:background-color 150ms, color 150ms, box-shadow 160ms, border-color 150ms;
   }
-  /* Only the ink underneath the label moves. Hit boxes stay fixed. */
-  .edDock button { position:relative; isolation:isolate; }
-  .edDock button[aria-current=page] { background:transparent; }
-  .edDock button::before {
-    content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
-    border-radius:inherit; background:var(--ed-hot); opacity:0; scale:.84 .94;
-    transition:opacity 140ms ease, scale 190ms var(--ed-ease);
+  /* The moving clip reveals both the paper and its contrasting ink. */
+  @media (forced-colors:none) {
+    .edDock.edGlide button[aria-current=page] { background:transparent; color:var(--ed-ink); }
+    .edGlide .edDockInk {
+      display:block; position:absolute; inset:0; pointer-events:none; user-select:none;
+      background:var(--ed-hot); color:var(--ed-on);
+      transition:clip-path var(--glide,270ms) cubic-bezier(.22,.72,.22,1), background-color 150ms, color 150ms;
+    }
+    .edDockInk > span {
+      position:absolute; display:flex; align-items:center; justify-content:center; white-space:nowrap;
+    }
+    .edDockInk > span::after { content:attr(data-label); }
   }
-  .edDock button[aria-current=page]::before { opacity:1; scale:1; }
   .edModes [aria-pressed=true] .learningIcon {
     animation:edSelect 160ms var(--ed-ease);
   }

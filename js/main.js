@@ -8388,7 +8388,60 @@ async function openPersonalEditor() {
   editor.scrollIntoView({ block:"start" });
 }
 
+// Mirror only static ink, never controls. The real buttons keep focus, hit
+// testing and aria-current; the browser retargets an interrupted clip in place.
+function initializeDockGlide(dock) {
+  if (!window.ResizeObserver || !CSS.supports("clip-path", "inset(0 round 30px)")) return;
+  const buttons = [...dock.querySelectorAll("button")];
+  const ink = document.createElement("div");
+  ink.className = "edDockInk";
+  ink.setAttribute("aria-hidden", "true");
+  const labels = buttons.map(button => {
+    const label = document.createElement("span");
+    label.dataset.label = button.textContent.trim();
+    label.append(button.querySelector("svg").cloneNode(true));
+    ink.append(label);
+    return label;
+  });
+  dock.append(ink);
+
+  let current;
+  function align(resize) {
+    const active = dock.querySelector("button[aria-current=page]");
+    if (!resize && active === current) return;
+    current = active;
+    dock.classList.toggle("edGlide", !!active);
+    if (!active) return;
+    const box = ink.getBoundingClientRect();
+    if (!box.width) return;
+    if (resize) {
+      const rects = buttons.map(button => button.getBoundingClientRect());
+      const style = getComputedStyle(active);
+      ink.style.font = style.font;
+      labels.forEach((label, i) => {
+        const rect = rects[i];
+        Object.assign(label.style, {
+          left: (rect.left - box.left) + "px", top: (rect.top - box.top) + "px",
+          width: rect.width + "px", height: rect.height + "px",
+          flexDirection: style.flexDirection, gap: style.gap
+        });
+      });
+    }
+    const target = active.getBoundingClientRect();
+    const edges = [target.top - box.top, box.right - target.right, box.bottom - target.bottom, target.left - box.left];
+    ink.style.setProperty("--glide", resize ? "0ms" : "");
+    ink.style.clipPath = "inset(" + edges.join("px ") + "px round 36px)";
+  }
+  const layout = new ResizeObserver(() => align(true));
+  for (const element of [ink, ...buttons]) layout.observe(element);
+  new MutationObserver(() => align(false)).observe(dock, {
+    subtree:true, attributes:true, attributeFilter:["aria-current"]
+  });
+  align(true);
+}
+
 function initializeLearningSpace() {
+  initializeDockGlide(document.querySelector(".edDock"));
   // Text zoom can make the floating dock taller than its default 62px.
   // Reserve space on the footer only, never on the Reader scroll surface.
   if (window.ResizeObserver) {

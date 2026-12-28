@@ -53,6 +53,39 @@ test("changing excerpts keep the arrows and CTA steady above the dock even on sh
   }
 });
 
+test("dock retargets a single moving highlight without moving or duplicating buttons", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  const dock = page.locator(".edDock");
+  const ink = dock.locator(".edDockInk");
+  await expect(ink).toBeVisible();
+  const bounds = () => dock.locator("button").evaluateAll(nodes =>
+    nodes.map(node => [node.offsetLeft, node.offsetWidth]));
+  const initial = await bounds();
+  // Pause mid-flight so this also exercises a real interruption on fast machines.
+  const halfway = await dock.evaluate(async nav => {
+    const layer = nav.querySelector(".edDockInk");
+    const start = getComputedStyle(layer).clipPath;
+    nav.querySelector('[data-learning-view=memory]').click();
+    await new Promise(requestAnimationFrame);
+    const glide = layer.getAnimations().find(a => a.transitionProperty === "clip-path");
+    glide.pause();
+    glide.currentTime = glide.effect.getTiming().duration / 2;
+    return getComputedStyle(layer).clipPath !== start;
+  });
+  expect(halfway).toBe(true);
+  await dock.locator('[data-learning-view=featured]').click();
+  await expect(page.locator("#learningFeatured")).toBeVisible();
+  await expect.poll(() => ink.evaluate(el => el.getAnimations().length)).toBe(0);
+  await expect(dock.getByRole("button")).toHaveCount(5);
+  expect(await bounds()).toEqual(initial);
+  await expect(dock.locator("[aria-current]")).toHaveAttribute("data-learning-view","featured");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect(ink).toBeHidden();
+  await page.goBack();
+  await expect(dock.locator("[aria-current]")).toHaveAttribute("data-learning-view","memory");
+  await expect(dock.locator("[aria-current]")).toHaveCSS("background-color","rgb(44, 98, 75)");
+});
+
 test("rapid navigation, filters, modal replacement and immediate typing keep the last target", async ({ page }) => {
   for (const target of ["featured", "practice", "memory", "featured"]) {
     await page.locator('.edDock [data-learning-view=' + target + ']').click();
