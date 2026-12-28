@@ -1,4 +1,5 @@
 const { test, expect } = require("./progress-strict-test");
+const { openArticleImport } = require("./learning-space-support");
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("EnglishReaderDictionaryGuideDeferred", "1"));
@@ -79,8 +80,91 @@ test("rapid navigation, filters, modal replacement and immediate typing keep the
   await expect(search).toHaveValue("work");
 });
 
+test("the bottom edge of a featured book stays clickable as its jacket rises", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.click(".edDock [data-learning-view=featured]");
+  const cover = page.locator(".edCover").first();
+  await cover.scrollIntoViewIfNeeded();
+  const box = await cover.boundingBox();
+  const jacket = cover.locator(".edBook");
+  const resting = await jacket.boundingBox();
+  const x = resting.x + resting.width * .8, y = resting.y + resting.height - 1.5;
+  await page.mouse.move(x,y);
+  await expect.poll(async () => (await jacket.boundingBox()).y).toBeLessThan(resting.y - 1);
+  await cover.evaluate(el => Promise.all(el.getAnimations({subtree:true}).map(a => a.finished)));
+  expect(await cover.boundingBox()).toEqual(box);
+  expect(await cover.evaluate((el, r) => document.elementFromPoint(
+    r.x + r.width - 1, r.y + r.height / 2
+  )?.closest("button") === el, resting)).toBe(true);
+  await page.mouse.click(x + 1,y);
+  await expect(page.locator(".edDetail")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(cover).toBeFocused();
+});
+
+test("a dismissing word profile never paints an empty title frame", async ({page}) => {
+  await page.evaluate(() => getFavoriteRepository().create({ type:"word", text:"order", context:"I placed an order." }));
+  await page.click(".edDock [data-learning-view=memory]");
+  await page.click("button[data-journal=favorites]");
+  const link = page.locator("[data-profile-favorite]").first();
+  await link.click();
+  await expect(page.locator("#wordProfile .wpHead")).toBeVisible();
+  const visibleAfterClose = await page.locator("#wordProfile").evaluate(modal => {
+    const paper = modal.querySelector(".modalCard");
+    modal.querySelector(".iconClose").click();
+    return {
+      empty: !modal.querySelector(".modalBody").hasChildNodes(),
+      painted: paper.getClientRects().length > 0 && getComputedStyle(paper).visibility === "visible"
+    };
+  });
+  expect(visibleAfterClose).toEqual({empty:true,painted:false});
+  await expect(link).toBeFocused();
+  await link.click();
+  await expect(page.locator("#wordProfile .wpHead")).toContainText("order");
+});
+
 test.describe("narrow touch screen", () => {
   test.use({viewport:{width:320,height:720},isMobile:true,hasTouch:true});
+
+  test("keep touch actions anchored during a second lookup, then release space on reopen", async ({page}) => {
+    await openArticleImport(page);
+    await page.fill("#inputText", "At the store\n\nWe order goods.\n\n" + "The shop is open. ".repeat(90));
+    await page.click("#startReadingButton");
+    await page.waitForFunction(() => readingProgressSession?.resumeBaseline && !suppressReadingProgressSave);
+    await page.evaluate(() => LingoFlowDictionaryLookupService.setProviders([{
+      name:"isolated",
+      async lookup({word}) {
+        if (word === "goods" && !window.finishGoods) await new Promise(resolve => window.finishGoods = resolve);
+        return {status:"found",query:word,headword:word,source:"isolated",
+          translation:word === "order" ? "n. 次序\n".repeat(16) : "n. 货物"};
+      }
+    }]));
+    const tap = word => page.locator("#article").getByText(word,{exact:true}).tap();
+    const tops = () => page.evaluate(() => ["favoriteCurrentButton","wordCardPronunciation","closeCard"]
+      .map(id => Math.round(document.getElementById(id).getBoundingClientRect().top)));
+    const card = page.locator("#wordCard");
+    await tap("order");
+    await expect(card).toHaveAttribute("data-lookup-status","found");
+    await card.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    const first = await tops();
+    expect(await card.locator(".wordCardDetails").evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await tap("goods");
+    await page.waitForFunction(() => !!window.finishGoods);
+    await expect(card).not.toContainText("次序");
+    expect(await tops()).toEqual(first);
+    await page.evaluate(() => window.finishGoods());
+    await expect(card).toContainText("货物");
+    expect(await tops()).toEqual(first);
+    await page.setViewportSize({width:720,height:320});
+    expect((await card.boundingBox()).height).toBeLessThanOrEqual(320 * .6);
+    await page.setViewportSize({width:320,height:720});
+    await page.locator("#closeCard").tap();
+    await expect(card).toBeHidden();
+    await tap("goods");
+    await expect(card).toContainText("货物");
+    await card.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    expect((await tops())[0]).toBeGreaterThan(first[0]);
+  });
 
   test("three rapid lookups keep one surface, no passive position, open-close-open is interruptible", async ({page}) => {
     await page.locator(".edLead").tap();

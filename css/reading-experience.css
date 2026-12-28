@@ -190,7 +190,12 @@ body.darkMode {
   #homeStarterExcerpt { display: none; }
   .readerIntroduction { padding: 10px 18px 13px; }
   .readerIntroduction .readerTapHint { display: flex; }
-  #wordCard { max-height: min(40dvh, 335px); overflow: hidden; }
+  #wordCard {
+    --word-card-limit: min(40dvh, 335px);
+    min-height: min(var(--word-card-floor, 0px), var(--word-card-limit));
+    max-height: var(--word-card-limit);
+    overflow: hidden;
+  }
   #wordCard.show { display: flex; flex-direction: column; }
   #wordCard .cardHeader {
     flex: none;

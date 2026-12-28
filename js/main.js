@@ -6947,6 +6947,14 @@ function renderGloss(box, hit) {
 }
 
 async function showWordCard(word, contextSentence = "", sourceType = "article", gloss = null) {
+  const card = document.getElementById("wordCard");
+  // Reserve space before clearing the old gloss. A longer definition can still
+  // grow the sheet, and a fresh opening starts at its natural height.
+  if (card.classList.contains("show") && matchMedia("(max-width: 820px)").matches) {
+    card.style.setProperty("--word-card-floor", card.offsetHeight + "px");
+  } else {
+    card.style.removeProperty("--word-card-floor");
+  }
   renderGloss(document.getElementById("readerGloss"), gloss);
   const quote = document.getElementById("lookupSentence");
   quote.textContent = gloss?.sentence || "";
@@ -6959,7 +6967,6 @@ async function showWordCard(word, contextSentence = "", sourceType = "article", 
     ? { ...result, meaning: gloss.meaningZh, pos: gloss.partOfSpeech } : result;
   const lookupRequestId = ++wordCardLookupRequestId;
   const learning = startLearningLookup(sourceType === "article" ? contextSentence : "");
-  const card = document.getElementById("wordCard");
   const emptySide = document.getElementById("emptySide");
   const identity = card.querySelector(".dictionaryIdentity");
   const headword = document.getElementById("currentWord");

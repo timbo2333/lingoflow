@@ -97,6 +97,8 @@
     }
     .modalOverlay:not(.show) { opacity:0; interactivity:inert; pointer-events:none; }
     .modalOverlay:not(.show) > :is(.modalCard,.learningSidebarCard) { translate:var(--ed-rise,0 7px); }
+    /* Closing clears the profile immediately. Fade just the veil, never an empty title bar. */
+    #wordProfile:not(.show) > .modalCard:has(> .modalBody:empty) { visibility:hidden; }
     @starting-style {
       .modalOverlay.show { opacity:0; }
       .modalOverlay.show > :is(.modalCard,.learningSidebarCard) { translate:var(--ed-rise,0 7px); }

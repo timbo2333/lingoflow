@@ -266,11 +266,19 @@ body:not(.readerActive) .learningHeader {
 #learningFeatured .featuredArticle { display:block; background:none; padding:0; border:none; border-radius:0; box-shadow:none; }
 #learningFeatured .edCover {
   display:block; width:100%; background:none; border:none; padding:0; box-shadow:none;
-  transition:transform .25s ease; min-width:0; opacity:1;
+  min-width:0; opacity:1;
 }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
-  #learningFeatured:not(.edCompact) .edCover { transform:perspective(840px) rotateY(-5deg); transform-origin:left; }
-  #learningFeatured:not(.edCompact) .edCover:hover { transform:translateY(-5px); }
+  /* The resting jacket projects past the button. Keep that outline clickable
+     while only the visible jacket lifts. */
+  #learningFeatured:not(.edCompact) .edCover { position:relative; }
+  #learningFeatured:not(.edCompact) .edCover::before { content:""; position:absolute; inset:0; }
+  #learningFeatured:not(.edCompact) .edCover::before,
+  #learningFeatured:not(.edCompact) .edCover > .edBook {
+    transform:perspective(840px) rotateY(-5deg); transform-origin:left;
+  }
+  #learningFeatured:not(.edCompact) .edCover > .edBook { transition:transform .25s ease; }
+  #learningFeatured:not(.edCompact) .edCover:hover > .edBook { transform:translateY(-5px); }
 }
 .edLabel { margin-top:19px; min-width:0; }
 #learningFeatured .edLabel .learningTitle {
