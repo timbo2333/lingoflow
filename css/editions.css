@@ -3,6 +3,7 @@ body {
   --ed-bg:#f3f6f1; --ed-paper:#fffefa; --ed-ink:#1c352b; --ed-dim:#54685e;
   --ed-hot:#2c624b; --ed-on:#fffef7; --ed-tint:#e2ede4; --ed-line:#27483621;
   --ed-glass:#fafdf8cb; --ed-rim:#ffffffc9; --ed-shadow:0 9px 35px #1c423421,0 1px 3px #0e251317;
+  --ed-dock-glass:rgb(250 253 248 / 62%);
   --ed-display:"Iowan Old Style",Baskerville,"Times New Roman","Songti SC",serif;
   --ed-serif:Georgia,"Times New Roman","Songti SC",serif;
   --ed-bar:clamp(76px,10svh,107px);
@@ -13,6 +14,7 @@ body.darkMode {
   --ed-bg:#0d1c27; --ed-paper:#142635; --ed-tint:#203747; --ed-ink:#fff8e4;
   --ed-dim:#b0c0cb; --ed-line:#ffffff29; --ed-hot:#f6d090; --ed-on:#112033;
   --ed-glass:#112435d4; --ed-rim:#ffffff30; --ed-shadow:0 8px 36px #0003;
+  --ed-dock-glass:rgb(17 36 53 / 70%);
   background-color:var(--ed-bg);
 }
 body:not(.readerActive) .page { max-width:none; padding:0; }
@@ -47,9 +49,9 @@ body:not(.readerActive) .learningHeader {
 .learningHeader #accountButton { order:-1; }
 .edModes,.learningNav.edDock {
   display:flex; background:var(--ed-glass); border:1px solid var(--ed-rim);
-  backdrop-filter:blur(22px) saturate(1.15); -webkit-backdrop-filter:blur(22px) saturate(1.15);
   border-radius:44px; padding:3px; box-shadow:0 1px 4px #162f2110; gap:1px;
 }
+.edModes { backdrop-filter:blur(22px) saturate(1.15); -webkit-backdrop-filter:blur(22px) saturate(1.15); }
 .learningHeader .edModes button[data-appearance] {
   display:grid; place-items:center; min-width:0; min-height:0; width:34px; height:32px;
   padding:0; border-radius:50%; color:var(--ed-ink);
@@ -67,7 +69,18 @@ body:not(.readerActive) .learningHeader {
 #learningSidebar #favoriteSyncStatusBadge { max-width:100%; align-self:center; margin-top:10px; }
 .learningNav.edDock {
   position:fixed; z-index:40; left:50%; transform:translateX(-50%); bottom:var(--ed-dock-bottom);
-  box-shadow:var(--ed-shadow); padding:7px; gap:2px; width:max-content;
+  background:var(--ed-paper); box-shadow:var(--ed-shadow); padding:7px; gap:2px; width:max-content;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  .learningNav.edDock {
+    --dock-blur:24px;
+    background:var(--ed-dock-glass);
+    -webkit-backdrop-filter:blur(var(--dock-blur)) saturate(1.15);
+    backdrop-filter:blur(var(--dock-blur)) saturate(1.15);
+  }
+}
+@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  .learningNav.edDock { background:var(--ed-paper); -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
 .edDock button { font-size:14px; white-space:nowrap; color:var(--ed-ink); border-radius:36px; gap:9px; padding:9px 22px; min-height:46px; }
 .edDock button:not([aria-current]):hover { background:var(--ed-tint); }
@@ -87,7 +100,7 @@ body:not(.readerActive) .learningHeader {
   #learningSidebar #accountButton span, #learningSidebar #homeSettingsButton span { display:inline; margin:0; font-size:14px; }
   .learningNav.edDock {
     width:min(96%,490px); justify-content:space-around; padding:5px;
-    backdrop-filter:blur(9px); -webkit-backdrop-filter:blur(9px);
+    --dock-blur:13px;
   }
   .edDock button { flex:1; flex-direction:column; justify-content:center; gap:3px; padding:6px 1px; min-height:50px; font-size:11px; }
   #inputPanel:has(:is(input,textarea,[contenteditable]):focus) .edDock { visibility:hidden; }
