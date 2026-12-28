@@ -198,7 +198,8 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
         at:reading.resume.updatedAt || reading.updatedAt, label:"定制短文 · 可续读", private:true });
     }
     const latest = await readScope();
-    if (current !== generation || latest?.owner !== active.owner || latest.includeWorkspace !== active.includeWorkspace) return;
+    if (current !== generation || latest?.owner !== active.owner || latest.includeWorkspace !== active.includeWorkspace ||
+        latest.bindingId !== active.bindingId) return;
     if (!books.length) ui.books.textContent = "打开一本精选读物，下一次从这里接着读。";
     for (const book of books.sort((a,b) => (Date.parse(b.at)||0)-(Date.parse(a.at)||0)).slice(0,3)) {
       const link = document.createElement("button");
@@ -221,10 +222,12 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
       };
       ui.books.append(link);
     }
+    return books.length;
   }
 
   async function refresh(message = "") {
     const current = ++generation;
+    root.dataset.archiveState = "pending";
     scope = null;
     lists.forEach(list => list.replaceChildren());
     ui.overview.hidden = true;
@@ -251,20 +254,39 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
         ui.notice.textContent = "本机档案已切换，请重新打开此页。";
         return;
       }
+      const hasActivity = Boolean(rows.length || data.favorites.length || attempts.length);
+      let bookCount;
+      if (root.dataset.journal === "review") {
+        const books = showBooks(next, current).catch(() => {
+          if (generation === current) ui.books.textContent = "暂时无法读取藏书。";
+          return null;
+        });
+        // Existing collections and exercises need not wait for book storage.
+        if (!hasActivity) {
+          bookCount = await books;
+          if (current !== generation) return;
+          if (bookCount === undefined) {
+            ui.notice.textContent = "本机档案已切换，请重新打开此页。";
+            return;
+          }
+        }
+      }
       scope = next;
-      if (root.dataset.journal === "review") void showBooks(next, current).catch(() => {
-        if (generation === current) ui.books.textContent = "暂时无法读取藏书。";
-      });
       const recentCutoff = Date.now() - RECENT_QUERY_WINDOW;
       const frequent = rows.filter(row => Date.parse(row.lastSeen) >= recentCutoff).sort((a, b) => b.count - a.count);
       ui.queryCount.textContent = rows.reduce((total, row) => total + row.count, 0);
       ui.favoriteCount.textContent = data.favorites.length;
       ui.practiceCount.textContent = attempts.length;
-      ui.overview.hidden = false;
-      ui.welcome.hidden = Boolean(rows.length || data.favorites.length || attempts.length);
+      // A reader can have books without ever looking up a word. A failed
+      // shelf read is also different from a confirmed empty library.
+      const empty = !hasActivity && bookCount === 0;
+      ui.overview.hidden = !hasActivity;
+      ui.welcome.hidden = !empty;
+      ui.books.hidden = empty;
+      ui.booksTitle.textContent = empty ? "从一篇短文开始" : "翻过的书";
       display(ui.retry, difficultAttempts(attempts), record => practiceRow(record, true),
         "用过提示或与原句有差异的句子，可以在这里再练。");
-      display(ui.frequent, frequent, row => queryRow(row, true), "近 30 天的查询会出现在这里。");
+      display(ui.frequent, frequent, row => queryRow(row, true), "近 30 天还没有查词记录。");
       display(ui.recent, rows, queryRow, "查过的单词会出现在这里。");
       display(ui.favorites, data.favorites, favoriteRow, "收藏的单词或短语会出现在这里。");
       display(ui.practice, attempts, record => practiceRow(record), "完成一次练习后，可以在这里回顾。");
@@ -276,6 +298,7 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
         count += more.length;
         ui.older.hidden = attempts.length <= count;
       };
+      root.dataset.archiveState = empty ? "empty" : "ready";
       ui.notice.textContent = message;
       ui.export.disabled = ui.import.disabled = false;
     } catch {
@@ -337,6 +360,7 @@ export function createLearningArchive(root, { readScope, getData, openPractice, 
     lifecycle?.abort();
     lifecycle = scope = fileScope = undefined;
     generation++;
+    root.dataset.archiveState = "pending";
     ui.books.replaceChildren();
     ui.older.onclick = null;
     lists.forEach(list => list.replaceChildren());

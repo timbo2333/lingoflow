@@ -111,8 +111,9 @@ test("auth switches discard delayed module, bound workspace stays private",async
   await openTab(p,"vocab");
   let resume;
   const gate=new Promise(resolve=>{resume=resolve});
-  await p.route("**/js/word-profile.mjs",async r=>{await gate;await r.continue()});
-  const request=p.waitForRequest("**/js/word-profile.mjs");
+  const profileUrl = /\/js\/word-profile\.mjs(?:\?v=[\d.]+)?$/;
+  await p.route(profileUrl,async r=>{await gate;await r.continue()});
+  const request=p.waitForRequest(profileUrl);
   await p.click("[data-profile-word=guest]");
   await request;
   await login("a");

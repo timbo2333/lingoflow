@@ -2849,7 +2849,7 @@ function renderVocabBook() {
           <div class="historyWordRow">
             <div class="vocabWord">${escapeHtml(word)}</div>
             ${inJournal ? profileButton("word",word,word) : ""}
-            ${item.phonetic ? `<span class="historyPhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
+            ${item.phonetic ? `<span class="historyPhonetic">${escapeHtml(displayPhonetic(word, item.phonetic))}</span>` : ""}
           </div>
           ${item.meaning
             ? `<div class="vocabMeaning historyMeaning" data-history-meaning-index="${index}"></div>`
@@ -3413,11 +3413,11 @@ function renderFavorites() {
               <div class="favoriteWord" lang="en">${escapeHtml(item.displayText || item.text || "")}</div>
               ${box.closest("#edCollection") ? profileButton("favorite",favoriteId,item.displayText || item.text) : ""}
               <span class="favoriteTypeBadge ${favoriteType}">${favoriteType === "phrase" ? "词组" : "单词"}</span>
-              ${item.phonetic ? `<span class="favoritePhonetic">${escapeHtml(item.phonetic)}</span>` : ""}
+              ${item.phonetic ? `<span class="favoritePhonetic">${escapeHtml(displayPhonetic(item.displayText || item.text, item.phonetic))}</span>` : ""}
             </div>
             <div class="favoriteMeaning">
               ${item.meaning
-                ? escapeHtml(item.meaning)
+                ? getDictionaryPresentationLines(item.meaning).map(escapeHtml).join("<br>")
                 : '<span class="favoriteMissingMeaning">还没有填写释义</span>'}
             </div>
             ${item.partOfSpeech ? `<div class="favoritePartOfSpeech">${escapeHtml(item.partOfSpeech)}</div>` : ""}
@@ -3510,7 +3510,7 @@ function renderFavorites() {
 
           <div class="favoriteSectionLabel">中文释义 / 自定义解释</div>
           <textarea class="favoriteEditor meaningEditor"
-                    placeholder="词库没有也没关系，这里可以自己填写释义。">${escapeHtml(item.meaning || "")}</textarea>
+                    placeholder="词库没有也没关系，这里可以自己填写释义。">${escapeHtml(normalizeDictionaryPresentationText(item.meaning))}</textarea>
 
           <div class="favoriteFieldGrid favoriteMetaGrid">
             <div>
@@ -3613,10 +3613,12 @@ async function saveFavoriteEdit(favoriteId, button) {
   const favorite = getFavoriteRepository().getById(favoriteId, { includeDeleted: false });
   if (!favorite) return;
 
+  // Editing a note or tag must not rewrite the original dictionary string.
+  const meaningEditor = card.querySelector(".meaningEditor");
   const patch = {
     phonetic: card.querySelector(".phoneticEditor")?.value || "",
     partOfSpeech: card.querySelector(".posEditor")?.value || "",
-    meaning: card.querySelector(".meaningEditor")?.value || "",
+    meaning: meaningEditor.value === meaningEditor.defaultValue ? favorite.meaning || "" : meaningEditor.value,
     tags: (card.querySelector(".tagsEditor")?.value || "")
     .split(/[,，]/)
     .map(x => x.trim())
@@ -5157,6 +5159,15 @@ function setDictionaryPronunciationPresentation(
   pronunciationButton?.setAttribute("aria-label", `朗读 ${word}`);
 }
 
+function displayPhonetic(word, raw) {
+  // Only this exact legacy transcription has a verified in-app equivalent.
+  // In particular, ә and ә: cannot be mechanically transliterated to IPA.
+  if (String(word).toLowerCase() === "nervous" && raw === "'nә:vәs") {
+    return ieltsDictionary.nervous.phonetic;
+  }
+  return String(raw || "").trim();
+}
+
 function createDictionaryPresentation(word, result) {
   const query = String(word || "").trim();
   const normalizedQuery = normalizeWord(query);
@@ -5168,7 +5179,7 @@ function createDictionaryPresentation(word, result) {
     query,
     normalizedQuery,
     headword: isLemma ? headword : query,
-    phonetic: String(result?.phonetic || "").trim(),
+    phonetic: displayPhonetic(query, result?.phonetic),
     pos: String(result?.pos || "").trim(),
     meaning: result?.meaning || "暂无中文释义",
     isLemma,
@@ -5434,6 +5445,19 @@ function configureDictionaryLookupService() {
 }
 
 function toLegacyLookupResult(outcome) {
+  // The core entry translates "suggestions box". Repair only that exact
+  // response after the cache, never the lemma, a context gloss or saved data.
+  if ((outcome.source === "supabase_core" || outcome.source === "dictionary_cache") &&
+      normalizeWord(outcome.query || "") === "suggestions" && outcome.headword === "suggestions" &&
+      outcome.translation === "n. 民众意见箱；员工意见箱") {
+    return {
+      ...ieltsDictionary.suggestions,
+      source: "IELTS 雅思增强词库",
+      baseWord: outcome.headword,
+      queriedWord: "suggestions",
+      relationText: ""
+    };
+  }
   return {
     phonetic: outcome.phonetic || "",
     pos: outcome.pos || "",
@@ -6923,6 +6947,14 @@ function renderGloss(box, hit) {
 }
 
 async function showWordCard(word, contextSentence = "", sourceType = "article", gloss = null) {
+  const card = document.getElementById("wordCard");
+  // Reserve space before clearing the old gloss. A longer definition can still
+  // grow the sheet, and a fresh opening starts at its natural height.
+  if (card.classList.contains("show") && matchMedia("(max-width: 820px)").matches) {
+    card.style.setProperty("--word-card-floor", card.offsetHeight + "px");
+  } else {
+    card.style.removeProperty("--word-card-floor");
+  }
   renderGloss(document.getElementById("readerGloss"), gloss);
   const quote = document.getElementById("lookupSentence");
   quote.textContent = gloss?.sentence || "";
@@ -6935,7 +6967,6 @@ async function showWordCard(word, contextSentence = "", sourceType = "article", 
     ? { ...result, meaning: gloss.meaningZh, pos: gloss.partOfSpeech } : result;
   const lookupRequestId = ++wordCardLookupRequestId;
   const learning = startLearningLookup(sourceType === "article" ? contextSentence : "");
-  const card = document.getElementById("wordCard");
   const emptySide = document.getElementById("emptySide");
   const identity = card.querySelector(".dictionaryIdentity");
   const headword = document.getElementById("currentWord");
@@ -8084,7 +8115,7 @@ document.getElementById("edCollection").addEventListener("click", async event =>
   }, { signal });
   window.addEventListener("lingoflow:favorite-sync-applied", dismiss, { signal });
   try {
-    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs"), readLearningScope()]);
+    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs?v=1.1.1"), readLearningScope()]);
     if (signal.aborted) return;
     const current = async () => {
       if (signal.aborted) return false;
@@ -8104,7 +8135,7 @@ document.getElementById("edCollection").addEventListener("click", async event =>
       if (await current() && event.persisted && wordVisit && !isReaderViewActive()) backToWord();
     }, { signal });
     document.addEventListener("visibilitychange", current, { signal });
-    await showProfile(body, { scope, trigger, current, signal,
+    await showProfile(body, { scope, trigger, current, signal, displayPhonetic,
       visit: options => startWordVisit(options,scope,signal),
       bookStatus: async article => {
         const copy = await window.LingoFlowArticleLibrary.findArticleBySource("library","featured:"+article.id);
@@ -8181,7 +8212,7 @@ function showLearningArchive(visible) {
     return;
   }
   void selectJournal("review", false);
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1.1").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
@@ -8357,7 +8388,69 @@ async function openPersonalEditor() {
   editor.scrollIntoView({ block:"start" });
 }
 
+// Mirror only static ink, never controls. The real buttons keep focus, hit
+// testing and aria-current; the browser retargets an interrupted clip in place.
+function initializeDockGlide(dock) {
+  if (!window.ResizeObserver || !CSS.supports("clip-path", "inset(0 round 30px)")) return;
+  const buttons = [...dock.querySelectorAll("button")];
+  const ink = document.createElement("div");
+  ink.className = "edDockInk";
+  ink.setAttribute("aria-hidden", "true");
+  const labels = buttons.map(button => {
+    const label = document.createElement("span");
+    label.dataset.label = button.textContent.trim();
+    label.append(button.querySelector("svg").cloneNode(true));
+    ink.append(label);
+    return label;
+  });
+  dock.append(ink);
+
+  let current;
+  function align(resize) {
+    const active = dock.querySelector("button[aria-current=page]");
+    if (!resize && active === current) return;
+    current = active;
+    dock.classList.toggle("edGlide", !!active);
+    if (!active) return;
+    const box = ink.getBoundingClientRect();
+    if (!box.width) return;
+    if (resize) {
+      const rects = buttons.map(button => button.getBoundingClientRect());
+      const style = getComputedStyle(active);
+      ink.style.font = style.font;
+      labels.forEach((label, i) => {
+        const rect = rects[i];
+        Object.assign(label.style, {
+          left: (rect.left - box.left) + "px", top: (rect.top - box.top) + "px",
+          width: rect.width + "px", height: rect.height + "px",
+          flexDirection: style.flexDirection, gap: style.gap
+        });
+      });
+    }
+    const target = active.getBoundingClientRect();
+    const edges = [target.top - box.top, box.right - target.right, box.bottom - target.bottom, target.left - box.left];
+    ink.style.setProperty("--glide", resize ? "0ms" : "");
+    ink.style.clipPath = "inset(" + edges.join("px ") + "px round 36px)";
+  }
+  const layout = new ResizeObserver(() => align(true));
+  for (const element of [ink, ...buttons]) layout.observe(element);
+  new MutationObserver(() => align(false)).observe(dock, {
+    subtree:true, attributes:true, attributeFilter:["aria-current"]
+  });
+  align(true);
+}
+
 function initializeLearningSpace() {
+  initializeDockGlide(document.querySelector(".edDock"));
+  // Text zoom can make the floating dock taller than its default 62px.
+  // Reserve space on the footer only, never on the Reader scroll surface.
+  if (window.ResizeObserver) {
+    const footer = document.querySelector(".appFooter");
+    new ResizeObserver(([entry]) => {
+      const height = entry.target.offsetHeight;
+      if (height) footer.style.setProperty("--ed-dock-height", height + "px");
+    }).observe(document.querySelector(".edDock"));
+  }
   document.querySelectorAll(".edTabs button").forEach(button => {
     button.onclick = () => {
       if (button.getAttribute("aria-pressed") !== "true") void selectJournal(button.dataset.journal);

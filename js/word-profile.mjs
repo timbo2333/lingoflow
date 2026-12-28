@@ -52,13 +52,13 @@ function quote(text, key, offset) {
   p.append(text.slice(previous));
   return p;
 }
-function header(profile, selfRating, choose) {
+function header(profile, { selfRating, displayPhonetic }, choose) {
   const box = node("div","wpHead");
   const { matches, term, type, variants } = profile;
   const latest = profile.queries[0];
   const title = node("h3","wpTerm",term);
   title.lang = "en";
-  box.append(title,note(line(type === "phrase" ? "短语" : "单词", matches[0]?.phonetic || latest?.phonetic,
+  box.append(title,note(line(type === "phrase" ? "短语" : "单词", displayPhonetic(term, matches[0]?.phonetic || latest?.phonetic),
     matches.length ? "已收藏" : "", matches.some(f => selfRating(f.id)) ? "自评已掌握" : "")));
   if (!profile.queries.length && !matches.length && (profile.summaries.length || profile.unknown.length)) {
     box.append(note("仅留有旧词条，无法确认当时查的是哪种写法。"));
@@ -250,7 +250,7 @@ export async function showProfile(body,api) {
       const local = contexts(profile);
       const materials = note("正在核对原文与精选目录…");
       const exercises = note("正在读取本机练习…");
-      body.replaceChildren(header(profile,api.selfRating,render),local,materials,exercises,history(profile));
+      body.replaceChildren(header(profile,api,render),local,materials,exercises,history(profile));
       body.scrollTop = 0;
       if (selected && !returning) body.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
       const ids = new Set(profile.contexts.map(c => c.id).filter(Boolean));

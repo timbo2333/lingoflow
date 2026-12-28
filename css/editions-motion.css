@@ -1,5 +1,6 @@
 /* Editions · only transitions between real UI states. No timers own focus or navigation. */
 .edDock button, .edDock button[aria-current=page] { font-weight:600; }
+.edDockInk { display:none; }
 #learningSidebar.show .learningSidebarCard { animation:none; }
 .edVolume .edBook { pointer-events:none; } /* moving jackets never steal a neighbour's tap */
 .edTurning { perspective:1000px; }
@@ -14,6 +15,8 @@
   body { --ed-ease:cubic-bezier(.2,.72,.18,1); }
   @keyframes edArrive { from { opacity:.76; } }
   @keyframes edUnfold { from { opacity:.55; translate:0 6px; } }
+  @keyframes edLiftPaper { from { opacity:0; translate:0 12px; } }
+  @keyframes edDim { from { opacity:0; } }
   @keyframes edOpenBook { to { transform:rotateY(-76deg); } }
   @keyframes edSelect { from { scale:.86 .96; } }
   @keyframes edBookmark { 45% { transform:translateY(-2px); } }
@@ -28,23 +31,27 @@
   #edCollection .collectionFilter, #learningPractice [aria-pressed], #personalReading .customChoices button {
     transition:background-color 150ms, color 150ms, box-shadow 160ms, border-color 150ms;
   }
-  /* Only the ink underneath the label moves. Hit boxes stay fixed. */
-  .edDock button { position:relative; isolation:isolate; }
-  .edDock button[aria-current=page] { background:transparent; }
-  .edDock button::before {
-    content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
-    border-radius:inherit; background:var(--ed-hot); opacity:0; scale:.84 .94;
-    transition:opacity 140ms ease, scale 190ms var(--ed-ease);
+  /* The moving clip reveals both the paper and its contrasting ink. */
+  @media (forced-colors:none) {
+    .edDock.edGlide button[aria-current=page] { background:transparent; color:var(--ed-ink); }
+    .edGlide .edDockInk {
+      display:block; position:absolute; inset:0; pointer-events:none; user-select:none;
+      background:var(--ed-hot); color:var(--ed-on);
+      transition:clip-path var(--glide,270ms) cubic-bezier(.22,.72,.22,1), background-color 150ms, color 150ms;
+    }
+    .edDockInk > span {
+      position:absolute; display:flex; align-items:center; justify-content:center; white-space:nowrap;
+    }
+    .edDockInk > span::after { content:attr(data-label); }
   }
-  .edDock button[aria-current=page]::before { opacity:1; scale:1; }
   .edModes [aria-pressed=true] .learningIcon {
     animation:edSelect 160ms var(--ed-ease);
   }
   .edTurning > .edBook { animation:edOpenBook 310ms cubic-bezier(.32,.04,.32,1) both; }
   :is(.edCover,.edShelfCover,.edPrev,.edNext,.edVolume):enabled:active > :is(.edBook,svg) { opacity:.82; }
   #learningFeatured .edReturned .edBook { animation:edUnfold 210ms var(--ed-ease); }
-  #learningFeatured .edDetail[open] { animation:edUnfold 170ms var(--ed-ease); }
-  .edDetail[open]::backdrop { animation:edArrive 160ms ease-out; }
+  .edDetail[open] { animation:edLiftPaper 245ms var(--ed-ease); }
+  .edDetail[open]::backdrop { animation:edDim 195ms ease-out; }
 
   /* Animate the panel, never individual results or tokens as the learner types. */
   #edCollection > .modalBody, #learningArchive [data-memory=history][open] > :not(summary),
@@ -64,23 +71,60 @@
   }
   .readerActive #article .word.active:not(.findCurrent) { transition:background-color 110ms, color 110ms; }
 
-  /* Older browsers open immediately. A closing surface must not remain interactive. */
-  .modalOverlay.show > .modalCard { animation:edUnfold 170ms var(--ed-ease); }
+  /* Only larger sheets take the slower path. On older engines animate
+     entry only: hidden controls must never keep focus during an exit. */
+  .modalOverlay:where(.edDialog,.learningLibraryDialog):not(:where(#wordProfile,#readingSettingsModal)) {
+    --ed-rise:0 12px;
+    --ed-veil:155ms;
+    --ed-sheet:155ms;
+  }
+  .modalOverlay.show:where(.edDialog,.learningLibraryDialog):not(:where(#wordProfile,#readingSettingsModal)) {
+    --ed-veil:195ms;
+    --ed-sheet:245ms;
+    --ed-enter:edLiftPaper;
+    --ed-shade:edDim;
+  }
+  @supports not ((transition-behavior:allow-discrete) and (interactivity:inert)) {
+    .modalOverlay.show {
+      animation:var(--ed-shade,none) var(--ed-veil,0ms) ease-out;
+    }
+    .modalOverlay.show > .modalCard {
+      animation:var(--ed-enter,edUnfold) var(--ed-sheet,170ms) var(--ed-ease);
+    }
+  }
   @supports (transition-behavior:allow-discrete) and (interactivity:inert) {
     .modalOverlay {
-      --ed-rise:0 7px;
-      transition:opacity 120ms ease-out,display 120ms allow-discrete;
+      transition:opacity var(--ed-veil,120ms) ease-out,display var(--ed-veil,120ms) allow-discrete;
     }
     #learningSidebar { --ed-rise:9px 0; }
     .modalOverlay > .modalCard, .edDialog.modalOverlay > .modalCard, #learningSidebar > .learningSidebarCard {
-      transition:translate 165ms var(--ed-ease), background-color 170ms, color 150ms;
+      transition:translate var(--ed-sheet,165ms) var(--ed-ease), background-color 170ms, color 150ms;
     }
-    .modalOverlay.show > .modalCard { animation:none; }
     .modalOverlay:not(.show) { opacity:0; interactivity:inert; pointer-events:none; }
-    .modalOverlay:not(.show) > :is(.modalCard,.learningSidebarCard) { translate:var(--ed-rise); }
+    .modalOverlay:not(.show) > :is(.modalCard,.learningSidebarCard) { translate:var(--ed-rise,0 7px); }
+    /* Closing clears the profile immediately. Fade just the veil, never an empty title bar. */
+    #wordProfile:not(.show) > .modalCard:has(> .modalBody:empty) { visibility:hidden; }
     @starting-style {
       .modalOverlay.show { opacity:0; }
-      .modalOverlay.show > :is(.modalCard,.learningSidebarCard) { translate:var(--ed-rise); }
+      .modalOverlay.show > :is(.modalCard,.learningSidebarCard) { translate:var(--ed-rise,0 7px); }
+    }
+
+    /* Native detail sheets can fade out only where the top layer can be
+       retained visually after close() has already returned focus. */
+    @supports (overlay:auto) {
+      .edDetail, .edDetail::backdrop {
+        --ed-fade:155ms;
+        transition:opacity var(--ed-fade) ease-out, translate 155ms var(--ed-ease),
+          display var(--ed-fade) allow-discrete, overlay var(--ed-fade) allow-discrete;
+      }
+      .edDetail[open], .edDetail[open]::backdrop { animation:none; --ed-fade:195ms; }
+      .edDetail[open] { transition-duration:195ms,245ms,195ms,195ms; }
+      .edDetail:not([open]), .edDetail:not([open])::backdrop { opacity:0; pointer-events:none; interactivity:inert; }
+      .edDetail:not([open]) { translate:0 12px; }
+      @starting-style {
+        .edDetail[open], .edDetail[open]::backdrop { opacity:0; }
+        .edDetail[open] { translate:0 12px; }
+      }
     }
 
     @media (max-width:820px) {
