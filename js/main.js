@@ -1064,7 +1064,10 @@ async function lookupWord(word) {
 
   try {
     const direct = await getECDICTEntry(normalized);
-    const lemmaHit = await getLemmaEntry(normalized);
+    // The old local lemma store keeps one preferred parent. Neither spelling
+    // can safely use that preference or the generic -s stripping fallback.
+    const exactOnly = normalized === "lives" || normalized === "less";
+    const lemmaHit = exactOnly ? null : await getLemmaEntry(normalized);
 
     // 0.5.1：即使变形词本身在 ECDICT 有条目，也优先补出原形信息。
     if (lemmaHit && lemmaHit.lemma && lemmaHit.lemma !== normalized) {
@@ -1105,6 +1108,7 @@ async function lookupWord(word) {
       };
     }
 
+    if (exactOnly) return null;
     const candidates = [];
     if (normalized.endsWith("ies") && normalized.length > 4)
       candidates.push(normalized.slice(0, -3) + "y");
@@ -5448,6 +5452,17 @@ function configureDictionaryLookupService() {
 }
 
 function toLegacyLookupResult(outcome) {
+  // Keep the original specialty sense and cached rows intact. Only enrich
+  // the two known incomplete exact ECDICT responses, never a contextual gloss.
+  const surface = normalizeWord(outcome.query || "");
+  if (surface === outcome.headword && ["legacy_ecdict", "supabase_core", "dictionary_cache"].includes(outcome.source)) {
+    if (surface === "chasing" && outcome.translation === "[建] 周镂") {
+      outcome = { ...outcome, translation: "v. 追赶；追求；追着索要（chase 的现在分词）\nn. 雕花工艺；[建] 周镂" };
+    }
+    if (surface === "lives" && outcome.translation === "life的复数") {
+      outcome = { ...outcome, phonetic: "", translation: "v. 居住；生活；活着（live 的第三人称单数）\nn. 生命；生活；人生（life 的复数）" };
+    }
+  }
   // The core entry translates "suggestions box". Repair only that exact
   // response after the cache, never the lemma, a context gloss or saved data.
   if ((outcome.source === "supabase_core" || outcome.source === "dictionary_cache") &&

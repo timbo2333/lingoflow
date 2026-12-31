@@ -2,7 +2,7 @@
 //
 // Storage layout (independent from EnglishReaderECDICT):
 //   IndexedDB  : LingoFlowCoreLemmaDB (version 1)
-//   Stores     : "meta" (single record: { key:"pack", manifest, text })
+//   Stores     : "meta" (one record per snapshot)
 //
 // Load flow on first need (lazy, non-blocking on startup):
 //   memory map ← IndexedDB "meta" → if version-valid and parseable
@@ -31,24 +31,24 @@
   const DB_NAME = "LingoFlowCoreLemmaDB";
   const DB_VERSION = 1;
   const META_STORE = "meta";
-  const META_KEY = "pack";
 
   // Version lock — keep in sync with manifest dictionaryDataVersion
   // and coreSnapshotSha256 baked by scripts/build-dictionary-poc.py
   // --mode core-lemma-pack.
-  const EXPECTED_DATA_VERSION = "core-2026-08-16-e15991ce6e92";
+  const EXPECTED_DATA_VERSION = "core-880ae505125231d8";
+  const META_KEY = `pack:${EXPECTED_DATA_VERSION}`;
   const EXPECTED_LEMMA_PACK_VERSION = "core-lemma-pack-v1";
-  const EXPECTED_CORE_RULE = "dictionary-core-high-confidence-v1";
+  const EXPECTED_CORE_RULE = "dictionary-core-reviewed-v2";
   const EXPECTED_CORE_SHA256 =
-    "e15991ce6e9213ebdf73f7c494587866d5129fc217c81dd40d43c57e73632415";
+    "880ae505125231d8b0eca2e777b6935bf0c8300cf49cf7db01897ee26cb9bda5";
   const EXPECTED_LEMMA_SOURCE_SHA256 =
     "e255b097404e3e0052060e2ddf6e15a1414f577071d63d51d2ca0ce9dacee0fc";
   const EXPECTED_PACK_SHA256 =
-    "4d32fee17e33289a7529abe6dfee02557c417d033fa36703ee1e06cb8620bb39";
+    "15a3b00f550a8f4b572d346ab0b3a43c5330a25124c951e5ee2791149b3ff755";
   const EXPECTED_FORMAT_VERSION = "1";
-  const EXPECTED_FORM_COUNT = 86993;
-  const EXPECTED_CANDIDATE_PAIR_COUNT = 89112;
-  const EXPECTED_AMBIGUOUS_FORM_COUNT = 2101;
+  const EXPECTED_FORM_COUNT = 87260;
+  const EXPECTED_CANDIDATE_PAIR_COUNT = 89422;
+  const EXPECTED_AMBIGUOUS_FORM_COUNT = 2144;
   const EXPECTED_MAX_CANDIDATES_PER_FORM = 3;
   const VALID_TOKEN = /^[a-z]+(?:['-][a-z]+)*$/;
 
@@ -524,6 +524,7 @@
   global.LingoFlowCoreLemmaPack = Object.freeze({
     DB_NAME,
     DB_VERSION,
+    META_KEY,
     EXPECTED_DATA_VERSION,
     EXPECTED_LEMMA_PACK_VERSION,
     EXPECTED_CORE_SHA256,
