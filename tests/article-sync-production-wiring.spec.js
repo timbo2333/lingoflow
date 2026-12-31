@@ -205,13 +205,23 @@ test("Article status reflects synced, offline waiting, and multiple durable issu
     };
     await window.LingoFlowArticleSyncConflictUI.refresh();
     const synced = document.getElementById("settingsArticleSyncStatus").textContent;
+    const stages = [];
+    for (const [status, reason] of [
+      ["inactive", "restoring-session"], ["starting", "resolving-context"],
+      ["bootstrapping", "article-bootstrap-required"], ["starting", "reconciling-local-state"],
+      ["paused", "auth-paused"]
+    ]) {
+      appState = { ...appState, status, reason, syncStatus: undefined };
+      await window.LingoFlowArticleSyncConflictUI.refresh();
+      stages.push(document.getElementById("authArticleSyncStatus").textContent);
+    }
     appState = { ...appState, status: "paused", syncStatus: undefined, reason: "offline" };
     await window.LingoFlowArticleSyncConflictUI.refresh();
     const offline = document.getElementById("settingsArticleSyncStatus").textContent;
     issues = [{ articleId: "a" }, { articleId: "b" }];
     await window.LingoFlowArticleSyncConflictUI.refresh();
     return {
-      synced,
+      synced, stages,
       offline,
       attention: document.getElementById("settingsArticleSyncStatus").textContent,
       accountAttention: document.getElementById("authArticleSyncStatus").textContent,
@@ -220,6 +230,7 @@ test("Article status reflects synced, offline waiting, and multiple durable issu
   });
   expect(result).toEqual({
     synced: "已同步",
+    stages: ["正在核验账号", "正在检查同步条件", "首次同步中，正在核对本机与云端文章", "正在核对本机文章", "同步暂时中断"],
     offline: "离线，等待同步",
     attention: "需要处理（2）",
     accountAttention: "需要处理（2）",

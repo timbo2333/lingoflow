@@ -342,7 +342,10 @@
     const specialFlowActive = otpActive || recoveryActive || resetRequestActive;
     if (recoveryActive) passwordUpdateAcknowledged = false;
     const presentation = syncPresentation(syncState, authState);
-    setHidden("authSignedOutPanel", authenticated);
+    const checking = authState.status === "authenticating" &&
+      ["restoring-session", "validating-session"].includes(authState.reason);
+    setHidden("authGuestNote", authenticated || checking || recoveryActive);
+    setHidden("authSignedOutPanel", authenticated || checking);
     setHidden("authSignedInPanel", !authenticated);
     setHidden("authModeTabs", specialFlowActive);
     setHidden("authForm", specialFlowActive);
@@ -387,11 +390,12 @@
         : "验证码已发送";
     }
 
+    element("accountButton")?.toggleAttribute("data-signed-in", authenticated);
     const accountLabel = element("homeAccountLabel") || element("accountButton");
     if (accountLabel) {
       accountLabel.textContent = recoveryActive
         ? "设置新密码"
-        : authenticated ? "已登录" : "登录 / 注册";
+        : checking ? "正在确认账号状态…" : authenticated ? "已登录" : "登录 / 注册";
     }
     const email = element("authUserEmail");
     if (email) email.textContent = authState.user?.email || "已登录";
@@ -442,7 +446,7 @@
       );
       const articleMessage = articleCount > 0
         ? articleSyncEnabled
-          ? "确认本机数据关联后，文章会自动同步。阅读进度云同步默认关闭，可在设置中开启。"
+          ? "确认本机数据关联后，普通文章会自动同步，定制短文仅保存在本机。阅读进度云同步默认关闭，可在设置中开启。"
           : "文章同步能力尚未向普通用户启用，因此文章目前仍只保存在本设备。"
         : "";
       activationMessage.textContent = assets.length

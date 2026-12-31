@@ -84,9 +84,9 @@
       <button id="homeSettingsButton" class="secondary compactButton topSettingsButton"
               type="button" onclick="openSettings()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-settings"/></svg><span>设置</span></button>
       <div class="edModes" role="group" aria-label="页面外观">
-        <button type="button" data-appearance="light" aria-label="日间" title="日间"><svg class="learningIcon" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
-        <button type="button" data-appearance="dark" aria-label="夜间" title="夜间"><svg class="learningIcon" aria-hidden="true"><path d="M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z"/></svg></button>
-        <button type="button" data-appearance="system" aria-label="跟随系统" title="跟随系统"><svg class="learningIcon" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg></button>
+        <button type="button" data-appearance="light" aria-label="日间" title="日间"><svg viewBox="0 0 24 24" class="learningIcon" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+        <button type="button" data-appearance="dark" aria-label="夜间" title="夜间"><svg viewBox="0 0 24 24" class="learningIcon" aria-hidden="true"><path d="M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z"/></svg></button>
+        <button type="button" data-appearance="system" aria-label="跟随系统" title="跟随系统"><svg viewBox="0 0 24 24" class="learningIcon" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg></button>
       </div>
       <button id="learningMenuButton" class="learningMenuButton" type="button"
               aria-label="打开导航菜单" aria-expanded="false" aria-controls="learningSidebar">
@@ -117,7 +117,7 @@
       <div class="modalHeader">
         <div>
           <div id="authModalTitle" class="modalTitle">账号</div>
-          <div class="modalSub">无需登录也能使用。关联后可同步收藏与文章。</div>
+          <div id="authGuestNote" class="modalSub">无需登录也能使用。关联后可同步收藏与普通文章。</div>
         </div>
         <button id="authModalClose" class="iconClose" type="button" aria-label="关闭账号"><svg class="learningIcon" aria-hidden="true"><use href="#learningIcon-close"/></svg></button>
       </div>
@@ -306,7 +306,7 @@
 
       <div id="authFeedback" class="authFeedback" role="status" aria-live="polite"></div>
       <div id="authPrivacyNote" class="settingsNote">
-        未登录时，数据主要保存在本设备。登录并关联本机数据后，收藏、收藏学习状态与文章会同步到云端。阅读进度云同步可在设置中开启，查询记录与阅读偏好保存在本机。退出登录不会删除本地数据。目前暂不提供自助删除账号，如需删除账号及云端数据，请<a href="mailto:timbo219917@gmail.com">联系开发者</a>。
+        未登录时，数据主要保存在本设备。登录并关联本机数据后，收藏、收藏学习状态与文章会同步到云端。定制短文不在同步范围内。阅读进度云同步可在设置中查看和开启。查询记录与阅读偏好保存在本机。退出登录不会删除本地数据。目前暂不提供自助删除账号，如需删除账号及云端数据，请<a href="mailto:timbo219917@gmail.com">联系开发者</a>。
       </div>
     </div>
   </div>
@@ -560,7 +560,7 @@
           <header class="edPageHead">
             <div><div class="edKicker">MY JOURNAL</div><h2 id="learningArchiveTitle" tabindex="-1">学习档案</h2></div>
             <div><button type="button" class="secondary" onclick="openHomeLookup()">查词</button>
-            <button type="button" id="edCompose">定制读物 →</button></div>
+            <button type="button" id="edCompose">定制短文 →</button></div>
           </header>
           <nav class="edTabs" aria-label="档案分类">
             <button type="button" data-journal="review" aria-pressed="true">回顾</button>
@@ -736,10 +736,10 @@
                 <div><dt>跳过</dt><dd data-practice="skippedCount"></dd></div>
                 <div data-practice="revealCountRow" hidden><dt data-practice="revealCountLabel">查看原句</dt><dd data-practice="revealedCount"></dd></div>
                 <div><dt>未完成</dt><dd data-practice="remainingCount"></dd></div>
-                <div><dt>检查差异</dt><dd data-practice="differenceCount"></dd></div>
+                <div><dt>作答差异数</dt><dd data-practice="differenceCount"></dd></div>
                 <div><dt>使用提示</dt><dd data-practice="hintCount"></dd></div>
               </dl>
-              <button type="button" data-practice="again">再练一轮</button>
+              <button type="button" data-practice="again">返回练习选择</button>
             </section>
             <p data-practice="audioNotice" role="status"></p>
             <p data-practice="memoryStatus" role="status"></p>
@@ -785,7 +785,7 @@
     </div>
 
     <div id="backupReminder" class="backupReminder">
-      <span>你已有一段时间未导出旧版学习备份。</span>
+      <span>查词记录仅保存在本机。旧版备份可留存这些记录，不包含当前收藏。</span>
       <button class="secondary compactButton" onclick="openSettings('compatibility')">查看旧版备份</button>
       <button class="secondary compactButton" onclick="dismissBackupReminder()">今天不提醒</button>
     </div>
@@ -888,7 +888,7 @@
             <div class="readerMoreActions">
               <button type="button" onclick="startNewArticleDraft()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-plus"/></svg>新草稿</button>
               <button id="myArticlesToolbarButton" type="button"
-                      onclick="openMyArticles()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg>我的文章</button>
+                      onclick="openMyArticles()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg>私人藏书</button>
               <button type="button" onclick="openVocabBook()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-history"/></svg>查询记录 <span id="vocabCountBadgeToolbar"></span></button>
               <button type="button" onclick="openFavorites()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-bookmark"/></svg>我的收藏 <span id="favoriteCountBadgeToolbar"></span></button>
               <button type="button" onclick="openSettings()"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-settings"/></svg>设置</button>
@@ -1031,7 +1031,7 @@
       <div class="modalHeader">
         <div>
           <div class="edKicker">MY EDITIONS</div>
-          <h2 id="myArticlesTitle" class="modalTitle"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg><span id="myArticlesViewTitle">我的文章</span></h2>
+          <h2 id="myArticlesTitle" class="modalTitle"><svg class="learningIcon" aria-hidden="true" focusable="false"><use href="#learningIcon-library"/></svg><span id="myArticlesViewTitle">私人藏书</span></h2>
           <div id="myArticlesSubtitle" class="modalSub">按最近阅读排序</div>
         </div>
         <button class="iconClose" type="button" aria-label="关闭我的文章"
@@ -1341,7 +1341,7 @@
                 查看需要处理的文章
               </button>
             </div>
-            <span class="settingsScopeNote">支持同步收藏、收藏学习状态与文章。查询记录和阅读偏好保存在本机。</span>
+            <span class="settingsScopeNote">支持同步收藏、收藏学习状态与文章。阅读进度可单独开启同步。查询记录和阅读偏好保存在本机，定制短文仅保存在当前浏览器。</span>
           </div>
           <button id="settingsAccountButton" class="secondary" type="button"
                   onclick="openAccountFromSettings()">登录 / 管理账号</button>
@@ -1411,7 +1411,7 @@
 
         <div class="backupGroup backupPrimaryGroup">
           <div class="backupGroupTitle">完整数据备份</div>
-          <div class="backupGroupHint">包含文章与阅读进度、收藏、学习状态、查询记录，以及阅读和朗读偏好。导入采用安全合并；遇到冲突会保留本地数据，不会静默覆盖。</div>
+          <div class="backupGroupHint">包含普通文章与阅读进度、收藏、学习状态、查询记录，以及阅读和朗读偏好。定制短文需单独导出。导入采用安全合并；遇到冲突会保留本地数据，不会静默覆盖。</div>
           <div class="backupButtonRow backupPrimaryActions">
             <button id="currentBackupExportButton" type="button"
                     onclick="exportCurrentBackup(this)">导出备份</button>

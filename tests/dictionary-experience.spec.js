@@ -155,3 +155,16 @@ test("settings and detail sheets release focus immediately, including with reduc
     await page.click(".edDock [data-learning-view=home]");
   }
 });
+
+test("设置初次读取创建空库后仍为未安装，中断导入不被当作空库", async ({ page }) => {
+  await page.evaluate(() => openSettings("offline"));
+  await page.reload();
+  await expect(page.locator("#dictImportStatus")).toContainText("未安装");
+  await expect(page.locator("#lemmaImportStatus")).toContainText("未安装");
+  await page.evaluate(async () => {
+    await setECDICTMetaValues({ ready: false, count: 0 });
+    renderDictionaryIntegrity(await inspectDictionaryIntegrity());
+  });
+  await expect(page.locator("#dictImportStatus")).toContainText("需要恢复");
+  await expect(page.locator("#lemmaImportStatus")).toContainText("未安装");
+});

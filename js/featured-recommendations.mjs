@@ -56,8 +56,13 @@ export function createFeaturedRecommendations(panel, { getOwner, readScope, read
       field("meta").textContent = `${article.topic} · ${article.level} · 约 ${article.minutes} 分钟`;
       const reasons = [];
       const name = terms => terms.map(term => `“${term.length > 64 ? term.slice(0, 63) + "…" : term}”`).join("、");
-      if (evidence.query.length) reasons.push(`正文含有近期查过的词或词形 ${name(evidence.query)}。`);
-      if (evidence.favorite.length) reasons.push(`正文含有收藏表达或其词形 ${name(evidence.favorite)}。`);
+      // Merge only identical matches in this article, after ranking.
+      const both = evidence.query.filter(term => evidence.favorite.includes(term));
+      const queried = evidence.query.filter(term => !both.includes(term));
+      const saved = evidence.favorite.filter(term => !both.includes(term));
+      if (both.length) reasons.push(`正文含有近期查过并收藏的表达或其词形 ${name(both)}。`);
+      if (queried.length) reasons.push(`正文含有近期查过的词或词形 ${name(queried)}。`);
+      if (saved.length) reasons.push(`正文含有收藏表达或其词形 ${name(saved)}。`);
       if (evidence.practice.length) reasons.push(`正文含有你用过提示或未能独立回忆的表达 ${name(evidence.practice)}。`);
       if (topicMatch && levelMatch) reasons.push("符合感兴趣的主题和偏好难度。");
       else if (topicMatch) reasons.push("符合感兴趣的主题。");

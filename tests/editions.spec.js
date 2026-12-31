@@ -88,6 +88,7 @@ test("narrow viewport, failed artwork, reduced motion and appearance preferences
   await expect(lead(page)).toHaveCSS("--cloth", /^#/);
   await expect(lead(page)).toContainText("Just Five More Minutes");
   expect(await shellWidth(page)).toBe(0);
+  await expect(page.locator(".edModes svg[viewBox='0 0 24 24']")).toHaveCount(3);
   await page.locator("[data-appearance=dark]").click();
   await page.reload();
   await expect(page.locator("body")).toHaveClass(/darkMode/);

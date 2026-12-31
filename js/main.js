@@ -1339,7 +1339,7 @@ function getMissingDictionaryParts(integrity) {
 function showDictionaryNeedsPreparation(integrity, options = {}) {
   const wasReady = localStorage.getItem(DICTIONARY_WAS_READY_KEY) === "1";
   const forceGuide = Boolean(options.forceGuide);
-  const detail = integrity?.databasePresent === false
+  const detail = integrity?.databasePresent === false || (integrity?.ecdict?.uninstalled && integrity?.lemma?.uninstalled)
     ? "完整离线词典未安装（可选）。约 68 MB，下载后断网也可查询更多词汇。"
     : integrity?.databasePresent === null
       ? "完整离线词典是可选项；可在设置中检查或下载，下载后支持更多离线查询。"
@@ -1739,16 +1739,17 @@ async function inspectDictionaryIntegrity() {
     );
   }
 
-  const keys = [
-    "ready", "count", "dictionaryVersion", "importedAt", "source",
-    "lemma_ready", "lemma_count", "lemma_dictionaryVersion", "lemma_importedAt", "lemma_source"
-  ];
+  const entryKeys = ["ready", "count", "dictionaryVersion", "importedAt", "source", ...ECDICT_AUTO_CHECKPOINT_KEYS];
+  const lemmaKeys = ["lemma_ready", "lemma_count", "lemma_dictionaryVersion", "lemma_importedAt", "lemma_source"];
   const [meta, entriesCount, lemmasCount] = await Promise.all([
-    getECDICTMetaValues(keys),
+    getECDICTMetaValues([...entryKeys, ...lemmaKeys]),
     countECDICTStore("entries"),
     countECDICTStore("lemmas")
   ]);
 
+  // Reading settings can create empty stores. Even ready=false or a zero
+  // checkpoint is evidence of an attempted import, not a pristine store.
+  const untouched = (keys, count) => count === 0 && keys.every(key => meta[key] === undefined);
   const recordedEntries = Number(meta.count || 0);
   const recordedLemmas = Number(meta.lemma_count || 0);
   const managedECDICT = meta.source === "web-auto" || meta.source === "manual";
@@ -1783,6 +1784,7 @@ async function inspectDictionaryIntegrity() {
     databasePresent: true,
     ecdict: {
       complete: ecdictComplete,
+      uninstalled: untouched(entryKeys, entriesCount),
       ready: meta.ready === true,
       recordedCount: recordedEntries,
       actualCount: entriesCount,
@@ -1791,6 +1793,7 @@ async function inspectDictionaryIntegrity() {
     },
     lemma: {
       complete: lemmaComplete,
+      uninstalled: untouched(lemmaKeys, lemmasCount),
       ready: meta.lemma_ready === true,
       recordedCount: recordedLemmas,
       actualCount: lemmasCount,
@@ -1806,7 +1809,7 @@ function renderDictionaryIntegrity(integrity) {
 
   status.textContent = integrity.ecdict.complete
     ? `✅ ECDICT 已就绪：${integrity.ecdict.actualCount.toLocaleString()} 条`
-    : integrity.databasePresent === false
+    : integrity.databasePresent === false || integrity.ecdict.uninstalled
       ? "完整 ECDICT：未安装（可选）"
       : integrity.databasePresent === null
         ? "完整 ECDICT：可在设置中检查（可选）"
@@ -1814,7 +1817,7 @@ function renderDictionaryIntegrity(integrity) {
 
   lemmaStatus.textContent = integrity.lemma.complete
     ? `✅ Lemma 已就绪：${integrity.lemma.actualCount.toLocaleString()} 条映射`
-    : integrity.databasePresent === false
+    : integrity.databasePresent === false || integrity.lemma.uninstalled
       ? "旧版词形库：未安装（可选）"
       : integrity.databasePresent === null
         ? "旧版词形库：可在设置中检查（可选）"
@@ -6024,18 +6027,20 @@ function updateSettingsAccountSummary() {
   const accountButton = document.getElementById("settingsAccountButton");
   const syncBadge = document.getElementById("favoriteSyncStatusBadge");
 
+  const checking = authState.status === "authenticating" &&
+    ["restoring-session", "validating-session"].includes(authState.reason);
   if (accountValue) {
-    accountValue.textContent = authenticated
+    accountValue.textContent = checking ? "正在确认账号状态…" : authenticated
       ? (authState.user?.email || "已登录")
       : "未登录";
   }
   if (syncValue) {
-    syncValue.textContent = syncBadge?.textContent || (
+    syncValue.textContent = checking ? "正在核验" : syncBadge?.textContent || (
       authenticated ? "正在检查收藏与学习状态同步…" : "数据保存在当前设备"
     );
   }
   if (accountButton) {
-    accountButton.textContent = authenticated ? "管理账号" : "登录 / 注册";
+    accountButton.textContent = checking || authenticated ? "管理账号" : "登录 / 注册";
   }
   void window.LingoFlowArticleSyncConflictUI?.refresh?.();
 }
@@ -8293,7 +8298,7 @@ async function openFeaturedArticle(article, signal, view = "featured") {
     }
   }
   if (!isCurrent()) return false;
-  if (saved.deletedAt) throw new Error("这篇文章在「我的文章 → 最近删除」中。恢复后可以继续阅读。");
+  if (saved.deletedAt) throw new Error("这篇文章在「私人藏书 → 最近删除」中。恢复后可以继续阅读。");
   if (view === "featured") featuredPage?.rememberPosition(article.id);
   return openSavedArticle(saved.id, { draftConfirmed: true, isCurrent, featured: article });
 }
@@ -8853,7 +8858,7 @@ function updateMyArticlesViewUI() {
       ? "可恢复已删除的普通文章。定制短文仅可从已导出的 JSON 重新导入。"
       : "按最近阅读或收录时间排序";
   }
-  if (viewButton) viewButton.textContent = deletedView ? "← 我的文章" : "最近删除";
+  if (viewButton) viewButton.textContent = deletedView ? "← 私人藏书" : "最近删除";
   if (newDraftButton) newDraftButton.hidden = deletedView;
   updateMyArticlesFilterUI(deletedView);
   updateMyArticlesSearchUI(deletedView);

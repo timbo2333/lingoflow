@@ -148,3 +148,18 @@ test("retry recalculates from the accepted catalog and keeps the active director
   await expect(page.locator(".featuredArticle")).toContainText("窗边的香草");
   expect(await page.evaluate(() => LingoFlowArticleLibrary.listArticles())).toEqual([]);
 });
+
+test("同一正文表达既查过又收藏时仅展示一次，保留其他命中", async ({ page }) => {
+  await launch(page);
+  await lookup(page, "shop");
+  await page.evaluate(() => {
+    LingoFlowFavoriteRepository.create({ type: "word", text: "shop", meaning: "商店" });
+    LingoFlowFavoriteRepository.create({ type: "phrase", text: "five more minutes", meaning: "再给五分钟" });
+  });
+  await nav(page, "精选阅读");
+  const reasons = cards(page).filter({ hasText: "Just Five More Minutes" })
+    .locator('[data-recommendation-card="reasons"]');
+  await expect(reasons).toContainText(/近期查过并收藏.*“shop”/i);
+  await expect(reasons).toContainText(/收藏表达或其词形 “five more minutes”/i);
+  expect((await reasons.textContent()).match(/“shop”/gi)).toHaveLength(1);
+});

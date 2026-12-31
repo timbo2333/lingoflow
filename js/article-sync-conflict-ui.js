@@ -108,6 +108,9 @@
       return { state: "disabled", text: "未启用" };
     }
     if (appState.status === "inactive") {
+      if (["restoring-session", "validating-session"].includes(appState.reason)) {
+        return { state: "preparing", text: "正在核验账号" };
+      }
       return appState.reason === "workspace-required"
         ? { state: "waiting", text: "待关联" }
         : { state: "waiting", text: "登录后同步" };
@@ -116,14 +119,21 @@
       return { state: "attention", text: appState.reason === "workspace-owner-mismatch"
         ? "账号待处理" : "同步受阻" };
     }
-    if (["starting", "bootstrapping"].includes(appState.status)) {
-      return { state: "preparing", text: "正在准备" };
+    if (appState.status === "bootstrapping") {
+      return { state: "preparing", text: "首次同步中，正在核对本机与云端文章" };
+    }
+    if (appState.status === "starting") {
+      return { state: "preparing", text: appState.reason === "reconciling-local-state"
+        ? "正在核对本机文章" : "正在检查同步条件" };
     }
     if (appState.syncStatus === "syncing") {
       return { state: "syncing", text: "正在同步" };
     }
-    if (appState.status === "paused" || appState.reason === "offline") {
+    if (appState.reason === "offline") {
       return { state: "waiting", text: "离线，等待同步" };
+    }
+    if (appState.status === "paused") {
+      return { state: "waiting", text: "同步暂时中断" };
     }
     if (appState.status === "active" && appState.syncStatus === "synced") {
       return { state: "synced", text: "已同步" };
