@@ -911,7 +911,7 @@ test("匿名设备只有 Article 时，首次登录必须确认归属", async ({
   await expect(page.locator("#workspaceActivationMessage"))
     .toContainText("5 篇本地文章");
   await expect(page.locator("#workspaceActivationMessage"))
-    .toContainText("文章会在 Workspace 确认后安全同步");
+    .toContainText("确认本机数据关联后，普通文章会自动同步，定制短文仅保存在本机");
   await expect(page.locator("#workspaceActivationMessage"))
     .toContainText("阅读进度云同步默认关闭");
   await expect(page.locator("#workspaceActivateButton")).toHaveText("确认关联");
@@ -1036,6 +1036,7 @@ test("认证离开等待状态进入未登录时也清除临时确认提示", as
   }, OWNER_A);
   expect(waitingMessage).toBe("正在确认账号状态…");
   await waitForAuth(page, "signed-out");
+  await expect(page.locator("#accountButton")).not.toHaveAttribute("data-signed-in", "");
   await expect(page.locator("#authFeedback")).toHaveText("");
 });
 
@@ -1473,4 +1474,29 @@ test("切换事务失败会回滚本地用户资产，并保持 Account A bindin
   expect(result.article.id).toBe(article.id);
   expect(result.preferences).toBe(JSON.stringify({ lineHeight: 2 }));
   await waitForSync(page, "blocked", "workspace-owner-mismatch");
+});
+
+test("会话复核时不闪回登录表单，确认后仅标记已登录", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page);
+  await waitForSync(page, "ready");
+  const pending = await page.evaluate(id => {
+    window.__productAuthEmit("SIGNED_IN", { user: { id, email: "alpha@example.test" } });
+    const hidden = selector => document.querySelector(selector).hidden;
+    return {
+      reason: LingoFlowSupabaseAuth.getState().reason,
+      signedOutHidden: hidden("#authSignedOutPanel"),
+      signedInHidden: hidden("#authSignedInPanel"),
+      header: document.querySelector("#homeAccountLabel").textContent,
+      settings: document.querySelector("#settingsAccountValue").textContent
+    };
+  }, OWNER_A);
+  expect(pending).toEqual({
+    reason: "validating-session", signedOutHidden: true, signedInHidden: true,
+    header: "正在确认账号状态…", settings: "正在确认账号状态…"
+  });
+  await waitForAuth(page, "authenticated");
+  await expect(page.locator("#accountButton")).toHaveAttribute("data-signed-in", "");
+  await expect(page.locator("#authSignedInPanel")).toBeVisible();
+  await expect(page.locator("#authGuestNote")).toBeHidden();
 });

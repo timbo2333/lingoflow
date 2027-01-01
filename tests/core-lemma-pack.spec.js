@@ -422,7 +422,7 @@ test("corrupt cached text fails SHA validation and only its Pack cache is remove
       request.onsuccess = () => {
         const db = request.result;
         const tx = db.transaction("meta", "readwrite");
-        tx.objectStore("meta").put({ key: "pack", manifest, text: "{}" });
+        tx.objectStore("meta").put({ key: pack.META_KEY, manifest, text: "{}" });
         tx.oncomplete = () => { db.close(); resolve(); };
         tx.onerror = () => { db.close(); reject(tx.error); };
       };
@@ -435,7 +435,7 @@ test("corrupt cached text fails SHA validation and only its Pack cache is remove
       request.onsuccess = () => {
         const db = request.result;
         const tx = db.transaction("meta", "readonly");
-        const get = tx.objectStore("meta").get("pack");
+        const get = tx.objectStore("meta").get(pack.META_KEY);
         get.onsuccess = () => { db.close(); resolve(Boolean(get.result)); };
         get.onerror = () => { db.close(); resolve(true); };
       };

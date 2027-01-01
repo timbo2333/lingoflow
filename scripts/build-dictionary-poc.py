@@ -24,6 +24,10 @@ POC_RULE_VERSION = "dictionary-cloud-poc-v1"
 CORE_RULE_VERSION = "dictionary-core-high-confidence-v1"
 POC_DEFAULT_LIMIT = 400
 CORE_DEFAULT_LIMIT = 60_000
+BASELINE_MD5 = "d473d513720dcadeeaf809fd2991f480"
+ADDITIONS_FILE = REPO / "scripts" / "core-additions.tsv"
+# lemma.en.txt treats some acronyms like regular English base words.
+EXCLUDED_RELATIONS = {("less", "les"), ("abler", "abl"), ("ablest", "abl"), ("was", "wa")}
 EXAM_TAGS = {"zk", "gk", "cet4", "cet6", "ky", "toefl", "ielts", "gre"}
 APOSTROPHES = str.maketrans({
     "\u2018": "'", "\u2019": "'", "\u201b": "'", "\u02bc": "'",
@@ -168,7 +172,9 @@ def rejection_reason(raw_word: str, canonical: str, normalized: str, translation
 
 def read_candidates() -> tuple[list[dict], dict[str, set[str]], dict]:
     lemma_frequencies, form_lemmas = read_lemma_signals()
-    canonical_counts: Counter = Counter()
+    # Raw multiplicity is retained only for the audit and frozen v1 snapshot.
+    raw_counts: Counter = Counter()
+    eligible_counts: Counter = Counter()
     rejected_counts: Counter = Counter({reason: 0 for reason in REJECTION_REASONS})
     signal_rows = []
     source_record_count = 0
@@ -180,7 +186,7 @@ def read_candidates() -> tuple[list[dict], dict[str, set[str]], dict]:
                 raw_word = row.get("word") or ""
                 canonical, normalized = canonicalize(raw_word)
                 if canonical:
-                    canonical_counts[canonical] += 1
+                    raw_counts[canonical] += 1
 
                 translation = row.get("translation") or ""
                 reason = rejection_reason(raw_word, canonical, normalized, translation)
@@ -201,7 +207,9 @@ def read_candidates() -> tuple[list[dict], dict[str, set[str]], dict]:
                     rejected_counts["no_ranking_signal"] += 1
                     continue
 
+                eligible_counts[canonical] += 1
                 signal_rows.append({
+                    "source_word": raw_word,
                     "word": canonical,
                     "phonetic": row.get("phonetic") or "",
                     "translation": translation,
@@ -210,8 +218,9 @@ def read_candidates() -> tuple[list[dict], dict[str, set[str]], dict]:
                 })
 
     collision_keys = {
-        word for word, count in canonical_counts.items() if count > 1
+        word for word, count in eligible_counts.items() if count > 1
     }
+    raw_collisions = {word: count for word, count in raw_counts.items() if count > 1}
     candidates = []
     for entry in signal_rows:
         if entry["word"] in collision_keys:
@@ -225,9 +234,13 @@ def read_candidates() -> tuple[list[dict], dict[str, set[str]], dict]:
         "rejected_counts": rejected_counts,
         "canonical_collision_count": len(collision_keys),
         "canonical_collision_entry_count": sum(
-            count for count in canonical_counts.values() if count > 1
+            count for count in eligible_counts.values() if count > 1
         ),
         "collision_keys": collision_keys,
+        "collision_audit": {
+            word: {"raw": count, "eligible": eligible_counts[word]}
+            for word, count in sorted(raw_collisions.items())
+        },
         "signal_backed_candidate_count": len(candidates),
     }
     return candidates, form_lemmas, stats
@@ -279,7 +292,6 @@ def select_core_dataset(candidates: list[dict], limit: int) -> list[dict]:
 
 CORE_LEMMA_PACK_FORMAT_VERSION = "1"
 CORE_LEMMA_PACK_VERSION = "core-lemma-pack-v1"
-CORE_LEMMA_PACK_DICTIONARY_DATA_VERSION = "core-2026-08-16-e15991ce6e92"
 CORE_LEMMA_PACK_FILENAME = "core-lemma-candidates.json"
 CORE_LEMMA_MANIFEST_FILENAME = "core-lemma-manifest.json"
 
@@ -288,6 +300,7 @@ def build_core_lemma_pack(
     core_csv_path: Path,
     lemma_en_path: Path,
     output_dir: Path,
+    reviewed: dict | None = None,
 ) -> tuple[Path, Path, dict]:
     """Build the deterministic Core Lemma Pack.
 
@@ -321,6 +334,16 @@ def build_core_lemma_pack(
     #    that 60k Core uses, so form/lemma equivalence holds across both.
     lemma_frequencies, form_lemmas = read_lemma_signals(lemma_en_path)
 
+    if reviewed is None:
+        additions = read_additions()
+        if additions.keys() <= core_set:
+            reviewed = additions
+    if reviewed:
+        for lemma, entry in reviewed.items():
+            for form in entry["forms"]:
+                if lemma not in form_lemmas.get(form, set()):
+                    raise ValueError(f"Missing source relation: {form} -> {lemma}")
+
     # 3. Build a deterministic form -> sorted-candidates index.
     #    Within a form: candidates sorted by lemma frequency desc, then lemma asc.
     form_index: dict[str, list[tuple[str, int]]] = {}
@@ -331,6 +354,10 @@ def build_core_lemma_pack(
             lemmas,
             key=lambda name: (-lemma_frequencies.get(name, 0), name),
         ):
+            if (form, lemma) in EXCLUDED_RELATIONS:
+                continue
+            if reviewed and lemma in reviewed and lemma != form and form not in reviewed[lemma]["forms"]:
+                continue
             if lemma in seen:
                 continue
             seen.add(lemma)
@@ -385,12 +412,13 @@ def build_core_lemma_pack(
     candidate_pair_count = sum(len(c) for c in pack_dict.values())
     ambiguous_form_count = sum(1 for c in pack_dict.values() if len(c) > 1)
 
+    snapshot_sha = hashlib.sha256(core_csv_path.read_bytes()).hexdigest()
     manifest = {
         "formatVersion": CORE_LEMMA_PACK_FORMAT_VERSION,
         "lemmaPackVersion": CORE_LEMMA_PACK_VERSION,
-        "dictionaryDataVersion": CORE_LEMMA_PACK_DICTIONARY_DATA_VERSION,
-        "coreRule": CORE_RULE_VERSION,
-        "coreSnapshotSha256": hashlib.sha256(core_csv_path.read_bytes()).hexdigest(),
+        "dictionaryDataVersion": f"core-{snapshot_sha[:16]}",
+        "coreRule": "dictionary-core-reviewed-v2" if reviewed else CORE_RULE_VERSION,
+        "coreSnapshotSha256": snapshot_sha,
         "lemmaSourceSha256": lemma_source_sha256,
         "coreSnapshotCsvSizeBytes": core_csv_path.stat().st_size,
         "coreHeadwordCount": len(core_set),
@@ -407,8 +435,8 @@ def build_core_lemma_pack(
         ),
         "buildRule": (
             "for each lemma.en.txt form (builder-canonicalized + VALID_HEADWORD), "
-            "keep candidates whose canonical lemma is present in the 60k Core "
-            "snapshot; deduplicate identical form/lemma pairs; never collapse "
+            "keep supported candidates whose canonical lemma is present in the Core "
+            "snapshot; apply reviewed relation exclusions; deduplicate pairs; never collapse "
             "form -> single lemma; sort candidates by lemma frequency desc, then "
             "lemma code-point order."
         ),
@@ -419,14 +447,6 @@ def build_core_lemma_pack(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-
-    # Sanity self-check (would fail the build loudly if mismatched).
-    expected_dv = CORE_LEMMA_PACK_DICTIONARY_DATA_VERSION
-    if manifest["dictionaryDataVersion"] != expected_dv:
-        raise RuntimeError(
-            f"Manifest dictionaryDataVersion mismatch: "
-            f"{manifest['dictionaryDataVersion']} != {expected_dv}"
-        )
 
     return pack_path, manifest_path, {
         "core_row_count": core_row_count,
@@ -708,6 +728,7 @@ def write_outputs(
         "selection_reasons": dict(sorted(reason_counts.items())),
         "signal_distribution": signal_distribution(selected),
         "canonical_collision_count": source_stats["canonical_collision_count"],
+        "collision_audit": source_stats["collision_audit"],
         "canonical_collision_entry_count": source_stats["canonical_collision_entry_count"],
         "phonetic_nonempty_count": phonetic_count,
         "phonetic_null_count": len(selected) - phonetic_count,
@@ -755,12 +776,84 @@ def write_outputs(
     return report
 
 
+def read_additions() -> dict:
+    """Reviewed Chinese learner glosses. Only copy explicitly retained raw phonetics."""
+    additions = {}
+    with ADDITIONS_FILE.open(encoding="utf-8", newline="") as source:
+        for row in csv.DictReader(source, delimiter="\t"):
+            key = row["source"].lower()
+            if (not VALID_HEADWORD.fullmatch(key) or key in additions or
+                    not row["translation"].strip() or row["phonetic"] not in {"source", "omit"}):
+                raise ValueError(f"Invalid or duplicate addition: {key}")
+            additions[key] = {**row, "forms": set(row["forms"].split())}
+    return additions
+
+
+def frozen_baseline(candidates: list[dict], stats: dict) -> list[dict]:
+    # Reproduce the verified original once. Admission of new rows is separate.
+    original = [row for row in candidates if row["word"] not in stats["collision_audit"]]
+    base = select_core_dataset(original, CORE_DEFAULT_LIMIT)
+    if len(base) != CORE_DEFAULT_LIMIT or content_md5(base) != BASELINE_MD5:
+        raise ValueError("Original Core snapshot differs from the verified baseline")
+    return base
+
+
+def build_increment(output: Path, candidates: list[dict], forms: dict, stats: dict) -> dict:
+    base = frozen_baseline(candidates, stats)
+    reviewed = read_additions()
+    by_word = {row["word"]: row for row in candidates}
+    existing = {row["word"] for row in base}
+    delta = []
+    for key, item in reviewed.items():
+        if key in existing:
+            raise ValueError(f"Would overwrite existing word: {key}")
+        if key == "lives":
+            # Both inflections are valid. ECDICT only labels the plural noun.
+            if not {"live", "life"} <= forms.get(key, set()) or item["phonetic"] != "omit":
+                raise ValueError("Missing evidence for both senses of lives")
+            phonetic = ""
+        else:
+            row = by_word.get(key)
+            if not row or row["source_word"] != item["source"]:
+                raise ValueError(f"Missing or ambiguous original spelling: {key}")
+            phonetic = row["phonetic"] if item["phonetic"] == "source" else ""
+            if item["phonetic"] == "source" and not phonetic:
+                raise ValueError(f"Missing reviewed phonetic: {key}")
+        delta.append({"word": key, "translation": item["translation"], "phonetic": phonetic, "pos": ""})
+
+    combined = sorted(base + delta, key=lambda row: row["word"])
+    output.mkdir(parents=True, exist_ok=True)
+    for name, entries in [("core-dictionary.csv", combined), ("additions.csv", delta)]:
+        with (output / name).open("w", encoding="utf-8", newline="") as target:
+            writer = csv.DictWriter(target, fieldnames=CSV_FIELDS, extrasaction="ignore", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(entries)
+    _, _, pack = build_core_lemma_pack(output / "core-dictionary.csv", LEMMA_PATH, output, reviewed)
+    audit = {
+        word: {**counts, "included": word in reviewed}
+        for word, counts in stats["collision_audit"].items()
+    }
+    (output / "collision-audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
+    report = {
+        "base_digest": BASELINE_MD5,
+        "new_digest": content_md5(combined),
+        "added": len(delta),
+        "total": len(combined),
+        "delta_sha256": hashlib.sha256((output / "additions.csv").read_bytes()).hexdigest(),
+        "manifest": pack["manifest"],
+    }
+    (output / "increment.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--mode",
-        choices=("poc", "core", "core-lemma-pack"),
+        choices=("poc", "core", "core-lemma-pack", "core-increment"),
         default="poc",
+        help="Use core-increment for the reviewed, insert-only candidate. "
+             "core reranks and generates full-replacement SQL and is NOT incremental.",
     )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--output-dir", type=Path)
@@ -769,7 +862,7 @@ def main() -> None:
         "--core-csv",
         type=Path,
         help=(
-            "Path to an existing core-dictionary.csv produced by --mode core. "
+            "Path to a snapshot from core-increment or core. "
             "Required when --mode core-lemma-pack."
         ),
     )
@@ -779,6 +872,13 @@ def main() -> None:
         help="Lemma source file for --mode core-lemma-pack (defaults to repo lemma.en.txt).",
     )
     args = parser.parse_args()
+
+    if args.mode == "core-increment":
+        if args.output_dir is None or args.limit or args.seed_file or args.core_csv or args.lemma_file:
+            parser.error("core-increment requires only --output-dir and uses pinned inputs")
+        report = build_increment(args.output_dir, *read_candidates())
+        print(json.dumps(report, indent=2))
+        return
 
     if args.mode == "core-lemma-pack":
         if args.output_dir is None:

@@ -92,8 +92,11 @@ test("home starts the built-in practice and supports each round size", async ({ 
     await expect(practice(page, "completedCount")).toHaveText("0");
     await expect(practice(page, "skippedCount")).toHaveText("1");
     await expect(practice(page, "remainingCount")).toHaveText(String(size - 1));
+    await expect(practice(page, "again")).toHaveText("返回练习选择");
     await practice(page, "again").click();
   }
+  await page.locator('[data-review-mode="word"]').click();
+  await expect(page.locator('[data-review-mode="word"]')).toHaveAttribute("aria-pressed", "true");
 });
 
 test("articles select only their own immutable content and report missing sets", async ({ page }) => {

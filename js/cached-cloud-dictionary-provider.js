@@ -7,6 +7,20 @@
   const DICTIONARY_DATA_VERSION =
     "core-2026-08-16-e15991ce6e92";
 
+  // Isolate newly admitted keys from v1 misses. Unchanged words keep their
+  // existing IndexedDB keys, including previously downloaded definitions.
+  const INCREMENT_VERSION = "core-880ae505125231d8";
+  const ADDED_WORDS = new Set([
+    "a ability able ad age all ally am an ant api app arch art as at audio bar be bin but",
+    "by cap cat cent chart clinic color core counter cross dig disc double dr earth end",
+    "enter etc extra far fiber for form gate grade graph head i icon in its lab later less",
+    "let like lip lives log logic logical logo long lot man me meal men mess met meter",
+    "metro mind mist most mr mrs must my no nor of off on one or out over pan past path per",
+    "phone photo physical pond post pot protective radio resist say scope self set ship",
+    "shock sing some speak specific step style tax the them top typo under up verse walk",
+    "what wise with yes zoo"
+  ].join(" ").split(" "));
+
   function createCacheKey(dataVersion, canonicalWord) {
     return `${dataVersion}:${canonicalWord}`;
   }
@@ -186,8 +200,8 @@
       throw new TypeError("Cached Cloud Dictionary canonical key helper is unavailable.");
     }
 
-    const dataVersion = String(options.dataVersion || DICTIONARY_DATA_VERSION).trim();
-    if (!dataVersion) throw new TypeError("Dictionary data version is required.");
+    const defaultVersion = String(options.dataVersion || DICTIONARY_DATA_VERSION).trim();
+    if (!defaultVersion) throw new TypeError("Dictionary data version is required.");
 
     const persistentCache = options.persistentCache || createPersistentCache(options);
     if (typeof persistentCache?.get !== "function" ||
@@ -206,6 +220,8 @@
           return await cloudProvider.lookup(request);
         }
 
+        const added = ADDED_WORDS.has(canonicalWord) && !options.dataVersion;
+        const dataVersion = added ? INCREMENT_VERSION : defaultVersion;
         const cacheKey = createCacheKey(dataVersion, canonicalWord);
         const expected = { cacheKey, dataVersion, canonicalWord };
         let cachedRecord = validateRecord(memory.get(cacheKey), expected);
@@ -238,7 +254,8 @@
         let record = null;
         if (result?.status === "found") {
           record = createFoundRecord(result, expected);
-        } else if (result?.status === "not_found") {
+        // A stale server or a rollback may temporarily lack the new rows.
+        } else if (!added && result?.status === "not_found") {
           record = {
             ...expected,
             status: "not_found",

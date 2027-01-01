@@ -97,6 +97,12 @@
           return { ...exact, query };
         }
 
+        // During mixed-version operation a miss must not select the acronym
+        // LES or turn the ambiguous verb/noun "lives" into a single sense.
+        if (surface === "less" || surface === "lives") {
+          return { status: "not_found", query };
+        }
+
         let candidateSource;
         try {
           candidateSource = normalizeCandidateSourceResult(

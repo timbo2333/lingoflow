@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import importlib.util
 import json
@@ -8,9 +9,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "build-dictionary-poc.py"
-EXPECTED_CORE_SHA256 = "e15991ce6e9213ebdf73f7c494587866d5129fc217c81dd40d43c57e73632415"
+BASELINE_SHA256 = "e15991ce6e9213ebdf73f7c494587866d5129fc217c81dd40d43c57e73632415"
+EXPECTED_CORE_SHA256 = "880ae505125231d8b0eca2e777b6935bf0c8300cf49cf7db01897ee26cb9bda5"
 EXPECTED_LEMMA_SHA256 = "e255b097404e3e0052060e2ddf6e15a1414f577071d63d51d2ca0ce9dacee0fc"
-EXPECTED_PACK_SHA256 = "4d32fee17e33289a7529abe6dfee02557c417d033fa36703ee1e06cb8620bb39"
+EXPECTED_PACK_SHA256 = "15a3b00f550a8f4b572d346ab0b3a43c5330a25124c951e5ee2791149b3ff755"
 
 
 def load_builder():
@@ -25,10 +27,7 @@ class DictionaryCoreBuilderTests(unittest.TestCase):
     def setUpClass(cls):
         cls.builder = load_builder()
         cls.candidates, cls.form_lemmas, cls.source_stats = cls.builder.read_candidates()
-        cls.selected = cls.builder.select_core_dataset(
-            cls.candidates,
-            cls.builder.CORE_DEFAULT_LIMIT,
-        )
+        cls.selected = cls.builder.frozen_baseline(cls.candidates, cls.source_stats)
         cls.output = tempfile.TemporaryDirectory(prefix="lingoflow-core-builder-test.")
         manifest = json.loads(cls.builder.MANIFEST_PATH.read_text(encoding="utf-8"))
         cls.report = cls.builder.write_outputs(
@@ -47,7 +46,7 @@ class DictionaryCoreBuilderTests(unittest.TestCase):
 
     def test_core_snapshot_is_deterministic(self):
         candidates, _form_lemmas, source_stats = self.builder.read_candidates()
-        selected = self.builder.select_core_dataset(candidates, 60_000)
+        selected = self.builder.frozen_baseline(candidates, source_stats)
 
         self.assertEqual(
             [entry["word"] for entry in selected],
@@ -58,8 +57,8 @@ class DictionaryCoreBuilderTests(unittest.TestCase):
             self.builder.content_md5(self.selected),
         )
         csv_path = Path(self.report["outputs"]["csv"])
-        self.assertEqual(hashlib.sha256(csv_path.read_bytes()).hexdigest(), EXPECTED_CORE_SHA256)
-        self.assertEqual(self.report["csv_sha256"], EXPECTED_CORE_SHA256)
+        self.assertEqual(hashlib.sha256(csv_path.read_bytes()).hexdigest(), BASELINE_SHA256)
+        self.assertEqual(self.report["csv_sha256"], BASELINE_SHA256)
         self.assertEqual(source_stats["source_record_count"], 770_611)
 
     def test_core_count_filters_collisions_and_preserves_nullable_fields(self):
@@ -70,10 +69,31 @@ class DictionaryCoreBuilderTests(unittest.TestCase):
         self.assertTrue(all(self.builder.VALID_HEADWORD.fullmatch(word) for word in words))
         self.assertTrue(all(entry["translation"].strip() for entry in self.selected))
         self.assertTrue(all(self.builder.signal_source_count(entry["signals"]) > 0 for entry in self.selected))
-        self.assertEqual(self.report["canonical_collision_count"], 1_832)
+        self.assertEqual(len(self.report["collision_audit"]), 1_832)
         self.assertEqual(self.report["phonetic_null_count"], 11_582)
         self.assertEqual(self.report["translation_nonempty_count"], 60_000)
         self.assertEqual(self.report["pos_null_count"], 60_000)
+
+    def test_rejected_affixes_cannot_veto_a_unique_word_but_real_duplicates_are_blocked(self):
+        for key in ["radio", "less", "in", "age"]:
+            audit = self.source_stats["collision_audit"][key]
+            self.assertGreater(audit["raw"], 1)
+            self.assertEqual(audit["eligible"], 1)
+            self.assertIn(key, {entry["word"] for entry in self.candidates})
+        original = self.builder.DICTIONARY_DIR
+        with tempfile.TemporaryDirectory() as folder:
+            self.builder.DICTIONARY_DIR = Path(folder)
+            try:
+                Path(folder, "ecdict-001.csv").write_text(
+                    "word,translation,bnc\nradio,广播,10\nradio-,前缀,1\n"
+                    "test,测试,5\nTest,检测,6\nsea,海,9\nsea,,1\n", encoding="utf-8"
+                )
+                candidates, _, stats = self.builder.read_candidates()
+            finally:
+                self.builder.DICTIONARY_DIR = original
+        self.assertEqual({r["word"] for r in candidates}, {"radio", "sea"})
+        self.assertEqual(stats["collision_keys"], {"test"})
+        self.assertEqual(stats["rejected_counts"]["canonical_collision"], 2)
 
     def test_core_import_is_transactional_staging_replace(self):
         sql = Path(self.report["outputs"]["sql"]).read_text(encoding="utf-8")
@@ -107,8 +127,22 @@ class DictionaryCoreBuilderTests(unittest.TestCase):
 
     def test_core_lemma_pack_rebuilds_without_a_checked_in_core_csv(self):
         output = Path(self.output.name) / "rebuilt-lemma-pack"
+        increment = self.builder.build_increment(
+            output, self.candidates, self.form_lemmas, self.source_stats
+        )
+        self.assertEqual(increment["added"], 128)
+        self.assertEqual(increment["total"], 60_128)
+        with (output / "core-dictionary.csv").open() as source:
+            combined = {row["word"]: row for row in csv.DictReader(source)}
+        for row in self.selected:
+            self.assertEqual(combined[row["word"]], {k: row[k] for k in self.builder.CSV_FIELDS})
+        self.assertIn("收音机", combined["radio"]["translation"])
+        self.assertEqual(combined["lives"]["phonetic"], "")
+        self.assertIn("live", combined["lives"]["translation"])
+        self.assertIn("life", combined["lives"]["translation"])
+        self.assertTrue({"ken", "ana", "sat", "higher"}.isdisjoint(combined))
         rebuilt_pack, rebuilt_manifest, _stats = self.builder.build_core_lemma_pack(
-            Path(self.report["outputs"]["csv"]),
+            output / "core-dictionary.csv",
             self.builder.LEMMA_PATH,
             output,
         )
@@ -211,9 +245,18 @@ class CoreLemmaPackBuilderTests(unittest.TestCase):
         self.assertEqual(manifest["packSha256"], EXPECTED_PACK_SHA256)
         self.assertEqual(manifest["lemmaSourceSha256"], EXPECTED_LEMMA_SHA256)
         self.assertEqual(manifest["coreSnapshotSha256"], EXPECTED_CORE_SHA256)
-        self.assertEqual(manifest["entryCount"], 86_993)
-        self.assertEqual(manifest["candidatePairCount"], 89_112)
-        self.assertEqual(manifest["ambiguousFormCount"], 2_101)
+        pack = json.loads(pack_path.read_text())
+        self.assertNotIn("less", pack)
+        for word in ("abler", "ablest"):
+            self.assertEqual([p[0] for p in pack[word]], ["able"])
+        self.assertEqual([p[0] for p in pack["was"]], ["be"])
+        self.assertEqual({pair[0] for pair in pack["lives"]}, {"life", "live"})
+        for form, wrong in [("ass", "as"), ("their", "its"), ("we", "i"), ("is", "i")]:
+            self.assertNotIn(wrong, {row[0] for row in pack.get(form, [])})
+        self.assertIn(["be", 4109826], pack["were"])
+        self.assertEqual(manifest["entryCount"], 87_260)
+        self.assertEqual(manifest["candidatePairCount"], 89_422)
+        self.assertEqual(manifest["ambiguousFormCount"], 2_144)
 
 
 if __name__ == "__main__":

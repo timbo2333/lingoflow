@@ -2,7 +2,7 @@ import { homeShelf } from "./edition-shelf.mjs";
 import { firstBook as starterId, jacket, fadeCover } from "./edition-covers.mjs";
 import { FEATURED_LEVELS, filterFeaturedArticles, loadFeaturedCatalog } from "./featured-content.mjs";
 import { loadPublicLearningContent } from "./public-content-store.mjs?v=public-retry-v1";
-import { createFeaturedRecommendations } from "./featured-recommendations.mjs?v=editions-a";
+import { createFeaturedRecommendations } from "./featured-recommendations.mjs?v=1.1.2";
 
 import { buildContextIndex } from "./context-dictionary.mjs";
 

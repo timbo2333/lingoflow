@@ -1064,7 +1064,10 @@ async function lookupWord(word) {
 
   try {
     const direct = await getECDICTEntry(normalized);
-    const lemmaHit = await getLemmaEntry(normalized);
+    // The old local lemma store keeps one preferred parent. Neither spelling
+    // can safely use that preference or the generic -s stripping fallback.
+    const exactOnly = normalized === "lives" || normalized === "less";
+    const lemmaHit = exactOnly ? null : await getLemmaEntry(normalized);
 
     // 0.5.1：即使变形词本身在 ECDICT 有条目，也优先补出原形信息。
     if (lemmaHit && lemmaHit.lemma && lemmaHit.lemma !== normalized) {
@@ -1105,6 +1108,7 @@ async function lookupWord(word) {
       };
     }
 
+    if (exactOnly) return null;
     const candidates = [];
     if (normalized.endsWith("ies") && normalized.length > 4)
       candidates.push(normalized.slice(0, -3) + "y");
@@ -1339,7 +1343,7 @@ function getMissingDictionaryParts(integrity) {
 function showDictionaryNeedsPreparation(integrity, options = {}) {
   const wasReady = localStorage.getItem(DICTIONARY_WAS_READY_KEY) === "1";
   const forceGuide = Boolean(options.forceGuide);
-  const detail = integrity?.databasePresent === false
+  const detail = integrity?.databasePresent === false || (integrity?.ecdict?.uninstalled && integrity?.lemma?.uninstalled)
     ? "完整离线词典未安装（可选）。约 68 MB，下载后断网也可查询更多词汇。"
     : integrity?.databasePresent === null
       ? "完整离线词典是可选项；可在设置中检查或下载，下载后支持更多离线查询。"
@@ -1739,16 +1743,17 @@ async function inspectDictionaryIntegrity() {
     );
   }
 
-  const keys = [
-    "ready", "count", "dictionaryVersion", "importedAt", "source",
-    "lemma_ready", "lemma_count", "lemma_dictionaryVersion", "lemma_importedAt", "lemma_source"
-  ];
+  const entryKeys = ["ready", "count", "dictionaryVersion", "importedAt", "source", ...ECDICT_AUTO_CHECKPOINT_KEYS];
+  const lemmaKeys = ["lemma_ready", "lemma_count", "lemma_dictionaryVersion", "lemma_importedAt", "lemma_source"];
   const [meta, entriesCount, lemmasCount] = await Promise.all([
-    getECDICTMetaValues(keys),
+    getECDICTMetaValues([...entryKeys, ...lemmaKeys]),
     countECDICTStore("entries"),
     countECDICTStore("lemmas")
   ]);
 
+  // Reading settings can create empty stores. Even ready=false or a zero
+  // checkpoint is evidence of an attempted import, not a pristine store.
+  const untouched = (keys, count) => count === 0 && keys.every(key => meta[key] === undefined);
   const recordedEntries = Number(meta.count || 0);
   const recordedLemmas = Number(meta.lemma_count || 0);
   const managedECDICT = meta.source === "web-auto" || meta.source === "manual";
@@ -1783,6 +1788,7 @@ async function inspectDictionaryIntegrity() {
     databasePresent: true,
     ecdict: {
       complete: ecdictComplete,
+      uninstalled: untouched(entryKeys, entriesCount),
       ready: meta.ready === true,
       recordedCount: recordedEntries,
       actualCount: entriesCount,
@@ -1791,6 +1797,7 @@ async function inspectDictionaryIntegrity() {
     },
     lemma: {
       complete: lemmaComplete,
+      uninstalled: untouched(lemmaKeys, lemmasCount),
       ready: meta.lemma_ready === true,
       recordedCount: recordedLemmas,
       actualCount: lemmasCount,
@@ -1806,7 +1813,7 @@ function renderDictionaryIntegrity(integrity) {
 
   status.textContent = integrity.ecdict.complete
     ? `✅ ECDICT 已就绪：${integrity.ecdict.actualCount.toLocaleString()} 条`
-    : integrity.databasePresent === false
+    : integrity.databasePresent === false || integrity.ecdict.uninstalled
       ? "完整 ECDICT：未安装（可选）"
       : integrity.databasePresent === null
         ? "完整 ECDICT：可在设置中检查（可选）"
@@ -1814,7 +1821,7 @@ function renderDictionaryIntegrity(integrity) {
 
   lemmaStatus.textContent = integrity.lemma.complete
     ? `✅ Lemma 已就绪：${integrity.lemma.actualCount.toLocaleString()} 条映射`
-    : integrity.databasePresent === false
+    : integrity.databasePresent === false || integrity.lemma.uninstalled
       ? "旧版词形库：未安装（可选）"
       : integrity.databasePresent === null
         ? "旧版词形库：可在设置中检查（可选）"
@@ -5445,6 +5452,17 @@ function configureDictionaryLookupService() {
 }
 
 function toLegacyLookupResult(outcome) {
+  // Keep the original specialty sense and cached rows intact. Only enrich
+  // the two known incomplete exact ECDICT responses, never a contextual gloss.
+  const surface = normalizeWord(outcome.query || "");
+  if (surface === outcome.headword && ["legacy_ecdict", "supabase_core", "dictionary_cache"].includes(outcome.source)) {
+    if (surface === "chasing" && outcome.translation === "[建] 周镂") {
+      outcome = { ...outcome, translation: "v. 追赶；追求；追着索要（chase 的现在分词）\nn. 雕花工艺；[建] 周镂" };
+    }
+    if (surface === "lives" && outcome.translation === "life的复数") {
+      outcome = { ...outcome, phonetic: "", translation: "v. 居住；生活；活着（live 的第三人称单数）\nn. 生命；生活；人生（life 的复数）" };
+    }
+  }
   // The core entry translates "suggestions box". Repair only that exact
   // response after the cache, never the lemma, a context gloss or saved data.
   if ((outcome.source === "supabase_core" || outcome.source === "dictionary_cache") &&
@@ -6024,18 +6042,20 @@ function updateSettingsAccountSummary() {
   const accountButton = document.getElementById("settingsAccountButton");
   const syncBadge = document.getElementById("favoriteSyncStatusBadge");
 
+  const checking = authState.status === "authenticating" &&
+    ["restoring-session", "validating-session"].includes(authState.reason);
   if (accountValue) {
-    accountValue.textContent = authenticated
+    accountValue.textContent = checking ? "正在确认账号状态…" : authenticated
       ? (authState.user?.email || "已登录")
       : "未登录";
   }
   if (syncValue) {
-    syncValue.textContent = syncBadge?.textContent || (
+    syncValue.textContent = checking ? "正在核验" : syncBadge?.textContent || (
       authenticated ? "正在检查收藏与学习状态同步…" : "数据保存在当前设备"
     );
   }
   if (accountButton) {
-    accountButton.textContent = authenticated ? "管理账号" : "登录 / 注册";
+    accountButton.textContent = checking || authenticated ? "管理账号" : "登录 / 注册";
   }
   void window.LingoFlowArticleSyncConflictUI?.refresh?.();
 }
@@ -8115,7 +8135,7 @@ document.getElementById("edCollection").addEventListener("click", async event =>
   }, { signal });
   window.addEventListener("lingoflow:favorite-sync-applied", dismiss, { signal });
   try {
-    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs?v=1.1.1"), readLearningScope()]);
+    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs?v=1.1.2"), readLearningScope()]);
     if (signal.aborted) return;
     const current = async () => {
       if (signal.aborted) return false;
@@ -8212,7 +8232,7 @@ function showLearningArchive(visible) {
     return;
   }
   void selectJournal("review", false);
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1.1").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1.2").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
@@ -8293,7 +8313,7 @@ async function openFeaturedArticle(article, signal, view = "featured") {
     }
   }
   if (!isCurrent()) return false;
-  if (saved.deletedAt) throw new Error("这篇文章在「我的文章 → 最近删除」中。恢复后可以继续阅读。");
+  if (saved.deletedAt) throw new Error("这篇文章在「私人藏书 → 最近删除」中。恢复后可以继续阅读。");
   if (view === "featured") featuredPage?.rememberPosition(article.id);
   return openSavedArticle(saved.id, { draftConfirmed: true, isCurrent, featured: article });
 }
@@ -8305,7 +8325,7 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=editions-a").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=1.1.2").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       getOwner: getLearningOwner,
@@ -8853,7 +8873,7 @@ function updateMyArticlesViewUI() {
       ? "可恢复已删除的普通文章。定制短文仅可从已导出的 JSON 重新导入。"
       : "按最近阅读或收录时间排序";
   }
-  if (viewButton) viewButton.textContent = deletedView ? "← 我的文章" : "最近删除";
+  if (viewButton) viewButton.textContent = deletedView ? "← 私人藏书" : "最近删除";
   if (newDraftButton) newDraftButton.hidden = deletedView;
   updateMyArticlesFilterUI(deletedView);
   updateMyArticlesSearchUI(deletedView);
@@ -9368,7 +9388,7 @@ async function openSavedArticle(articleId, options = {}) {
     if (!openCurrent()) return false;
     const presentation = options.featured?.content === article.content ? options.featured :
       article.sourceType === "library" && article.sourceId?.startsWith("featured:")
-        ? import("./featured-page.mjs?v=editions-a")
+        ? import("./featured-page.mjs?v=1.1.2")
           .then(page => page.featuredReaderPresentation(article)).catch(() => null)
         : null;
     const restore = new AbortController();
@@ -9391,7 +9411,7 @@ async function openSavedArticle(articleId, options = {}) {
     if (!openCurrent()) return false;
     const glossIndex = featured && openedArticle.sourceType === "library" &&
       openedArticle.sourceId === "featured:" + featured.id && featured.content === openedArticle.content
-      ? await import("./featured-page.mjs?v=editions-a").then(page => page.readerGlosses(featured)).catch(() => null)
+      ? await import("./featured-page.mjs?v=1.1.2").then(page => page.readerGlosses(featured)).catch(() => null)
       : null;
     if (!openCurrent()) return false;
 
@@ -9867,7 +9887,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=editions-a").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=1.1.2").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();

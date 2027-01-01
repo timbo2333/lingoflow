@@ -47,6 +47,9 @@ body:not(.readerActive) .learningHeader {
 .learningHeader .topActions button:hover, #learningSidebar button:hover { background:var(--ed-tint); }
 .learningHeader :is(#accountButton,#homeSettingsButton) span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .learningHeader #accountButton { order:-1; }
+.learningHeader #accountButton[data-signed-in] {
+  background:var(--ed-tint); color:var(--ed-hot); box-shadow:inset 0 0 0 1px currentColor;
+}
 .edModes,.learningNav.edDock {
   display:flex; background:var(--ed-glass); border:1px solid var(--ed-rim);
   border-radius:44px; padding:3px; box-shadow:0 1px 4px #162f2110; gap:1px;
@@ -184,6 +187,7 @@ body:not(.readerActive) .learningHeader {
 #learningHome .edBelow .learningCard { background:none; border-radius:0; padding:24px 0; border-top:1px solid var(--ed-line); box-shadow:none; }
 #learningHome #homeReviewCard:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
 #homeReviewCard .learningCardActions { margin:0; }
+#homeReviewDescription { text-wrap:balance; }
 @media (hover:hover) and (min-width:761px) and (prefers-reduced-motion:no-preference) {
   .edLeft:hover { transform:translateX(-106%) rotateY(22deg) scale(.79); }
   .edRight:hover { transform:translateX(106%) rotateY(-22deg) scale(.79); }
