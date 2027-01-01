@@ -8135,7 +8135,7 @@ document.getElementById("edCollection").addEventListener("click", async event =>
   }, { signal });
   window.addEventListener("lingoflow:favorite-sync-applied", dismiss, { signal });
   try {
-    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs?v=1.1.1"), readLearningScope()]);
+    const [{ showProfile }, scope] = await Promise.all([import("./word-profile.mjs?v=1.1.2"), readLearningScope()]);
     if (signal.aborted) return;
     const current = async () => {
       if (signal.aborted) return false;
@@ -8232,7 +8232,7 @@ function showLearningArchive(visible) {
     return;
   }
   void selectJournal("review", false);
-  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1.1").then(({ createLearningArchive }) => {
+  learningArchiveLoad ??= import("./learning-memory-page.mjs?v=1.1.2").then(({ createLearningArchive }) => {
     learningArchivePage = createLearningArchive(root, {
       readScope: readLearningScope,
       getData: getLearningData,
@@ -8325,7 +8325,7 @@ function showFeaturedView(visible) {
     featuredPage?.unmount();
     return;
   }
-  featuredPageLoad ??= import("./featured-page.mjs?v=editions-a").then(({ createFeaturedPage }) => {
+  featuredPageLoad ??= import("./featured-page.mjs?v=1.1.2").then(({ createFeaturedPage }) => {
     featuredPage = createFeaturedPage(section, {
       getAccount: getLearningAccount,
       getOwner: getLearningOwner,
@@ -9388,7 +9388,7 @@ async function openSavedArticle(articleId, options = {}) {
     if (!openCurrent()) return false;
     const presentation = options.featured?.content === article.content ? options.featured :
       article.sourceType === "library" && article.sourceId?.startsWith("featured:")
-        ? import("./featured-page.mjs?v=editions-a")
+        ? import("./featured-page.mjs?v=1.1.2")
           .then(page => page.featuredReaderPresentation(article)).catch(() => null)
         : null;
     const restore = new AbortController();
@@ -9411,7 +9411,7 @@ async function openSavedArticle(articleId, options = {}) {
     if (!openCurrent()) return false;
     const glossIndex = featured && openedArticle.sourceType === "library" &&
       openedArticle.sourceId === "featured:" + featured.id && featured.content === openedArticle.content
-      ? await import("./featured-page.mjs?v=editions-a").then(page => page.readerGlosses(featured)).catch(() => null)
+      ? await import("./featured-page.mjs?v=1.1.2").then(page => page.readerGlosses(featured)).catch(() => null)
       : null;
     if (!openCurrent()) return false;
 
@@ -9887,7 +9887,7 @@ async function initializeAfterWorkspaceRecovery() {
   }
   initializeModalSystem();
   initializeLearningSpace();
-  void import("./featured-page.mjs?v=editions-a").then(({ renderHomeFeatured }) => renderHomeFeatured(
+  void import("./featured-page.mjs?v=1.1.2").then(({ renderHomeFeatured }) => renderHomeFeatured(
     document.getElementById("learningHome"), article => openFeaturedArticle(article, undefined, "home")
   )).catch(error => console.warn("Home featured preview unavailable:", error?.message));
   window.LingoFlowAnnouncements?.initialize();
